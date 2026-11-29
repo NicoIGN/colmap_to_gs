@@ -95,7 +95,7 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
 - `PIPELINE_RESUME` : `true` pour reprendre après une interruption, sans supprimer les artefacts.
 
 **Téléchargement (Panoramax)**
-- `PANORAMAX_BBOX` : emprise `xmin,ymin,xmax,ymax` (obligatoire hors mode grid ; interdite en mode grid, même vide).
+- `PANORAMAX_BBOX` : emprise `xmin,ymin,xmax,ymax` (en mode grid : remplacer par `GRID_BBOX`).
 - `PANORAMAX_BBOX_EPSG` : système de coordonnées de l'emprise (`2154` par défaut).
 - `PANORAMAX_PICTURE_TYPE` : `all`, `normal` (photos classiques) ou `360` (équirectangulaires).
 - `PANORAMAX_QUALITY` : `hd`, `sd` ou `thumb`.
