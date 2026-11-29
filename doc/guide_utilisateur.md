@@ -95,7 +95,7 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
 - `PIPELINE_RESUME` : `true` pour reprendre après une interruption, sans supprimer les artefacts.
 
 **Téléchargement (Panoramax)**
-- `PANORAMAX_BBOX` : emprise `xmin,ymin,xmax,ymax` (obligatoire).
+- `PANORAMAX_BBOX` : emprise `xmin,ymin,xmax,ymax` (obligatoire hors mode grid ; interdite en mode grid, même vide).
 - `PANORAMAX_BBOX_EPSG` : système de coordonnées de l'emprise (`2154` par défaut).
 - `PANORAMAX_PICTURE_TYPE` : `all`, `normal` (photos classiques) ou `360` (équirectangulaires).
 - `PANORAMAX_QUALITY` : `hd`, `sd` ou `thumb`.
@@ -147,7 +147,7 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
 - `EXPORT_SPLAT_NAME` : nom du fichier `.splat` exporté.
 
 **Grid** (`--grid`)
-- `GRID_BBOX` : emprise globale `xmin,ymin,xmax,ymax` dans le CRS `GRID_CRS` (ex. `"651000,6864000,652000,6865000"`).
+- `GRID_BBOX` : emprise globale obligatoire `xmin,ymin,xmax,ymax` dans le CRS `GRID_CRS` (ex. `"651000,6864000,652000,6865000"`). En mode Panoramax, l'emprise de chaque dalle est calculée automatiquement.
 - `GRID_CRS` : CRS de `GRID_BBOX` et des dalles, en mètres (défaut `2154`).
 - `GRID_TILE_SIZE` : taille d'une dalle, en mètres (ex. `"200"`).
 - `GRID_OVERLAP` : recouvrement entre dalles voisines, en mètres (défaut `0`).

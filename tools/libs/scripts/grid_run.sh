@@ -40,6 +40,7 @@ grid_run() {
   (( NUM_CPUS * NUM_GPUS < 64 )) || die "Mode GRID : NUM_CPUS x NUM_GPUS doit être < 64 (actuel : $((NUM_CPUS * NUM_GPUS)))."
   case "$grid_source" in
     panoramax)
+      [[ -z "${PANORAMAX_BBOX+x}" ]] || die "Mode GRID panoramax : retirer PANORAMAX_BBOX de la configuration ; utiliser GRID_BBOX pour l'emprise globale."
       [[ -z "${GRID_POSITIONS:-}" ]] || die "Mode GRID panoramax : les positions viennent de l'EXIF ; GRID_POSITIONS n'est pas utilisé."
       [[ -z "${SFM_SP_METRIC_POSITIONS:-}" ]] || die "Mode GRID panoramax : SFM_SP_METRIC_POSITIONS global n'est pas compatible avec les dalles ; les positions viennent de l'EXIF."
       ;;

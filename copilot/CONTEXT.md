@@ -63,7 +63,7 @@ Sans `numpy`, `scipy`, `plyfile`, `cv2`, `PIL`, `tqdm`, `pyproj` : les suites et
 
 ## Mode grille (`--grid`)
 - Variables `GRID_*` dans la configuration, défauts dans `config/defaults/grid.default.sh` : `GRID_BBOX` (requis, `xmin,ymin,xmax,ymax` dans `GRID_CRS`), `GRID_CRS` (2154), `GRID_TILE_SIZE`, `GRID_OVERLAP` (0), `GRID_MARGIN` (0, seul le résultat dans la dalle est exporté), `GRID_POSITIONS` (mode images, prioritaire sur les GPS EXIF), `GRID_OUTPUT_DIR` (vide = `$OUTPUT_DIR/grid`).
-- Panoramax : `GRID_POSITIONS` est refusé en grille (`grid_run.sh:43`) ; `PANORAMAX_BBOX` est calculé par tuile (`grid_run.sh:129-130`).
+- Panoramax : `GRID_POSITIONS` et `PANORAMAX_BBOX` sont refusés dans la configuration grille, même si `PANORAMAX_BBOX` est vide ; `GRID_BBOX` est requis et `PANORAMAX_BBOX` est calculé par tuile dans `grid_run.sh`.
 - Arrêt : Ctrl+C tue les sous-jobs locaux (un groupe de processus par worker, `grid_run.sh`). En Slurm, annuler la job array `grid-<source>` et le job `grid-prep` avec `scancel`.
 
 ## Viewer (`tools/viewer`)
