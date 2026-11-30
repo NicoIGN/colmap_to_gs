@@ -231,6 +231,22 @@ class GridConfigTest(unittest.TestCase):
         tiles = json.loads((root / "output/grid/tiles.geojson").read_text())
         self.assertEqual(tiles["crs"]["properties"]["name"], "urn:ogc:def:crs:EPSG::4326")
         self.assertEqual(tiles["features"][0]["properties"]["epsg_native"], 2154)
+        native = json.loads((root / "output/grid/tiles_grid_crs.geojson").read_text())
+        self.assertEqual(native["crs"]["properties"]["name"], "urn:ogc:def:crs:EPSG::2154")
+        self.assertEqual(native["features"][0]["geometry"]["coordinates"][0][0], [651000.0, 6861000.0])
+        self.assertEqual(native["features"][0]["properties"], tiles["features"][0]["properties"])
+
+    def test_grid_native_geojson_uses_configured_crs(self):
+        result, root = self.run_grid(
+            "panoramax",
+            'GRID_CRS=32631\nGRID_BBOX="450000,5400000,450100,5400100"\n',
+            "--plan-only",
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        native = json.loads((root / "output/grid/tiles_grid_crs.geojson").read_text())
+        self.assertEqual(native["crs"]["properties"]["name"], "urn:ogc:def:crs:EPSG::32631")
+        self.assertEqual(native["features"][0]["geometry"]["coordinates"][0][0], [450000.0, 5400000.0])
+        self.assertEqual(native["features"][0]["properties"]["epsg_native"], 32631)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,8 @@ emprise de calcul `compute` = core élargie de GRID_MARGIN. Le calcul utilise `c
 splat clippé sur `core` est exporté. Les dalles adjacentes se recouvrent de GRID_OVERLAP mètres.
 
 Sous-commandes :
-  plan            manifest.json : dalles, emprises core et compute ; tiles.geojson : emprises core (même dossier) dans --out-crs (défaut 4326)
+  plan            manifest.json : dalles, emprises core et compute ; tiles.geojson : emprises core
+                  dans --out-crs (défaut 4326) ; tiles_grid_crs.geojson : emprises dans --in-crs
   select-images   liens symboliques des images dont la position (fichier --positions, sinon GPS EXIF) est dans l'emprise compute
 """
 
@@ -365,7 +366,10 @@ def main():
         geojson_path = args.output.parent / "tiles.geojson"
         geojson = tiles_geojson(tiles, args.epsg, args.out_crs)
         geojson_path.write_text(json.dumps(geojson, ensure_ascii=False) + "\n", encoding="utf-8")
-        print(f"[OK] {len(tiles)} dalle(s) : {args.output} ; emprises : {geojson_path}")
+        native_path = args.output.parent / "tiles_grid_crs.geojson"
+        native_geojson = tiles_geojson(tiles, args.epsg, args.epsg)
+        native_path.write_text(json.dumps(native_geojson, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(f"[OK] {len(tiles)} dalle(s) : {args.output} ; emprises : {geojson_path} et {native_path}")
     elif args.command == "tiles":
         manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
         for tile in manifest["tiles"]:
