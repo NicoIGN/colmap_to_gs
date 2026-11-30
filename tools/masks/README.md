@@ -95,7 +95,6 @@ pas cette prise en charge des masques d'entraînement.
 - **Mode verbose** : `tmp_labels/` est recréé et les images sont recalculées pour produire les diagnostics, même si des masques existaient déjà.
 - **Garde-fou** : si une image dépasse `--max-masked-fraction`, son masque de sortie est entièrement blanc (aucun pixel masqué) et son statut est `overmasked_kept`. Cela évite qu'une erreur de segmentation supprime une vue entière.
 - **Sous-dossiers** : les chemins relatifs des images sont conservés dans les dossiers de sortie, y compris pour les diagnostics.
-- **Intégration pipeline** : chaque bloc enregistre les masques utilisés dans `train_masks.txt`. Un bloc déjà entraîné est réutilisé, avec un avertissement si ses masques diffèrent ; `TRAIN_CLEAN=true` force le réentraînement.
 
 #### Diagnostics `--verbose`
 
@@ -197,7 +196,7 @@ Les labels deviennent des **prompts anglais libres**, unis par SAM : `"sky,perso
 
 Pour SAM, `TRAIN_MASKS_CONFIDENCE` règle le **score de détection SAM** transmis à Spirula (`--threshold`), pas une probabilité sémantique par pixel. La dilatation reste une fraction de la diagonale de l'image, appliquée après SAM ; l'élargissement natif par objet est désactivé. Le garde-fou `TRAIN_MASKS_MAX_FRACTION` reste actif.
 
-Un changement de moteur ou de paramètres de génération invalide les masques existants. `TRAIN_CLEAN=true` est nécessaire pour réentraîner des blocs déjà terminés.
+Un changement de moteur ou de paramètres de génération invalide les masques existants.
 
 
 ### Variables de configuration du pipeline

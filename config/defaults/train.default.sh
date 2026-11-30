@@ -62,6 +62,8 @@ TRAIN_NS_EXPORT_BIN="ns-export"
 # Entier >= 1 : facteur de réduction des images d'entraînement (1 = résolution native).
 TRAIN_NS_DOWNSCALE_FACTOR="1"
 # false : réutiliser un checkpoint final ; une sortie partielle est refusée.
+# Chaque bloc enregistre ses masques dans train_masks.txt. Un bloc déjà entraîné
+# est réutilisé avec un avertissement si ses masques diffèrent.
 # true : supprimer/recalculer les sorties 3DGS des blocs, PAS le SfM.
 # Sauvegarder les anciens entraînements avant de l'activer.
 TRAIN_CLEAN="false"
