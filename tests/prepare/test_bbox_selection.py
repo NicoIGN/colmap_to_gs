@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from pyproj import Transformer
 from PIL import Image
-from tools.prepare.prepare_images import filter_bbox
+from tools.prepare.prepare_images import file_sha256, filter_bbox, prepare
 
 
 class BboxSelectionTest(unittest.TestCase):
@@ -38,6 +38,16 @@ class BboxSelectionTest(unittest.TestCase):
             self.assertEqual([p.name for p in (output / "images").iterdir()], ["in.jpg"])
             self.assertIn("sans position utilisable", first.stderr)
             self.assertEqual(json.loads((output / "inputs.json").read_text())["bbox_selection"]["margin"], "0")
+            with patch.dict(os.environ, env, clear=True), \
+                    patch("tools.prepare.prepare_images.file_sha256", wraps=file_sha256) as hashed, \
+                    patch("tools.prepare.prepare_images.Image.open", wraps=Image.open) as opened:
+                prepare()
+            self.assertEqual(
+                [call.args[0].name for call in hashed.call_args_list
+                 if call.args[0].suffix == ".jpg"],
+                ["in.jpg"],
+            )
+            self.assertEqual([Path(call.args[0]).name for call in opened.call_args_list], ["in.jpg"])
             env["BBOX_MARGIN"] = "1"
             changed = subprocess.run([sys.executable, str(script)], env=env, capture_output=True, text=True)
             self.assertNotEqual(changed.returncode, 0)

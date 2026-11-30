@@ -303,6 +303,7 @@ def prepare(check=False, phase="prepare"):
     project = (os.environ.get("COLMAP_METHOD", "spirula") == "hloc"
                and os.environ.get("HLOC_CAMERA_MODEL", "OPENCV") == "EQUIRECTANGULAR")
     selected_dir = output / ("panoramas" if project else "images")
+    print(f"[images] Inventaire des fichiers dans {source}...", flush=True)
     images = []
     for folder, dirs, files in os.walk(source, followlinks=False):
         dirs.sort()
@@ -311,16 +312,21 @@ def prepare(check=False, phase="prepare"):
         for name in sorted(files):
             path = Path(folder, name)
             if path.suffix.lower() in EXTENSIONS and path.is_file():
-                stat = path.stat()
-                images.append([path.relative_to(source).as_posix(), str(path.resolve()),
-                               stat.st_size, file_sha256(path)])
+                images.append([path.relative_to(source).as_posix(), str(path.resolve())])
     if not images:
         raise ValueError(f"Aucune image sélectionnée dans {source} (récursif={recursive})")
     bbox = os.environ.get("BBOX", "")
     if bbox:
+        print("[BBOX] Sélection des images avant lecture de leur contenu...", flush=True)
         images = filter_bbox(images, bbox, os.environ.get("BBOX_CRS", "2154"),
                              os.environ.get("BBOX_MARGIN", "0"),
                              os.environ.get("SFM_SP_METRIC_POSITIONS", ""))
+    print(f"[images] Calcul des empreintes : 0/{len(images)}", flush=True)
+    for index, image in enumerate(images, 1):
+        path = Path(image[1])
+        image.extend([path.stat().st_size, file_sha256(path)])
+        if index % 100 == 0 or index == len(images):
+            print(f"[images] Calcul des empreintes : {index}/{len(images)}", flush=True)
     method = os.environ.get("COLMAP_METHOD", "spirula")
     settings = {key: value for key, value in os.environ.items()
                 if key.startswith(("SFM_", "TRAIN_MASKS"))}

@@ -84,6 +84,9 @@ La sélection utilise `SFM_SP_METRIC_POSITIONS` si renseigné, sinon les GPS EXI
 et inclut les images situées dans la marge. Un GPX seul ne fournit pas de position
 par image pour cette sélection. Les images non localisables sont ignorées ; le
 calcul exige un géoréférencement réussi. Cette BBOX ne découpe pas le splat final.
+La sélection précède le calcul des empreintes : avec les positions métriques,
+les images hors emprise ne sont pas ouvertes. Une progression indique le nombre
+d'empreintes calculées parmi les images retenues.
 
 ### Reprise et phases
 
