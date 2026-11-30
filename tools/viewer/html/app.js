@@ -16,7 +16,7 @@ import { createMeasurementSystem } from "./viewer/measurement.js";
 import { createSceneTools } from "./viewer/scene-tools.js";
 import { splatPlacement } from "./viewer/splat-alignment.js";
 import { createColmapLayer, makePointMesh } from "./viewer/colmap.js";
-import { collectDroppedFiles, hasColmapModel } from "./viewer/drop-files.js";
+import { collectDroppedFiles, findSceneGeorefFile, hasColmapModel } from "./viewer/drop-files.js";
 import { isImageFileName } from "./viewer/colmap-images.js";
 import { createLayerManager } from "./viewer/layers.js";
 import { createGpsLayer } from "./viewer/gps-layer.js";
@@ -962,6 +962,7 @@ async function resetAndLoad(source, name) {
   }
 
   rememberCamera();
+  return true;
 }
 
 async function loadFile(file) {
@@ -981,33 +982,36 @@ async function loadFile(file) {
   await resetAndLoad(file, file.name);
 }
 
-// Fichiers qui géoréférencent un splat déposé avec lui.
-function isGeorefSidecarName(name, base) {
-  const lower = name.toLowerCase();
-  return (
-    lower === `${base}.georef.json` ||
-    lower === `${base}.metadata.json` ||
-    lower === "gauge.txt" ||
-    lower === "georef_stats.json"
-  );
-}
-
 // Un métadonnées sans output_reference (pas de géoréférencement) ne doit pas provoquer d'erreur.
 async function hasOutputReference(file) {
-  try {
-    return "output_reference" in JSON.parse(await file.text());
-  } catch {
-    return false;
-  }
+  return "output_reference" in JSON.parse(await file.text());
 }
 
 async function appendScene(source, name) {
-  if (!sceneReady && !hasAnyLayer()) {
-    await resetAndLoad(source, name);
-    return splatLayers.at(-1);
+  const loaded = !sceneReady && !hasAnyLayer()
+    ? await resetAndLoad(source, name)
+    : await loadSceneInternal(source, name, { append: true });
+  return loaded ? splatLayers.at(-1) : null;
+}
+
+async function appendSceneWithGeoref(file, georefFile) {
+  const hasReference = georefFile && (
+    !/metadata\.json$/i.test(georefFile.name) || await hasOutputReference(georefFile)
+  );
+  if (!hasReference && sceneTools?.getGeoref?.()) {
+    throw new Error(`Le splat ${file.name} n’a pas de métadonnées géoréférencées.`);
   }
-  await loadSceneInternal(source, name, { append: true });
-  return splatLayers.at(-1);
+  const layer = await appendScene(file.blob ?? file, file.name);
+  if (!layer) throw new Error(`Le splat ${file.name} n’a pas été chargé : réessaie.`);
+  if (hasReference) {
+    try {
+      layer.alignment = await sceneTools.attachSplatReference(georefFile);
+      applySplatPlacement(layer);
+    } catch (error) {
+      await removeSplatLayer(layer);
+      throw error;
+    }
+  }
 }
 
 // Une donnée géoréférencée ne peut pas se poser dans une vue sans repère : le splat déjà
@@ -1055,17 +1059,9 @@ async function handleDroppedFiles(fileList, items) {
 
     const sceneFile = files.find((f) => isSupportedSceneName(f.name));
     if (sceneFile && files.length === 2) {
-      const base = sceneFile.name.replace(/\.[^.]+$/, "").toLowerCase();
-      const georefFile = files.find((f) => f !== sceneFile && isGeorefSidecarName(f.name, base));
+      const georefFile = findSceneGeorefFile(sceneFile, files);
       if (georefFile) {
-        // Le splat s'ajoute à la vue courante ; son géoréférencement le recale sur le repère commun.
-        const layer = await appendScene(sceneFile, sceneFile.name);
-        const hasReference = !/\.metadata\.json$/i.test(georefFile.name) || (await hasOutputReference(georefFile));
-        if (hasReference) {
-          if (!layer) throw new Error("Le splat n’a pas été chargé : réessaie.");
-          layer.alignment = await sceneTools.attachSplatReference(georefFile);
-          applySplatPlacement(layer);
-        }
+        await appendSceneWithGeoref(sceneFile, georefFile);
         return;
       }
     }
@@ -1077,10 +1073,23 @@ async function handleDroppedFiles(fileList, items) {
       return;
     }
 
+    if (hasDirectory && sceneFile) {
+      const fit = !hasAnyLayer();
+      for (const file of files.filter((f) => isSupportedSceneName(f.name))) {
+        await appendSceneWithGeoref(file, findSceneGeorefFile(file, files));
+      }
+      computeSceneBounds();
+      if (fit) navigation.fitToView(sceneBox);
+      syncCamera();
+      collision.reset();
+      if (collisionIsEnabled()) await prepareCollision();
+      return;
+    }
+
     if (files.length !== 1) {
       if (hasDirectory) {
         throw new Error(
-          "Aucun triplet COLMAP cameras.bin, images.bin, points3D.bin trouvé dans le dossier déposé."
+          "Aucun splat ni triplet COLMAP cameras.bin, images.bin, points3D.bin trouvé dans le dossier déposé."
         );
       }
       throw new Error(

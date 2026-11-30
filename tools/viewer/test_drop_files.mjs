@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const source = await readFile(new URL("./html/viewer/drop-files.js", import.meta.url), "utf8");
-const { collectDroppedFiles, hasColmapModel } = await import(
+const { collectDroppedFiles, findSceneGeorefFile, hasColmapModel } = await import(
   `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`
 );
 
@@ -17,6 +17,7 @@ function fileEntry(path, text = path) {
     webkitRelativePath: path,
     file(resolve) {
       resolve({ name, size: text.length, type: "", lastModified: 1,
+        text: async () => text,
         arrayBuffer: async () => new TextEncoder().encode(text).buffer });
     },
   };
@@ -97,4 +98,52 @@ test("directory reader errors are surfaced", async () => {
     createReader: () => ({ readEntries(_resolve, reject) { reject(new Error("denied")); } }),
   };
   await assert.rejects(collectDroppedFiles([item(broken)], []), /denied/);
+});
+
+test("a shared metadata.json georeferences every splat in a dropped folder", async () => {
+  const metadata = '{"output_reference":{"type":"local_ENU"}}';
+  const folder = directoryEntry("splats", [
+    fileEntry("splats/metadata.json", metadata),
+    fileEntry("splats/a.splat"),
+    directoryEntry("splats/nested", [fileEntry("splats/nested/b.splat")]),
+    fileEntry("splats/readme.txt"),
+  ]);
+  const { files } = await collectDroppedFiles([item(folder)], []);
+  const scenes = files.filter((file) => file.name.endsWith(".splat"));
+  assert.equal(scenes.length, 2);
+  for (const scene of scenes) {
+    const sidecar = findSceneGeorefFile(scene, files);
+    assert.equal(sidecar.webkitRelativePath, "splats/metadata.json");
+    assert.equal(await sidecar.text(), metadata);
+    assert.ok(scene.blob);
+    assert.equal(new TextDecoder().decode(await scene.arrayBuffer()), scene.webkitRelativePath);
+  }
+});
+
+test("scene metadata and the nearest folder metadata override inherited metadata", async () => {
+  const entries = [
+    fileEntry("root/metadata.json"),
+    fileEntry("root/nested/metadata.json"),
+    fileEntry("root/nested/a.splat"),
+    fileEntry("root/nested/a.metadata.json"),
+    fileEntry("root/nested/b.splat"),
+    fileEntry("root/other/a.splat"),
+  ];
+  const { files } = await collectDroppedFiles([item(directoryEntry("root", entries))], []);
+  const byPath = (path) => files.find((file) => file.webkitRelativePath === path);
+  assert.equal(findSceneGeorefFile(byPath("root/nested/a.splat"), files), byPath("root/nested/a.metadata.json"));
+  assert.equal(findSceneGeorefFile(byPath("root/nested/b.splat"), files), byPath("root/nested/metadata.json"));
+  assert.equal(findSceneGeorefFile(byPath("root/other/a.splat"), files), byPath("root/metadata.json"));
+});
+
+test("sidecars with the same basename in unrelated folders are not applied", () => {
+  const scene = { name: "a.splat", webkitRelativePath: "one/a.splat" };
+  const files = [scene, { name: "a.metadata.json", webkitRelativePath: "two/a.metadata.json" }];
+  assert.equal(findSceneGeorefFile(scene, files), null);
+});
+
+test("native scene files still match their own georeferencing sidecars", () => {
+  const scene = { name: "Scene.splat" };
+  const metadata = { name: "SCENE.metadata.json" };
+  assert.equal(findSceneGeorefFile(scene, [scene, metadata]), metadata);
 });

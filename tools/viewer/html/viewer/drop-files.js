@@ -75,3 +75,31 @@ export function hasColmapModel(files) {
     (names) => names.has("cameras.bin") && names.has("images.bin") && names.has("points3D.bin")
   );
 }
+
+export function findSceneGeorefFile(scene, files) {
+  const path = (scene.webkitRelativePath || scene.name).replace(/\\/g, "/");
+  const separator = path.lastIndexOf("/");
+  let directory = separator < 0 ? "" : path.slice(0, separator);
+  const base = scene.name.replace(/\.[^.]+$/, "").toLowerCase();
+  const siblings = files.filter((file) => {
+    const relative = (file.webkitRelativePath || file.name).replace(/\\/g, "/");
+    const lastSlash = relative.lastIndexOf("/");
+    return (lastSlash < 0 ? "" : relative.slice(0, lastSlash)) === directory;
+  });
+  for (const name of [`${base}.metadata.json`, `${base}.georef.json`, "metadata.json",
+    "gauge.txt", "georef_stats.json"]) {
+    const match = siblings.find((file) => file.name.toLowerCase() === name);
+    if (match) return match;
+  }
+  while (directory) {
+    const lastSlash = directory.lastIndexOf("/");
+    directory = lastSlash < 0 ? "" : directory.slice(0, lastSlash);
+    const metadataPath = directory ? `${directory}/metadata.json` : "metadata.json";
+    const match = files.find((file) => {
+      const relative = (file.webkitRelativePath || file.name).replace(/\\/g, "/");
+      return relative === metadataPath;
+    });
+    if (match) return match;
+  }
+  return null;
+}

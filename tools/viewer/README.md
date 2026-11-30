@@ -79,6 +79,11 @@ de masquer ou d'afficher leurs éléments, et de naviguer dans la scène.
   donc deux couches de même position se superposent quel que soit l'ordre d'import. Un splat dont le repère
   diffère est recalé sur la vue (translation de son origine, rotation = convergence des méridiens). Un
   autre géoréférencement JSON ou gauge.txt déposé seul est alors ignoré : recharge la scène pour changer de repère.
+- Un dossier de splats peut être glissé dans la vue : tous ses splats, y compris ceux
+  des sous-dossiers, sont ajoutés comme couches. Un `metadata.json` commun fournit leur
+  repère ; un `<nom>.metadata.json` ou `<nom>.georef.json` propre à un splat est prioritaire.
+  Un sous-dossier peut définir son propre `metadata.json`. Les métadonnées d'un autre
+  dossier ne sont pas appliquées à un splat de même nom.
 - Un nuage LiDAR `.laz` ou `.las` ajouté par glisser-déposer apparaît comme une
   couche dans la liste des couches. Son origine est le centre du nuage ; s'il est
   le premier géoréférencement, il fixe le repère de la vue, sinon il est recalé sur celle-ci. Sans CRS (EPSG)
