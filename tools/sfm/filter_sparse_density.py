@@ -418,12 +418,12 @@ def filter_sparse_model(
     min_cluster_points=5,
     min_cluster_fraction=0.05,
     low_density_fraction=0.2,
-    min_views=1,
+    min_views=2,
     keep_non_evaluable=False,
     vote_fraction=0.75,
     far_support_rate=0.25,
     z_quantiles=(0.01, 0.99),
-    planar_quantile=0.99,
+    planar_quantile=0.995,
     workers=1,
     progress=False,
     verbose=False,
@@ -561,9 +561,9 @@ def main():
     parser.add_argument("--far-support-rate", type=float, default=0.25,
                         help="Hausse du support requis par doublement de profondeur "
                              "(défaut : 0.25).")
-    parser.add_argument("--min-views", type=int, default=1,
+    parser.add_argument("--min-views", type=int, default=2,
                         help="Nombre de vues évaluables requis ; en dessous, le point est rejeté "
-                             "sans vote (défaut : 1).")
+                             "sans vote (défaut : 2).")
     parser.add_argument("--keep-non-evaluable", action="store_true",
                         help="Conserver les points non évaluables au lieu de les rejeter "
                              "(défaut : rejetés).")
@@ -572,9 +572,9 @@ def main():
     parser.add_argument("--z-quantiles", type=float, nargs=2, metavar=("BAS", "HAUT"),
                         help="Rejeter les points hors des quantiles Z BAS et HAUT "
                              "(défaut : 0.01 0.99).", default=[0.01, 0.99])
-    parser.add_argument("--planar-quantile", type=float, default=0.99,
+    parser.add_argument("--planar-quantile", type=float, default=0.995,
                         help="Rejeter les points dont la distance planimétrique à la médiane XY "
-                             "dépasse ce quantile (défaut : 0.99).")
+                             "dépasse ce quantile (défaut : 0.995).")
     parser.add_argument("--workers", type=int, default=1,
                         help="Workers parallèles pour les requêtes angulaires (défaut : 1).")
     parser.add_argument("--verbose", action="store_true",

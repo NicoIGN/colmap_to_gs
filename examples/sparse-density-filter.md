@@ -28,13 +28,13 @@ Choisir un préfixe dont les dossiers `_clean` et `_rejected` n'existent pas enc
 
 Les valeurs `--vote-fraction` et `--far-support-rate` correspondent à
 `SFM_DENSITY_VOTE_FRACTION` et `SFM_DENSITY_FAR_SUPPORT_RATE` (défauts 0.75 et 0.25).
-Les autres options (`--neighbors`, `--min-views`, `--low-density-fraction`, etc.)
-ont les défauts du script ; `--keep-non-evaluable` conserve les points sans assez de vues
+Les autres options (`--neighbors`, `--low-density-fraction`, etc.) ont les défauts du script ;
+`--min-views` vaut `2` par défaut. `--keep-non-evaluable` conserve les points sans assez de vues
 évaluables (défaut : rejetés). Lancer `--help` pour la liste complète.
 
-Deux critères géométriques s'ajoutent au vote, activés par défaut à 1 % :
-`--z-quantiles BAS HAUT` (défaut `0.01 0.99`) rejette les points hors de ces quantiles en Z,
-et `--planar-quantile` (défaut `0.99`) rejette les points dont la distance planimétrique à la
+Deux critères géométriques s'ajoutent au vote, activés par défaut :
+`--z-quantiles BAS HAUT` (défaut `0.01 0.99`, soit 1 % de chaque côté) rejette les points hors de
+ces quantiles en Z, et `--planar-quantile` (défaut `0.995`, soit 0.5 %) rejette les points dont la distance planimétrique à la
 médiane XY dépasse ce quantile. Pour les désactiver, ne pas les utiliser côté scripts ; en CLI,
 les valeurs se règlent avec ces options. Le rapport compte les retraits dans
 `points_removed_by_quantiles`.

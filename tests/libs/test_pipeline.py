@@ -236,7 +236,7 @@ if args[0] == "sfm":
             points = [(x * 0.2, y * 0.2, 10.0) for x in range(-3, 4) for y in range(-3, 4)]
         for index, image in enumerate(names, 1):
             images += struct.pack("<I7dI", index, 1, 0, 0, 0, 0, 0, 0, 1) + image.encode() + b"\0"
-            if index == 1:
+            if index == 1 or len(points) > 1:
                 observations = [(0.5, 0.5, 1)] if len(points) == 1 else [
                     (0.1 + 0.3 * (i % 7), 0.1 + 0.3 * (i // 7), i + 1) for i in range(len(points))]
                 images += struct.pack("<Q", len(observations)) + b"".join(
@@ -246,7 +246,9 @@ if args[0] == "sfm":
         (sparse / "images.bin").write_bytes(images)
         body = struct.pack("<Q", len(points))
         for index, (x, y, z) in enumerate(points, 1):
-            body += struct.pack("<QdddBBBdQII", index, x, y, z, 120, 130, 140, 0.1, 1, 1, index - 1)
+            views = len(names) if len(points) > 1 else 1
+            body += struct.pack("<QdddBBBdQ", index, x, y, z, 120, 130, 140, 0.1, views)
+            body += b"".join(struct.pack("<II", view, index - 1) for view in range(1, views + 1))
         (sparse / "points3D.bin").write_bytes(body)
     sparse = Path(get("--output")) / "sparse/0"
     if split_pass:
@@ -254,6 +256,8 @@ if args[0] == "sfm":
     elif os.environ.get("TEST_CAMERA_SPLIT") == "1":
         write_model(sparse, ["root.jpg", "h00/photo.jpg"])
         write_model(sparse.parent / "1", ["h01/photo.jpg"])
+    elif os.environ.get("TEST_DENSE_POINTS") == "1":
+        write_model(sparse, ["root.jpg", "h00/photo.jpg"])
     else:
         write_model(sparse, ["root.jpg"])
     if os.environ.get("TEST_INVALID_SPARSE") == "1":
