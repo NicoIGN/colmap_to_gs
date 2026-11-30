@@ -78,7 +78,9 @@ Sorties, dans `GRID_OUTPUT_DIR` (défaut `OUTPUT_DIR/grid`) :
   le centre de la dalle ; seules les images de la dalle y figurent. Chaque dalle a donc son propre repère
   et son propre géoréférencement.
 
-Les dalles déjà présentes dans `splats/` sont ignorées ; `--redo` recalcule tout.
+Les dalles déjà présentes dans `splats/` sont ignorées. `--redo` en mode grille
+est actuellement transmis à une phase `all` qui le refuse : ne pas l'utiliser
+pour relancer une dalle.
 
 Règles de découpage :
 
@@ -97,7 +99,7 @@ Après un échec de fusion ou de découpe, conserver la configuration et les wor
 puis lancer :
 
 ```bash
-bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" config.sh --grid --merge-only
+bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-grid.sh" --grid --merge-only
 ```
 
 `--merge-only` ne lance ni préparation SfM, ni masques, ni entraînement. Il fusionne les

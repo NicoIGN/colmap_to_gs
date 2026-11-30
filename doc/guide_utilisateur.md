@@ -31,13 +31,13 @@ Paramètres utiles : la liste complète, par phase, est dans [la section 3](#3-p
 
 Pour un pipeline images, seuls `SFM_IMAGES_DIR` (dossier des photos, chemin absolu) et `OUTPUT_DIR` (dossier de sortie, chemin absolu, distinct du dossier d'images) sont obligatoires. Les autres paramètres ont des valeurs par défaut, lues dans `config/defaults/*.default.sh` (et `tools/libs/config.default.sh` pour le pipeline images) ; la configuration utilisateur ne contient que les surcharges. Selon le cas, il faut aussi définir les chemins propres au site : `SPIRULA_BIN` (binaire Spirula), `TRAIN_MASKS_SPIRULA_MODEL` (masques), `EXPORT_SPLAT_NAME` (export) et `SLURM_PARTITION` (avec `--slurm`).
 
-Options communes à ces pipelines :
+Options des lanceurs :
 
 - `--slurm` : soumet le calcul à Slurm, depuis le nœud de connexion. Sans `--slurm`, le calcul tourne sur la machine courante.
-- `--grid` : découpe une zone géoréférencée en dalles traitées indépendamment (voir les variables `GRID_*` dans [la section 3](#3-préparer-les-données-et-lancer-un-calcul)).
+- `--grid` : pour les pipelines images et Panoramax, découpe une zone géoréférencée en dalles traitées indépendamment (voir les variables `GRID_*` dans [la section 3](#3-préparer-les-données-et-lancer-un-calcul)).
 - `--wait` : avec `--slurm`, attend la fin du calcul. Sans lui, un retour réussi confirme seulement la soumission.
 - `--prepare-only` : avec `--slurm`, arrête après la préparation des données.
-- `--redo` : refait la phase demandée ; ne s'utilise qu'avec `--phase train-block` ou `--phase merge`, sinon le script refuse.
+- `--redo` : hors grille, refait un entraînement de bloc ou la fusion en local ; voir [reprise et phases](#reprise-et-phases).
 
 Le lanceur, lancé avec `bash` (pas `sbatch`), choisit le mode : sans `--slurm`, le calcul tourne sur la machine courante ; avec `--slurm`, il est soumis à Slurm.
 
@@ -65,12 +65,72 @@ bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh"
 Lancement Slurm, depuis le nœud de connexion : soumission puis attente de la fin.
 
 ```bash
-bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --wait
+bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --slurm --wait
 ```
 
 Sortie : un `.splat` et ses métadonnées dans `OUTPUT_DIR`. Les journaux sont dans `OUTPUT_DIR/logs/`.
 
 Sans `--wait`, un retour réussi confirme seulement la soumission. Le détail des modes et des ressources est dans le [guide Bash / Slurm](lancement_bash_slurm.md), et les autres exemples sont dans [scripts/README.md](../scripts/README.md).
+
+### Reprise et phases
+
+Pour reprendre un calcul interrompu, conserver la même configuration et le
+workspace, avec `PIPELINE_RESUME="true"`. Les signatures et fichiers existants
+sont vérifiés ; les étapes déjà terminées peuvent être réutilisées. Un
+changement incompatible d'images ou de paramètres SfM nécessite un nouveau
+workspace. Ne pas supprimer `inputs.json` pour contourner ce contrôle.
+
+Hors grille, les phases images suivantes se lancent **en local** :
+
+```bash
+bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --phase prepare
+bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --phase train-block --block 0
+bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --phase merge
+```
+
+`prepare` prépare les images et masques, le SfM et les blocs ; `train-block`
+entraîne et exporte le bloc indiqué (sans `--block`, tous les blocs) ; `merge`
+fusionne les splats de blocs déjà exportés et écrit le résultat final, sans
+réentraîner ni refaire leur export. Tous les blocs doivent être terminés.
+
+Pour forcer une phase :
+
+```bash
+bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --phase train-block --block 0 --redo
+bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --phase merge --redo
+```
+
+`--redo` sur `train-block` supprime les sorties et marqueurs du bloc concerné et
+les sorties de fusion, puis réentraîne le bloc. Il faut ensuite relancer
+`--phase merge` une fois tous les blocs prêts. Sur `merge`, il vérifie d'abord les
+exports des blocs, puis remplace les sorties de fusion ; il ne réentraîne pas.
+Le SfM est conservé. `--redo` est refusé pour `prepare` et `all`. Dans un
+workspace images multi-modèles, les blocs sont dans `models/N` : les phases
+de bloc au niveau parent n'agissent pas sur ces sous-modèles ; la fusion parent
+peut être relancée avec `--phase merge`.
+
+Pour Panoramax hors grille, les phases locales utilisent des arguments
+positionnels, par exemple `CONFIG train-block 0 --redo` ou `CONFIG merge --redo`.
+Les lanceurs Slurm ne prennent pas ces options de phase.
+
+En grille **images**, l'équivalent d'une fin d'export sans entraînement est :
+
+```bash
+bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-grid.sh" --grid --merge-only
+```
+
+`--merge-only` refait uniquement la fusion, les métadonnées et le clip des dalles
+non encore exportées, à partir de splats existants ; il ne réexporte pas les
+checkpoints ni ne recalcule les masques ou le SfM. Une dalle déjà présente dans
+`splats/` est ignorée ; un splat de modèle manquant provoque une erreur. Cette
+option accepte `--slurm`, mais pas `--redo`, et n'existe pas pour Panoramax.
+Il n'existe pas d'option `--export-only` dans les lanceurs. Voir
+[l'exemple grille](../examples/grid.md#terminer-lexport-sans-relancer-lentraînement-images).
+`--redo` seul en mode grille ne fonctionne pas actuellement : la phase `all`
+de chaque dalle le refuse.
+
+Ces reprises exigent les intermédiaires nécessaires. Après un nettoyage réussi
+avec `PIPELINE_CLEANUP_ON_SUCCESS="true"`, ils peuvent avoir été supprimés.
 
 ## 3. Préparer les données et lancer un calcul
 
