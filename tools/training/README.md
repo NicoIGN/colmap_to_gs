@@ -17,3 +17,9 @@ unique avec Splatfacto ; il est appelé par `tools/libs/scripts/run.sh`.
 
 Les utilitaires partagés restent dans `tools/libs/` (`scripts/` pour le shell,
 `python/` pour `pipeline_lock.py`, `nerfstudio_runtime.py`).
+
+### Budgets par image
+
+`TRAIN_SP_SPLATS_PER_IMAGE` limite le budget Spirula aux images enregistrées du modèle
+d'entraînement. La formule et le paramètre de nettoyage après réussite sont décrits dans
+[le guide utilisateur](../../doc/guide_utilisateur.md#3-préparer-les-données-et-lancer-un-calcul).

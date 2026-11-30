@@ -96,6 +96,19 @@ class GridConfigTest(unittest.TestCase):
                                  32 * len(selected))
                 self.assertFalse((root / "training_called").exists())
 
+    def test_cleanup_runs_after_grid_clip_not_after_model_training(self):
+        result, root = self.run_grid(
+            "images", self.merge_config() + "PIPELINE_CLEANUP_ON_SUCCESS=true\n",
+            "--merge-only", prepare=self.prepare_model_splats,
+        )
+        grid = root / "output/grid"
+        tile = grid / "work/tile_000_000"
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr + (tile / "tile.log").read_text())
+        self.assertFalse((tile / "run").exists())
+        self.assertEqual((grid / "splats/tile_000_000.splat").stat().st_size, 64)
+        self.assertTrue((grid / "splats/tile_000_000.metadata.json").is_file())
+        self.assertTrue((tile / "logs/artifacts/run/logs/merge-all.log").is_file())
+
     def test_merge_only_fails_on_missing_model_splat_without_training(self):
         def prepare(root):
             self.prepare_model_splats(root)

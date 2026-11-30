@@ -29,6 +29,7 @@ sp_ppisp_exposure_from_exif="${TRAIN_SP_PPISP_EXPOSURE_FROM_EXIF:-}"
 sp_use_bilateral_grid="${TRAIN_SP_USE_BILATERAL_GRID:-}"
 sp_bilagrid_type="${TRAIN_SP_BILAGRID_TYPE:-}"
 cap_max="${TRAIN_SP_CAP_MAX:-}"
+splats_per_image="${TRAIN_SP_SPLATS_PER_IMAGE:-}"
 densify_loss_map_mode="${DENSIFY_LOSS_MAP_MODE:-}"
 densify_score_mode="${DENSIFY_SCORE_MODE:-}"
 min_init_fraction="${MIN_INIT_FRACTION:-}"
@@ -74,6 +75,7 @@ Options:
   --quality LEVEL           low, medium, high, ultra; explicit budgets take priority
   --distraction-robustness M off (default), mild, strong
   --cap-max N
+  --splats-per-image N      Plafond = min(cap-max, images enregistrées du bloc x N)
   --densify-loss-map-mode MODE
   --densify-score-mode MODE
   --long-axis-split-opacity-k A B C
@@ -130,6 +132,7 @@ while [[ $# -gt 0 ]]; do
     --quality) need_arg "$@"; quality="$2"; shift 2 ;;
     --distraction-robustness) need_arg "$@"; distraction_robustness="$2"; shift 2 ;;
     --cap-max) need_arg "$@"; cap_max="$2"; shift 2 ;;
+    --splats-per-image) need_arg "$@"; splats_per_image="$2"; shift 2 ;;
     --densify-loss-map-mode) need_arg "$@"; densify_loss_map_mode="$2"; shift 2 ;;
     --densify-score-mode) need_arg "$@"; densify_score_mode="$2"; shift 2 ;;
     --long-axis-split-opacity-k)
@@ -208,6 +211,10 @@ is_positive_integer "$num_iterations" ||
 
 if [[ -n "$cap_max" ]]; then
   is_positive_integer "$cap_max" || die "--cap-max doit être un entier > 0"
+fi
+if [[ -n "$splats_per_image" ]]; then
+  is_positive_integer "$splats_per_image" || die "TRAIN_SP_SPLATS_PER_IMAGE doit être un entier > 0"
+  [[ -n "$cap_max" ]] || die "TRAIN_SP_SPLATS_PER_IMAGE exige TRAIN_SP_CAP_MAX ou --cap-max."
 fi
 
 if [[ -n "$train_resolution_divisor" ]]; then
@@ -331,6 +338,10 @@ for ext in bin txt; do
   fi
 done
 [[ -n "$model_ext" ]] || die "Modèle COLMAP incomplet dans $sparse_dir"
+if [[ -n "$splats_per_image" ]]; then
+  cap_max="$("$python_bin" "$script_dir/../splat_budget.py" \
+    --sparse "$sparse_dir" --cap-max "$cap_max" --splats-per-image "$splats_per_image")"
+fi
 
 mkdir -p "$output_dir"
 

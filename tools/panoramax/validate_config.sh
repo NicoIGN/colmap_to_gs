@@ -4,6 +4,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)/tools/libs/scr
 
 validate_config() {
   local config_errors=0 name value train_backend="${TRAIN_BACKEND:-spirula}"
+  config_choice PIPELINE_CLEANUP_ON_SUCCESS "${PIPELINE_CLEANUP_ON_SUCCESS:-false}" 'true|false'
   reject_legacy_config || return 1
   config_choice COLMAP_METHOD "${COLMAP_METHOD:-spirula}" 'spirula|hloc'
   if [[ "${COLMAP_METHOD:-spirula}" == hloc ]]; then

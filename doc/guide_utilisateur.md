@@ -134,11 +134,24 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
 - `TRAIN_NUM_ITER` : nombre d'itérations par bloc (`20000` par défaut).
 - `TRAIN_SP_QUALITY` : budget Spirula, de `low` (200 k splats) à `ultra` (10 M). Les budgets explicites priment.
 - `TRAIN_SP_CAP_MAX` : nombre maximal de splats par bloc.
+- `TRAIN_SP_SPLATS_PER_IMAGE` : plafond Spirula par image enregistrée du modèle d'entraînement
+  (vide = désactivé). Le budget du bloc vaut
+  `min(TRAIN_SP_CAP_MAX, nombre d'images du bloc × TRAIN_SP_SPLATS_PER_IMAGE)`,
+  y compris en mode images, grille et Panoramax.
 - `TRAIN_SP_FLOATER_SUPPRESSION` : suppression des flottants, `off`, `mild` ou `strong`.
 - `TRAIN_NS_DOWNSCALE_FACTOR` : facteur de réduction des images (Nerfstudio uniquement, `1` = résolution native).
 - `TRAIN_CLEAN` : `true` recalcule les sorties 3DGS des blocs, sans toucher au SfM (Nerfstudio uniquement).
 
 **Nettoyage**
+- `PIPELINE_CLEANUP_ON_SUCCESS` : `true` supprime les intermédiaires connus après export
+  réussi (`false` par défaut) : SfM, blocs, checkpoints, copies d'images et masques générés.
+  Les résultats finaux et leurs références, les logs et rapports, les entrées originales,
+  les téléchargements Panoramax/LiDAR et les ressources partagées (notamment `*_MASKS_DIR`)
+  sont conservés. Les liens symboliques ne sont jamais suivis lors d'une suppression.
+  Les logs des intermédiaires sont archivés sous `logs/artifacts*`. En grille, le nettoyage
+  intervient après la découpe réussie de chaque dalle ; les dalles en échec restent reprenables.
+  Après nettoyage, les intermédiaires supprimés ne permettent plus de reprendre ou de refaire
+  la fusion : utiliser cette option seulement si les résultats finaux suffisent.
 - `POSTPROCESS_CLEANER` : `contextual` (filtres géométriques, défaut) ou `cleangs` (nettoyage du ciel par vues multiples, CUDA requis).
 - `POSTPROCESS_FILTER_MODE` : `diagnostic` (exporte les candidats rejetés sans les retirer), `apply` (les retire, défaut) ou `off`.
 

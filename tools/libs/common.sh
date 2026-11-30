@@ -165,6 +165,7 @@ load_config() {
   TRAIN_SP_QUALITY="${TRAIN_SP_QUALITY:-ultra}"
   TRAIN_NUM_ITER="${TRAIN_NUM_ITER:-20000}"
   TRAIN_SP_CAP_MAX="${TRAIN_SP_CAP_MAX:-2000000}"
+  TRAIN_SP_SPLATS_PER_IMAGE="${TRAIN_SP_SPLATS_PER_IMAGE:-}"
   TRAIN_SP_GROWTH_FACTOR="${TRAIN_SP_GROWTH_FACTOR:-}"
   TRAIN_SP_REFINE_STOP_ITER="${TRAIN_SP_REFINE_STOP_ITER:-14000}"
   TRAIN_SP_REFINE_STOP_NUM_ITER="${TRAIN_SP_REFINE_STOP_NUM_ITER:-4000}"
@@ -204,9 +205,12 @@ load_config() {
   done
   if [[ "$TRAIN_BACKEND" == spirula ]]; then
     config_positive_integer TRAIN_SP_CAP_MAX "$TRAIN_SP_CAP_MAX"
+    [[ -z "$TRAIN_SP_SPLATS_PER_IMAGE" ]] ||
+      config_positive_integer TRAIN_SP_SPLATS_PER_IMAGE "$TRAIN_SP_SPLATS_PER_IMAGE"
   fi
   config_choice SFM_IMAGES_RECURSIVE "$SFM_IMAGES_RECURSIVE" 'true|false'
   config_choice PIPELINE_RESUME "$PIPELINE_RESUME" 'true|false'
+  config_choice PIPELINE_CLEANUP_ON_SUCCESS "${PIPELINE_CLEANUP_ON_SUCCESS:-false}" 'true|false'
   config_choice REMOVE_LOCKS "$REMOVE_LOCKS" 'true|false'
   if [[ "$REMOVE_LOCKS" == true && "$PIPELINE_RESUME" != true ]]; then
     config_error "REMOVE_LOCKS=true exige PIPELINE_RESUME=true."

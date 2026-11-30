@@ -628,13 +628,9 @@ for ((index = first_index; index < last_index; index++)); do
   if [[ "$TRAIN_BACKEND" == spirula ]]; then
     block_cap="$TRAIN_SP_CAP_MAX"
     if [[ -n "$TRAIN_SP_SPLATS_PER_IMAGE" ]]; then
-      block_images="$(od -An -t u8 -N 8 "$block_sparse/images.bin" | tr -d '[:space:]')"
-      [[ "$block_images" =~ ^[1-9][0-9]*$ ]] ||
-        die "Nombre d'images illisible : $block_sparse/images.bin"
-      block_cap=$((block_images * TRAIN_SP_SPLATS_PER_IMAGE))
-      ((block_cap <= TRAIN_SP_CAP_MAX)) || block_cap="$TRAIN_SP_CAP_MAX"
-      printf '[pipeline] Budget du bloc : %s images × %s = %s splats (plafond %s).\n' \
-        "$block_images" "$TRAIN_SP_SPLATS_PER_IMAGE" "$block_cap" "$TRAIN_SP_CAP_MAX"
+      block_cap="$("$PYTHON_BIN" "$repo_root/tools/training/splat_budget.py" \
+        --sparse "$block_sparse" --cap-max "$TRAIN_SP_CAP_MAX" \
+        --splats-per-image "$TRAIN_SP_SPLATS_PER_IMAGE")"
     fi
     block_args+=(--train-preset "$TRAIN_SP_PRESET" --cap-max "$block_cap")
     [[ -z "$TRAIN_SP_QUALITY" ]] || block_args+=(--quality "$TRAIN_SP_QUALITY")

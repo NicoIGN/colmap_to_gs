@@ -211,12 +211,13 @@ select_models_for_blocks() {
     --parent "$OUTPUT_DIR" --config "$config" --indices "$selected_models")"
   while IFS= read -r ws_config; do
     set_stage "pipeline du sous-workspace $(dirname -- "$ws_config")"
-    PIPELINE_MODEL_WORKSPACE=true bash "$repo_root/scripts/local/images_to_3dgs.sh" "$ws_config" \
+    PIPELINE_MODEL_WORKSPACE=true PIPELINE_DEFER_CLEANUP=true bash "$repo_root/scripts/local/images_to_3dgs.sh" "$ws_config" \
       --images "$SFM_IMAGES_DIR" --phase all
   done <<< "$configs_text"
   merge_model_splats "$selected_models"
   touch "$OUTPUT_DIR/.models_done"
   echo "[modèles] Terminé : $OUTPUT_DIR/models/{$selected_models}"
+  [[ "$phase" != all ]] || cleanup_pipeline_artifacts "$OUTPUT_DIR" "$OUTPUT_DIR/$EXPORT_SPLAT_NAME"
   exit 0
 }
 
@@ -290,6 +291,7 @@ PY
     merge_model_splats "$selected_models"
     touch "$OUTPUT_DIR/.models_done"
     echo "[modèles] Fusion terminée sans entraînement : $OUTPUT_DIR/$EXPORT_SPLAT_NAME"
+    cleanup_pipeline_artifacts "$OUTPUT_DIR" "$OUTPUT_DIR/$EXPORT_SPLAT_NAME"
     exit 0
   fi
   if [[ -f "$OUTPUT_DIR/.models_done" && "${PIPELINE_MODEL_WORKSPACE:-false}" != true ]]; then
@@ -335,3 +337,4 @@ fi
 finish_block_splats "$gs_root" "$SPLIT_NUM_BLOCKS" "$OUTPUT_DIR/$EXPORT_SPLAT_NAME" \
   images_to_3dgs "$OUTPUT_DIR/georef/0/georef_stats.json"
 echo "[TERMINE] $OUTPUT_DIR/$EXPORT_SPLAT_NAME"
+cleanup_pipeline_artifacts "$OUTPUT_DIR" "$OUTPUT_DIR/$EXPORT_SPLAT_NAME"

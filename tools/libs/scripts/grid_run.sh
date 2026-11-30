@@ -10,6 +10,7 @@
 source "$(dirname -- "${BASH_SOURCE[0]}")/shell_helpers.sh"
 source "$(dirname -- "${BASH_SOURCE[0]}")/pipeline_config.sh"
 source "$(dirname -- "${BASH_SOURCE[0]}")/pipeline_slurm.sh"
+source "$(dirname -- "${BASH_SOURCE[0]}")/../../export/export.sh"
 
 # grid_run REPO_ROOT SOURCE CONFIG [--plan-only] [--merge-only] [--redo] [--slurm]
 # SOURCE : panoramax | images.
@@ -40,6 +41,8 @@ grid_run() {
 
   load_pipeline_defaults "$repo_root" libs
   source "$config"
+  [[ "${PIPELINE_CLEANUP_ON_SUCCESS:-false}" == true || "${PIPELINE_CLEANUP_ON_SUCCESS:-false}" == false ]] ||
+    die "PIPELINE_CLEANUP_ON_SUCCESS doit valoir true ou false."
   [[ "$SPLIT_NUM_BLOCKS" == 1 ]] || die "Mode GRID : SPLIT_NUM_BLOCKS doit valoir 1 (actuel : $SPLIT_NUM_BLOCKS)."
   is_positive_integer "$NUM_CPUS" || die "NUM_CPUS doit être un entier >= 1."
   is_positive_integer "$NUM_GPUS" || die "NUM_GPUS doit être un entier >= 1."
@@ -141,9 +144,9 @@ EOF
 
     echo "[tile] $id : pipeline $grid_source démarré ($(date '+%F %T'))"
     if [[ "$grid_source" == panoramax ]]; then
-      bash "$repo_root/scripts/local/panoramax_to_3dgs.sh" "$tile_conf" all "${pipeline_args[@]}" || return 1
+      PIPELINE_DEFER_CLEANUP=true bash "$repo_root/scripts/local/panoramax_to_3dgs.sh" "$tile_conf" all "${pipeline_args[@]}" || return 1
     else
-      bash "$repo_root/scripts/local/images_to_3dgs.sh" "$tile_conf" --images "$tile_dir/images" "${pipeline_args[@]}" || return 1
+      PIPELINE_DEFER_CLEANUP=true bash "$repo_root/scripts/local/images_to_3dgs.sh" "$tile_conf" --images "$tile_dir/images" "${pipeline_args[@]}" || return 1
     fi
     echo "[tile] $id : pipeline terminé, export et découpe ($(date '+%F %T'))"
 
@@ -151,6 +154,7 @@ EOF
       --input "$run_dir/$id.splat" --output "$splat_out" --format splat \
       --georef "$run_dir/$id.metadata.json" --epsg "$GRID_CRS" \
       --bbox "$x0,$y0,$x1,$y1" --overwrite || return 1
+    cleanup_pipeline_artifacts "$tile_dir" "$splat_out" true || return 1
     echo "[OK] $id -> $splat_out"
   }
 

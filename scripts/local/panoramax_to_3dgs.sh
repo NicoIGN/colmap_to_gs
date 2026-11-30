@@ -535,3 +535,4 @@ finish_block_splats "$GS_ROOT" "$SPLIT_NUM_BLOCKS" "$FINAL_SPLAT" panoramax_to_3
 printf '[pipeline] Terminé.\n'
 printf '[pipeline] Splat final : %s\n' "$FINAL_SPLAT"
 printf '[pipeline] Géoréférencement et références : %s\n' "$GEOREF_DIR"
+cleanup_pipeline_artifacts "$OUTPUT_DIR" "$FINAL_SPLAT"

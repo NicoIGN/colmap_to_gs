@@ -393,6 +393,62 @@ if "--wait" in args:
         self.assertEqual((self.output / "gs/block_000/splats/block_000.splat").read_bytes(),
                          b"raw-splat")
 
+    def test_splats_per_image_applies_to_images_pipeline_blocks(self):
+        self.append("TRAIN_SP_SPLATS_PER_IMAGE=200\nTRAIN_SP_CAP_MAX=1000")
+        wrapper = self.bin / "python"
+        wrapper.write_text(wrapper.read_text().replace(
+            '(block / file).write_bytes(b"colmap")',
+            '(block / file).write_bytes(__import__("struct").pack("<Q", 3) if file == "images.bin" else b"colmap")'
+        ))
+        spirula = self.bin / "spirula"
+        spirula.write_text(spirula.read_text().replace(
+            'assert get("--cap-max") == "2000000"', 'assert get("--cap-max") == "600"'
+        ))
+        self.assert_ok(self.run_pipeline())
+        trains = [cmd for cmd in self.commands() if cmd[:2] == ["spirula", "train"]]
+        self.assertEqual(len(trains), 4)
+        self.assertTrue(all(cmd[cmd.index("--cap-max") + 1] == "600" for cmd in trains))
+
+    def test_invalid_budget_and_cleanup_settings_fail_before_creating_outputs(self):
+        original = self.config.read_text()
+        for setting in ("TRAIN_SP_SPLATS_PER_IMAGE=0", "PIPELINE_CLEANUP_ON_SUCCESS=yes"):
+            with self.subTest(setting=setting):
+                self.config.write_text(original + "\n" + setting + "\n")
+                result = self.run_pipeline()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(setting.split("=")[0], result.stderr)
+                self.assertFalse(self.output.exists())
+
+    def test_success_cleanup_preserves_results_sources_and_training_logs(self):
+        self.append("PIPELINE_CLEANUP_ON_SUCCESS=true")
+        self.assert_ok(self.run_pipeline())
+        self.assertEqual((self.output / "scene.splat").read_bytes(), b"merged")
+        self.assertTrue((self.output / "scene.metadata.json").is_file())
+        for name in ("sfm", "blocks", "gs", "images", "train_masks"):
+            self.assertFalse((self.output / name).exists(), name)
+        self.assertTrue((self.images / "root.jpg").is_file())
+        self.assertTrue((self.output / "logs/all-all.log").is_file())
+        self.assertTrue(list((self.output / "logs/artifacts").rglob("train.log")))
+
+    def test_failure_does_not_cleanup_intermediates(self):
+        self.append("PIPELINE_CLEANUP_ON_SUCCESS=true")
+        self.env["TEST_FAIL_TOOL"] = "merge_splats.py"
+        result = self.run_pipeline()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue((self.output / "gs/block_000/splats/block_000.splat").is_file())
+        self.assertTrue((self.output / "sfm").is_dir())
+        self.assertFalse((self.output / "logs/cleanup.json").exists())
+
+    def test_slurm_cleanup_waits_for_final_merge(self):
+        self.append("PIPELINE_CLEANUP_ON_SUCCESS=true")
+        self.assert_ok(self.run_pipeline("--wait", slurm=True))
+        self.assertEqual((self.output / "scene.splat").read_bytes(), b"merged")
+        self.assertTrue((self.output / "scene.metadata.json").is_file())
+        self.assertFalse((self.output / "blocks").exists())
+        self.assertFalse((self.output / "gs").exists())
+        self.assertTrue((self.output / "logs/cleanup.json").is_file())
+        self.assertTrue((self.images / "root.jpg").is_file())
+
     def test_redo_merge_reruns_only_merge(self):
         self.assert_ok(self.run_pipeline())
         before = len(self.commands())

@@ -2,6 +2,21 @@
 # Caller supplies repo_root, PYTHON_BIN and OUTPUT_DIR, and sources georef.sh and pipeline_lidar.sh.
 # Coordinate-frame selection stays upstream.
 
+cleanup_pipeline_artifacts() {
+  [[ "${PIPELINE_CLEANUP_ON_SUCCESS:-false}" == true && "${PIPELINE_DEFER_CLEANUP:-false}" != true ]] || return 0
+  local workspace="$1" final="$2" config_file="${config:-${config_path:-}}" key
+  local args=(--workspace "$workspace" --final "$final")
+  [[ "${3:-false}" != true ]] || args+=(--grid-tile)
+  [[ -z "$config_file" ]] || args+=(--protect "$config_file")
+  for key in SFM_IMAGES_DIR SFM_MASKS_DIR TRAIN_MASKS_DIR SFM_SP_METRIC_POSITIONS \
+    GRID_POSITIONS GEOREF_GPX_FILE ORIENTATIONS_JSON LIDAR_PLY LIDAR_COLMAP_GEOREF \
+    LIDAR_CLEAN_GEOREF SFM_MASKS_MODEL TRAIN_MASKS_MODEL SFM_MASKS_SPIRULA_MODEL \
+    TRAIN_MASKS_SPIRULA_MODEL SPIRULA_ROOT VIDEO; do
+    [[ -z "${!key:-}" ]] || args+=(--protect "${!key}")
+  done
+  "${PYTHON_BIN:-python3}" "$repo_root/tools/libs/python/pipeline_cleanup.py" "${args[@]}"
+}
+
 # Tail commun : référence géographique puis nettoyage LiDAR du splat final.
 finalize_splat() {
   local splat="$1" pipeline="$2" stats="$3"

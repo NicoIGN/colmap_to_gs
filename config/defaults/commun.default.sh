@@ -30,6 +30,9 @@ PYTHON_BIN="python3"
 # Laisser false normalement ; même variable pour le local et Slurm.
 PIPELINE_RESUME="${PIPELINE_RESUME:-false}"
 REMOVE_LOCKS="${REMOVE_LOCKS:-false}" # Forcer seulement après arrêt des anciens calculs.
+# Après export réussi : supprimer les intermédiaires propres au calcul.
+# Conserver résultats, logs, entrées, téléchargements et ressources partagées.
+PIPELINE_CLEANUP_ON_SUCCESS="false"
 
 # auto, indice Vulkan, nom du GPU (ex. NVIDIA A40), uuid:...
 SPIRULA_DEVICE="auto"

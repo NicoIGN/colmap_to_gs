@@ -106,6 +106,8 @@ python -m unittest discover -s tests/masks -p 'test_*.py'       # masques
 ```
 
 ## Validation de configuration
+- `TRAIN_SP_SPLATS_PER_IMAGE` est appliqué aux images enregistrées de chaque bloc Spirula (images, grille et Panoramax) via `tools/training/splat_budget.py` ; plafond = min(TRAIN_SP_CAP_MAX, effectif × valeur).
+- `PIPELINE_CLEANUP_ON_SUCCESS=false` par défaut. Après succès, supprimer seulement les intermédiaires connus, sans suivre les liens, en protégeant entrées et ressources partagées ; archiver les logs. Différer le nettoyage des sous-modèles jusqu'à la fusion parent, et des dalles jusqu'au clip. Les téléchargements Panoramax/LiDAR restent des entrées conservées.
 - `validate_sfm_geometry_config` (`tools/libs/scripts/pipeline_config.sh`) et `validate_config` (`tools/libs/common.sh`).
 - Les `SFM_SP_*` ont toujours une valeur par défaut (`config/defaults/sfm.default.sh`) : ne jamais les contrôler comme « absentes » pour un autre backend.
 - Vérification sans calcul : `bash "$GIT_ROOT/tools/panoramax/validate_config.sh" config.sh slurm`.
