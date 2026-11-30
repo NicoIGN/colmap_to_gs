@@ -32,6 +32,9 @@ class PlanTilesTest(unittest.TestCase):
         tiles = plan_tiles((650000, 6860000, 650008, 6860004), tile_size=4, overlap=0, margin=2)
         collection = tiles_geojson(tiles, 2154)
         self.assertEqual(collection["type"], "FeatureCollection")
+        self.assertEqual(collection["crs"], {
+            "type": "name", "properties": {"name": "urn:ogc:def:crs:EPSG::4326"},
+        })
         self.assertEqual(len(collection["features"]), len(tiles))
         feature = collection["features"][0]
         self.assertEqual(feature["properties"]["id"], "tile_000_000")
@@ -41,6 +44,9 @@ class PlanTilesTest(unittest.TestCase):
         lats = [p[1] for p in ring]
         self.assertTrue(-5 < min(lons) < max(lons) < 10)
         self.assertTrue(40 < min(lats) < max(lats) < 60)
+        expected = Transformer.from_crs(2154, 4326, always_xy=True).transform(*tiles[0]["core"][:2])
+        self.assertAlmostEqual(ring[0][0], expected[0])
+        self.assertAlmostEqual(ring[0][1], expected[1])
 
     def test_tiles_geojson_can_stay_in_native_crs(self):
         tiles = plan_tiles((650000, 6860000, 650008, 6860004), tile_size=4, overlap=0, margin=2)

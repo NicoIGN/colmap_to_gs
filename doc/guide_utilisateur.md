@@ -167,6 +167,8 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
 - `GRID_MARGIN` : marge de calcul autour de chaque dalle ; seul le résultat dans la dalle est exporté (défaut `0`).
 - `GRID_POSITIONS` : positions WGS84 externes, mode images, optionnel, lignes `nom_image lat lon [alt]`. Prioritaires sur les GPS EXIF ; sans fichier, chaque image doit avoir un GPS EXIF.
 - `GRID_OUTPUT_DIR` : sortie du mode GRID ; vide = `$OUTPUT_DIR/grid`.
+- `tiles.geojson` contient les emprises en longitude/latitude WGS84 (EPSG:4326),
+  avec leur CRS déclaré ; `epsg_native` indique le CRS d'origine `GRID_CRS`.
 - Chaque dalle exportée possède dans `GRID_OUTPUT_DIR/splats/` un rapport
   `<dalle>.pipeline_report.json` avec les durées du pipeline et de ses sous-modèles.
   Voir [les rapports de durée](../tools/libs/python/PIPELINE_REPORT.md).

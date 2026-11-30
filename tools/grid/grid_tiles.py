@@ -105,10 +105,11 @@ def tiles_geojson(tiles, epsg, out_epsg=4326, edge_points=11):
                            **({"image_count": tile["image_count"]} if "image_count" in tile else {})},
             "geometry": {"type": "Polygon", "coordinates": [[list(p) for p in ring]]},
         })
-    collection = {"type": "FeatureCollection", "features": features}
-    if out_epsg != 4326:
-        collection["crs"] = {"type": "name", "properties": {"name": f"urn:ogc:def:crs:EPSG::{out_epsg}"}}
-    return collection
+    return {
+        "type": "FeatureCollection",
+        "crs": {"type": "name", "properties": {"name": f"urn:ogc:def:crs:EPSG::{out_epsg}"}},
+        "features": features,
+    }
 
 
 def inside(point, box):

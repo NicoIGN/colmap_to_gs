@@ -228,6 +228,9 @@ class GridConfigTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertTrue((root / "output/grid/manifest.json").is_file())
+        tiles = json.loads((root / "output/grid/tiles.geojson").read_text())
+        self.assertEqual(tiles["crs"]["properties"]["name"], "urn:ogc:def:crs:EPSG::4326")
+        self.assertEqual(tiles["features"][0]["properties"]["epsg_native"], 2154)
 
 
 if __name__ == "__main__":
