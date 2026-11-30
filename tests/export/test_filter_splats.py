@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 from plyfile import PlyData, PlyElement
@@ -180,6 +181,74 @@ class SparseBBoxTest(unittest.TestCase):
 
 
 class ContextualFilterTest(unittest.TestCase):
+    def test_guard_applies_to_invalid_and_opacity_in_all_modes(self):
+        for mode in ("off", "diagnostic", "apply"):
+            for category in ("invalid", "opacity"):
+                with self.subTest(mode=mode, category=category):
+                    s = {key: value[:100].copy() for key, value in scene().items()}
+                    if category == "invalid":
+                        s["means"][:21] = np.nan
+                    else:
+                        s["opacity"][:21] = -100
+                    with contextlib.redirect_stdout(io.StringIO()), \
+                            self.assertRaisesRegex(ValueError, "21/100"):
+                        export.clean_gaussians(
+                            s, None, None, 100, world_scale=1, min_opacity=0.1,
+                            filter_mode=mode, large_filter=False,
+                        )
+
+    def test_guard_excludes_bbox_and_large_but_rejects_empty_output(self):
+        s = scene()
+        n = len(s["means"])
+        bbox = np.zeros(n, dtype=bool)
+        bbox[: n // 2] = True
+        large = np.zeros(n, dtype=bool)
+        large[n // 2:3 * n // 4] = True
+        with patch.object(export, "bbox_support_mask", return_value=(bbox, {})), \
+                patch.object(export, "contextual_mask", return_value=(large, {})), \
+                contextlib.redirect_stdout(io.StringIO()):
+            kept, _, report = export.clean_gaussians(
+                s, np.array([[-1, -1, -1], [1, 1, 1]]), 0, 100,
+                world_scale=1, filter_mode="apply", return_rejected=True,
+            )
+        self.assertEqual(len(kept["means"]), n - int((bbox | large).sum()))
+        self.assertEqual(report["removal_guard"]["guarded_rejections"], 0)
+        with patch.object(export, "bbox_support_mask", return_value=(np.ones(n, dtype=bool), {})), \
+                contextlib.redirect_stdout(io.StringIO()), \
+                self.assertRaisesRegex(ValueError, "supprimerait tous les splats"):
+            export.clean_gaussians(
+                s, np.zeros((2, 3)), 0, 100, world_scale=1,
+                filter_mode="apply", large_filter=False,
+            )
+
+    def test_guard_combines_invalid_opacity_and_applied_shape(self):
+        s = {key: value[:100].copy() for key, value in scene().items()}
+        s["means"][:10] = np.nan
+        s["opacity"][10:15] = -100
+        shape = np.zeros(85, dtype=bool)
+        shape[:5] = True
+        with patch.object(export, "shape_isolation_mask", return_value=(shape, {})), \
+                contextlib.redirect_stdout(io.StringIO()):
+            _, _, report = export.clean_gaussians(
+                s, None, None, 100, world_scale=1, min_opacity=0.1,
+                filter_mode="apply", large_filter=False, return_rejected=True,
+                max_aspect_ratio=20, isolation_factor=5,
+            )
+            self.assertEqual(report["removal_guard"]["guarded_rejections"], 20)
+            shape[5] = True
+            with self.assertRaisesRegex(ValueError, "21/100"):
+                export.clean_gaussians(
+                    s, None, None, 100, world_scale=1, min_opacity=0.1,
+                    filter_mode="apply", large_filter=False,
+                    max_aspect_ratio=20, isolation_factor=5,
+                )
+            _, _, diagnostic = export.clean_gaussians(
+                s, None, None, 100, world_scale=1, min_opacity=0.1,
+                filter_mode="diagnostic", large_filter=False, return_rejected=True,
+                max_aspect_ratio=20, isolation_factor=5,
+            )
+            self.assertEqual(diagnostic["removal_guard"]["guarded_rejections"], 15)
+
     def test_surface_protection_can_be_disabled(self):
         s = scene()
         mask, report = contextual_mask(

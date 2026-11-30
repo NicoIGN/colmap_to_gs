@@ -344,14 +344,17 @@ def clean_gaussians(
     for array in splats.values():
         mask &= np.isfinite(array.reshape(count, -1)).all(axis=1)
     mask &= np.max(np.abs(splats["quats"]), axis=1) > 0
-    log(f"Attributs invalides supprimés : {count - int(mask.sum())}/{count}")
+    invalid_count = count - int(mask.sum())
+    log(f"Attributs invalides supprimés : {invalid_count}/{count}")
     if min_opacity > 0:
         mask &= splats["opacity"] >= np.log(min_opacity) - np.log1p(-min_opacity)
     if not mask.any():
         raise ValueError("Aucun Gaussian valide après contrôle des attributs et de l'opacité")
+    invalid_or_opacity_count = count - int(mask.sum())
     valid = {name: array[mask] for name, array in splats.items()}
     rejected = np.zeros(len(valid["means"]), dtype=bool)
     report = dict(total=len(rejected), proposed_rejections=0)
+    shape_count = 0
     if filter_mode != "off" and large_filter:
         rejected, report = contextual_mask(
             valid["means"], valid["scales"], valid["quats"],
@@ -366,6 +369,7 @@ def clean_gaussians(
             batch_size=min(batch_size, 20000),
         )
         rejected |= shape_rejected
+        shape_count = int(shape_rejected.sum())
         report["shape"] = shape_report
     if filter_mode != "off" and colmap is not None:
         bbox_rejected, bbox_report = bbox_support_mask(
@@ -375,12 +379,25 @@ def clean_gaussians(
         )
         rejected |= bbox_rejected
         report["bbox"] = bbox_report
-    report.update(mode=filter_mode, applied_rejections=int(rejected.sum()) if filter_mode == "apply" else 0)
+    guarded_count = invalid_or_opacity_count + (shape_count if filter_mode == "apply" else 0)
+    report.update(
+        mode=filter_mode,
+        applied_rejections=int(rejected.sum()) if filter_mode == "apply" else 0,
+        removal_guard={
+            "input_total": count, "invalid": invalid_count,
+            "low_opacity": invalid_or_opacity_count - invalid_count,
+            "shape_applied": shape_count if filter_mode == "apply" else 0,
+            "guarded_rejections": guarded_count, "max_fraction": max_removal_fraction,
+        },
+    )
     log("Filtre contextuel : " + json.dumps(report, ensure_ascii=False))
     if "warning" in report:
         log("AVERTISSEMENT : " + report["warning"])
-    if filter_mode == "apply" and rejected.mean() > max_removal_fraction:
-        raise ValueError("Rejets contextuels au-delà de la limite ; utiliser le mode diagnostic")
+    if guarded_count / count > max_removal_fraction:
+        raise ValueError(
+            f"Rejets attributs, opacité et forme : {guarded_count}/{count} "
+            f"au-delà de la limite de {max_removal_fraction:.1%}."
+        )
     if filter_mode == "apply" and rejected.all():
         raise ValueError("Le filtre supprimerait tous les splats")
     keep = ~rejected if filter_mode == "apply" else np.ones(len(rejected), dtype=bool)
@@ -513,7 +530,7 @@ def main():
     parser.add_argument("--no-bbox-filter", action="store_true",
                         help="Désactiver la BBOX pour examiner séparément les rejets contextuels")
     parser.add_argument("--max-removal-fraction", type=float, default=0.2,
-                        help="Refuser l'application au-delà de cette fraction de rejets contextuels (défaut : 0.2)")
+                        help="Limite cumulée des rejets attributs, opacité et forme sur les splats d'entrée (défaut : 0.2) ; hors BBOX et grands splats")
     parser.add_argument("--max-aspect-ratio", type=float, default=None,
                         help=(
                             "Rapport max/min des demi-axes au-delà duquel un splat est allongé "
