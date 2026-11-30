@@ -197,21 +197,18 @@ class ContextualFilterTest(unittest.TestCase):
                             filter_mode=mode, large_filter=False,
                         )
 
-    def test_guard_excludes_bbox_and_large_but_rejects_empty_output(self):
+    def test_guard_excludes_bbox_but_rejects_empty_output(self):
         s = scene()
         n = len(s["means"])
         bbox = np.zeros(n, dtype=bool)
         bbox[: n // 2] = True
-        large = np.zeros(n, dtype=bool)
-        large[n // 2:3 * n // 4] = True
         with patch.object(export, "bbox_support_mask", return_value=(bbox, {})), \
-                patch.object(export, "contextual_mask", return_value=(large, {})), \
                 contextlib.redirect_stdout(io.StringIO()):
             kept, _, report = export.clean_gaussians(
                 s, np.array([[-1, -1, -1], [1, 1, 1]]), 0, 100,
-                world_scale=1, filter_mode="apply", return_rejected=True,
+                world_scale=1, filter_mode="apply", large_filter=False, return_rejected=True,
             )
-        self.assertEqual(len(kept["means"]), n - int((bbox | large).sum()))
+        self.assertEqual(len(kept["means"]), n - int(bbox.sum()))
         self.assertEqual(report["removal_guard"]["guarded_rejections"], 0)
         with patch.object(export, "bbox_support_mask", return_value=(np.ones(n, dtype=bool), {})), \
                 contextlib.redirect_stdout(io.StringIO()), \
@@ -248,6 +245,46 @@ class ContextualFilterTest(unittest.TestCase):
                 max_aspect_ratio=20, isolation_factor=5,
             )
             self.assertEqual(diagnostic["removal_guard"]["guarded_rejections"], 15)
+
+    def test_guard_counts_large_and_shape_union_without_bbox(self):
+        s = {key: value[:100].copy() for key, value in scene().items()}
+        s["means"][:10] = np.nan
+        s["opacity"][10:15] = -100
+        large = np.zeros(85, dtype=bool)
+        large[2:5] = True
+        shape = np.zeros(85, dtype=bool)
+        shape[:3] = True
+        bbox = np.zeros(85, dtype=bool)
+        bbox[10:50] = True
+        with patch.object(export, "contextual_mask", side_effect=lambda *a, **kw: (large.copy(), {})), \
+                patch.object(export, "shape_isolation_mask", return_value=(shape, {})), \
+                patch.object(export, "bbox_support_mask", return_value=(bbox, {})), \
+                contextlib.redirect_stdout(io.StringIO()):
+            options = dict(
+                world_scale=1, min_opacity=0.1, max_aspect_ratio=20,
+                isolation_factor=5, return_rejected=True,
+            )
+            _, _, report = export.clean_gaussians(s, np.zeros((2, 3)), 0, 100, filter_mode="apply", **options)
+            self.assertEqual(report["removal_guard"]["guarded_rejections"], 20)
+            self.assertEqual(report["removal_guard"]["large_applied"], 3)
+            self.assertEqual(report["removal_guard"]["shape_applied"], 3)
+            large[5] = True
+            with self.assertRaisesRegex(ValueError, "21/100"):
+                export.clean_gaussians(s, np.zeros((2, 3)), 0, 100, filter_mode="apply", **options)
+            _, _, diagnostic = export.clean_gaussians(
+                s, np.zeros((2, 3)), 0, 100, filter_mode="diagnostic", **options,
+            )
+            self.assertEqual(diagnostic["removal_guard"]["guarded_rejections"], 15)
+            self.assertEqual(diagnostic["removal_guard"]["large_applied"], 0)
+
+    def test_guard_rejects_large_alone_over_limit(self):
+        s = {key: value[:100].copy() for key, value in scene().items()}
+        large = np.zeros(100, dtype=bool)
+        large[:21] = True
+        with patch.object(export, "contextual_mask", return_value=(large, {})), \
+                contextlib.redirect_stdout(io.StringIO()), \
+                self.assertRaisesRegex(ValueError, "21/100"):
+            export.clean_gaussians(s, None, None, 100, world_scale=1, filter_mode="apply")
 
     def test_surface_protection_can_be_disabled(self):
         s = scene()

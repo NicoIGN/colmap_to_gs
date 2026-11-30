@@ -166,11 +166,12 @@ python3 tools/export/filter_splats.py \
   mais supprime l'exception protégeant les surfaces cohérentes (`supported_large`).
   Cette option augmente les rejets ; elle est sans effet avec `--no-large-filter`.
 - `--max-removal-fraction` (défaut `0.2`) limite les rejets cumulés des attributs
-  invalides, de l'opacité et du filtre de forme appliqué, rapportés au nombre
-  initial de splats. Les rejets BBOX et grands splats ne comptent pas dans cette
-  limite ; l'export reste refusé si aucun splat ne subsiste. En mode diagnostic,
-  le filtre de forme n'est pas appliqué ; les attributs invalides et le seuil
-  d'opacité restent actifs et soumis au garde-fou.
+  invalides, de l'opacité et des filtres de forme et de grands splats appliqués,
+  rapportés au nombre initial de splats. Un splat rejeté par les deux filtres
+  ne compte qu'une fois ; les rejets BBOX ne comptent pas. L'export reste refusé
+  si aucun splat ne subsiste. En mode diagnostic, les filtres géométriques ne
+  sont pas appliqués ; les attributs invalides et le seuil d'opacité restent
+  actifs et soumis au garde-fou.
 
 ## 5. Notes et informations complémentaires
 

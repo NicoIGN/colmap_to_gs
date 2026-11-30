@@ -355,12 +355,14 @@ def clean_gaussians(
     rejected = np.zeros(len(valid["means"]), dtype=bool)
     report = dict(total=len(rejected), proposed_rejections=0)
     shape_count = 0
+    large_count = 0
     if filter_mode != "off" and large_filter:
         rejected, report = contextual_mask(
             valid["means"], valid["scales"], valid["quats"],
             size_factor=max_scale_factor, batch_size=min(batch_size, 20000), seed=seed,
             preserve_supported=preserve_supported,
         )
+        large_count = int(rejected.sum())
     report.update(large_filter=large_filter, preserve_supported=preserve_supported)
     if filter_mode != "off" and max_aspect_ratio is not None:
         shape_rejected, shape_report = shape_isolation_mask(
@@ -371,6 +373,7 @@ def clean_gaussians(
         rejected |= shape_rejected
         shape_count = int(shape_rejected.sum())
         report["shape"] = shape_report
+    guarded_geometry_count = int(rejected.sum()) if filter_mode == "apply" else 0
     if filter_mode != "off" and colmap is not None:
         bbox_rejected, bbox_report = bbox_support_mask(
             valid["means"], valid["scales"], valid["quats"], colmap,
@@ -379,7 +382,7 @@ def clean_gaussians(
         )
         rejected |= bbox_rejected
         report["bbox"] = bbox_report
-    guarded_count = invalid_or_opacity_count + (shape_count if filter_mode == "apply" else 0)
+    guarded_count = invalid_or_opacity_count + guarded_geometry_count
     report.update(
         mode=filter_mode,
         applied_rejections=int(rejected.sum()) if filter_mode == "apply" else 0,
@@ -387,6 +390,7 @@ def clean_gaussians(
             "input_total": count, "invalid": invalid_count,
             "low_opacity": invalid_or_opacity_count - invalid_count,
             "shape_applied": shape_count if filter_mode == "apply" else 0,
+            "large_applied": large_count if filter_mode == "apply" else 0,
             "guarded_rejections": guarded_count, "max_fraction": max_removal_fraction,
         },
     )
@@ -395,7 +399,7 @@ def clean_gaussians(
         log("AVERTISSEMENT : " + report["warning"])
     if guarded_count / count > max_removal_fraction:
         raise ValueError(
-            f"Rejets attributs, opacité et forme : {guarded_count}/{count} "
+            f"Rejets attributs, opacité, forme et grands splats : {guarded_count}/{count} "
             f"au-delà de la limite de {max_removal_fraction:.1%}."
         )
     if filter_mode == "apply" and rejected.all():
@@ -530,7 +534,7 @@ def main():
     parser.add_argument("--no-bbox-filter", action="store_true",
                         help="Désactiver la BBOX pour examiner séparément les rejets contextuels")
     parser.add_argument("--max-removal-fraction", type=float, default=0.2,
-                        help="Limite cumulée des rejets attributs, opacité et forme sur les splats d'entrée (défaut : 0.2) ; hors BBOX et grands splats")
+                        help="Limite cumulée des rejets attributs, opacité, forme et grands splats sur les splats d'entrée (défaut : 0.2) ; hors BBOX")
     parser.add_argument("--max-aspect-ratio", type=float, default=None,
                         help=(
                             "Rapport max/min des demi-axes au-delà duquel un splat est allongé "
