@@ -280,7 +280,8 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
 - **Conversion des poses caméra IGNF `.CON` et du LiDAR `.LAZ`** :
   [tools/con_laz_to_orientations](../tools/con_laz_to_orientations/README.md).
 - **Masques de segmentation** :
-  [tools/masks](../tools/masks/README.md).
+  [tools/masks](../tools/masks/README.md), notamment `IMAGE_MASK` pour un
+  masque commun aux images, avec ou sans segmentation.
 - **Filtrage et fusion des splats** :
   [tools/export](../tools/export/README.md).
 - **Nettoyage multivues du ciel** :

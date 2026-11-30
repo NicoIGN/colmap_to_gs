@@ -10,6 +10,14 @@ HELPER = ROOT / "scripts/helper.sh"
 
 
 class HelperTest(unittest.TestCase):
+    def test_image_mask_is_listed_in_mask_phase(self):
+        result = subprocess.run(
+            ["bash", str(HELPER), "--phase", "masques"],
+            text=True, capture_output=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("IMAGE_MASK", result.stdout)
+
     def test_direct_helper_loads_defaults_outside_repository(self):
         with tempfile.TemporaryDirectory() as directory:
             result = subprocess.run(

@@ -99,6 +99,61 @@ class NativeMasksTest(unittest.TestCase):
         with Image.open(self.output / "a.jpg.png") as image:
             self.assertTrue((np.asarray(image) == 255).all())
 
+    def test_fixed_mask_combines_with_sam_and_survives_overmask_guard(self):
+        fixed = self.root / "fixed.png"
+        image = Image.new("L", (16, 8), 255)
+        image.paste(0, (12, 0, 16, 8))
+        image.save(fixed)
+        result = self.execute("--image-mask", str(fixed))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for name in ("a.jpg", "sub/a.jpg"):
+            with Image.open(self.output / (name + ".png")) as mask:
+                pixels = np.asarray(mask)
+                self.assertTrue((pixels[:, :4] == 0).all())
+                self.assertTrue((pixels[:, 4:12] == 255).all())
+                self.assertTrue((pixels[:, 12:] == 0).all())
+        result = self.execute("--image-mask", str(fixed), "--max-masked-fraction", "0.1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with Image.open(self.output / "a.jpg.png") as mask:
+            pixels = np.asarray(mask)
+            self.assertTrue((pixels[:, :12] == 255).all())
+            self.assertTrue((pixels[:, 12:] == 0).all())
+
+    def test_fixed_mask_checks_all_dimensions_before_sam(self):
+        fixed = self.root / "fixed.png"
+        Image.new("L", (16, 8), 255).save(fixed)
+        Image.new("RGB", (8, 8)).save(self.images / "sub/a.jpg")
+        result = self.execute("--image-mask", str(fixed))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("dimensions", result.stderr)
+        self.assertIn("sub/a.jpg", result.stderr)
+        self.assertFalse(self.log.exists())
+
+    def test_pipeline_combines_fixed_mask_with_native_sam(self):
+        fixed = self.root / "fixed.png"
+        image = Image.new("L", (16, 8), 255)
+        image.paste(0, (12, 0, 16, 8))
+        image.save(fixed)
+        env = dict(self.env, OUTPUT_DIR=str(self.root), IMAGE_MASK=str(fixed),
+                   NUM_CPUS="1", PYTHON_BIN=sys.executable, SPIRULA_BIN=str(self.binary),
+                   SPIRULA_DEVICE="0", TRAIN_MASKS_MODE="ignore")
+        for prefix in ("SFM_MASKS", "TRAIN_MASKS"):
+            env.update({prefix: "on", f"{prefix}_BACKEND": "spirula",
+                        f"{prefix}_SPIRULA_MODEL": str(self.model),
+                        f"{prefix}_LABELS": "sky", f"{prefix}_CONFIDENCE": "0.5",
+                        f"{prefix}_DILATE": "0", f"{prefix}_MAX_FRACTION": "1"})
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT.parents[1] / "masks.py")],
+            env=env, text=True, capture_output=True, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for directory in ("feature_masks", "train_masks"):
+            with Image.open(self.root / directory / "a.jpg.png") as mask:
+                pixels = np.asarray(mask)
+                self.assertTrue((pixels[:, :4] == 0).all())
+                self.assertTrue((pixels[:, 4:12] == 255).all())
+                self.assertTrue((pixels[:, 12:] == 0).all())
+
     def test_failed_missing_or_invalid_masks_never_complete(self):
         for flag in ("SAM_FAIL", "SAM_MISSING", "SAM_RGB", "SAM_SIZE"):
             with self.subTest(flag=flag):

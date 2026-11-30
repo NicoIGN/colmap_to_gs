@@ -66,6 +66,16 @@ class PipelineCleanupTest(unittest.TestCase):
         self.assertEqual((shared / "mask.png").read_bytes(), b"original")
         self.assertFalse((workspace / "models/temporary.ply").exists())
 
+    def test_image_mask_inside_artifact_directory_is_preserved(self):
+        _, workspace, final = self.fixture()
+        (workspace / "images").mkdir()
+        fixed = workspace / "images/fixed.png"
+        fixed.write_bytes(b"mask")
+        (workspace / "images/generated.jpg").write_bytes(b"temporary")
+        cleanup(workspace, final, environ={"IMAGE_MASK": str(fixed)})
+        self.assertEqual(fixed.read_bytes(), b"mask")
+        self.assertFalse((workspace / "images/generated.jpg").exists())
+
     def test_non_grid_run_directory_is_not_a_generated_artifact(self):
         _, workspace, final = self.fixture()
         unrelated = workspace / "run"

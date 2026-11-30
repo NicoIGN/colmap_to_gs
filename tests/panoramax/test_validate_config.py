@@ -27,6 +27,21 @@ def effective_panoramax_values():
 
 
 class ValidateConfigTest(unittest.TestCase):
+    def test_missing_image_mask_is_rejected_before_launch(self):
+        for script in ("../../scripts/local/panoramax_to_3dgs.sh", "launch.sh"):
+            result, root = self.execute(script, 'IMAGE_MASK="missing-image-mask.png"\n')
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("IMAGE_MASK", result.stderr)
+            self.assertFalse((root / "output").exists())
+
+    def test_external_masks_and_image_mask_do_not_require_a_model(self):
+        extra = (f'IMAGE_MASK="{__file__}"\nSFM_MASKS=on\nTRAIN_MASKS=on\n'
+                 f'SFM_MASKS_DIR="{ROOT}"\nTRAIN_MASKS_DIR="{ROOT}"\n'
+                 'SFM_MASKS_SPIRULA_MODEL=""\nTRAIN_MASKS_SPIRULA_MODEL=""\n'
+                 'TRAIN_MASKS_BACKEND=spirula\nTRAIN_MASKS_MODE=ignore\n')
+        result, _ = self.execute("validate_config.sh", extra, "slurm")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_hloc_360_requires_projection_and_disallows_spirula_pair_filter(self):
         extra = ('COLMAP_METHOD=hloc\nPANORAMAX_PICTURE_TYPE=360\n'
                  'HLOC_CAMERA_MODEL=EQUIRECTANGULAR\nTRAIN_BACKEND=nerfstudio\n')
@@ -362,7 +377,7 @@ SFM_SP_PAIR_MAX_DISTANCE=30
         shared = {"OUTPUT_DIR", "SPIRULA_BIN", "SPIRULA_DEVICE", "PYTHON_BIN",
                   "MVK_CONFIG_LOG_LEVEL", "SS_NN_LOG", "NUM_CPUS", "NUM_GPUS",
                   "PIPELINE_RESUME", "PIPELINE_CLEANUP_ON_SUCCESS", "REMOVE_LOCKS", "COLMAP_METHOD", "COLMAP_USE_MVS", "TRAIN_BACKEND",
-                  "KMP_DUPLICATE_LIB_OK", "BBOX_CRS", "BBOX_MARGIN"}
+                  "KMP_DUPLICATE_LIB_OK", "BBOX_CRS", "BBOX_MARGIN", "IMAGE_MASK"}
         prefixes = ("PANORAMAX_", "SFM_", "TRAIN_", "SPLIT_", "MASKS_", "HLOC_", "GEOREF_",
                     "MERGE_", "POSTPROCESS_", "EXPORT_", "CLEANGS_", "SLURM_", "NS_", "LIDAR_",
                     "ORIENTATIONS_", "MVS_", "GRID_")

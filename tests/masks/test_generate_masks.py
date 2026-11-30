@@ -203,6 +203,31 @@ class RunTest(unittest.TestCase):
         # Orientation 6 turns the raw image clockwise: its left columns become the top.
         self.assertTrue((mask[:, :4] == 0).all() and (mask[:, 4:] == 255).all())
 
+    def test_fixed_mask_is_raw_after_exif_and_invalidates_cache(self):
+        for path in self.images.rglob("*.*"):
+            path.unlink()
+        image = Image.new("RGB", (16, 8))
+        exif = image.getexif()
+        exif[0x0112] = 6
+        image.save(self.images / "r.jpg", exif=exif)
+        fixed = self.images.parent / "fixed.png"
+        mask = Image.new("L", (16, 8), 255)
+        mask.paste(0, (12, 0, 16, 8))
+        mask.save(fixed)
+        segmenter = FakeSegmenter()
+        gm.run(self.args(image_mask=fixed), segmenter)
+        pixels = np.asarray(Image.open(self.output / "r.jpg.png"))
+        self.assertTrue((pixels[:, :4] == 0).all())
+        self.assertTrue((pixels[:, 4:12] == 255).all())
+        self.assertTrue((pixels[:, 12:] == 0).all())
+        gm.run(self.args(image_mask=fixed), segmenter)
+        self.assertEqual(segmenter.calls, 1)
+        Image.new("L", (16, 8), 255).save(fixed)
+        gm.run(self.args(image_mask=fixed), segmenter)
+        self.assertEqual(segmenter.calls, 2)
+        pixels = np.asarray(Image.open(self.output / "r.jpg.png"))
+        self.assertTrue((pixels[:, 12:] == 255).all())
+
     def test_refuses_unknown_existing_output(self):
         self.output.mkdir()
         (self.output / "x.png").write_bytes(b"x")

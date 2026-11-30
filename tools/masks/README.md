@@ -35,6 +35,27 @@ tools/masks/
 Le fichier `masks.json` de chaque dossier signe les réglages et le hash des images :
 des masques dont les images ont changé sont refusés.
 
+`IMAGE_MASK` désigne un fichier image binaire commun à toutes les images :
+**0 = masqué, 255 = gardé**, sans transparence. Ses dimensions doivent être
+identiques à celles de chaque image utilisée, dans l'orientation brute du fichier ;
+aucun redimensionnement n'est effectué. Placer ce fichier hors du dossier des
+photos pour qu'il ne soit pas sélectionné comme image d'entrée. En cas de projection panoramique HLOC,
+elles doivent correspondre aux vues projetées. Une taille incompatible arrête
+la préparation avant la segmentation.
+
+Ce masque est combiné aux masques SAM, de segmentation ou fournis par dossier,
+pour le SfM et l'entraînement. Si ceux-ci sont désactivés, il est utilisé seul
+aux deux étapes, sans modèle. Comme les pixels noirs, il reste actif même si le
+garde-fou de segmentation désactive le masque calculé. `TRAIN_MASKS_MODE`
+s'applique à l'ensemble du masque : utiliser `ignore` pour exclure ces pixels de
+la perte, ou `empty` pour les apprendre comme vides. Avec `auto` et sans masque
+d'entraînement calculé, le mode est `ignore` ; Nerfstudio exige de le définir
+explicitement à `ignore`. Un changement de fichier ou de
+contenu invalide les masques et la signature SfM ; choisir un nouveau workspace
+si le SfM existe déjà.
+Dans `masks.json` et les diagnostics verbose, les fractions et cartes de
+segmentation décrivent le masque calculé avant ajout d'`IMAGE_MASK`.
+
 Exemple d’invocation :
 
 ```bash
@@ -203,6 +224,7 @@ Sur Slurm, la génération a lieu dans le job de préparation, qui dispose déj�
 |---|---:|---|
 | `--images PATH` | requis | Dossier source ; les sous-dossiers sont parcourus récursivement. |
 | `--output PATH` | requis | Dossier de sortie des masques. Il doit être distinct du dossier source et ne pas se trouver à l'intérieur de celui-ci. |
+| `--image-mask PATH` | aucun | Masque binaire commun, combiné après le garde-fou de segmentation. |
 | `--backend` | `segmentation` | `segmentation` ou `spirula`. |
 | `--model` | `TRAIN_MASKS_MODEL`, sinon `ade20k` | Préréglage `ade20k`, `mapillary`, chemin Transformers local ou checkpoint SAM GGML selon le backend. |
 | `--labels` | `sky` | Labels séparés par des virgules. |

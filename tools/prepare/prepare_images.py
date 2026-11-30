@@ -352,6 +352,8 @@ def prepare(check=False, phase="prepare"):
                 if (directory / (relative + ".png")).is_file()
             ]
             continue
+        if "model" not in mask:
+            continue
         model = Path(mask["model"])
         files = [model] if model.is_file() else sorted(p for p in model.rglob("*") if p.is_file())
         settings[f"{prefix}_model_stamp"] = [

@@ -143,6 +143,7 @@ load_config() {
   TRAIN_MASKS="${TRAIN_MASKS:-on}"
   SFM_MASKS_DIR="${SFM_MASKS_DIR:-}"
   TRAIN_MASKS_DIR="${TRAIN_MASKS_DIR:-}"
+  IMAGE_MASK="${IMAGE_MASK:-}"
   local default_mask_backend=spirula
   [[ "$TRAIN_BACKEND" != nerfstudio ]] || default_mask_backend=segmentation
   TRAIN_MASKS_BACKEND="${TRAIN_MASKS_BACKEND:-$default_mask_backend}"
@@ -234,6 +235,8 @@ load_config() {
     config_error "SFM_DENSITY_FAR_SUPPORT_RATE='$SFM_DENSITY_FAR_SUPPORT_RATE' doit être dans ]0,1]."
   fi
   config_choice COLMAP_METHOD "$COLMAP_METHOD" 'spirula|colmap|nerfstudio|orientations|hloc'
+  [[ -z "$IMAGE_MASK" || -f "$IMAGE_MASK" ]] ||
+    config_error "IMAGE_MASK doit être un fichier existant."
   config_positive_integer SFM_EQUIRECTANGULAR_VIEW_SIZE "$SFM_EQUIRECTANGULAR_VIEW_SIZE"
   if [[ "$COLMAP_METHOD" == hloc && "$HLOC_CAMERA_MODEL" == EQUIRECTANGULAR ]]; then
     [[ "$SFM_EQUIRECTANGULAR_VIEW_SIZE" =~ ^[1-9][0-9]*$ ]] &&
@@ -259,8 +262,8 @@ load_config() {
         config_error "$name doit être un fichier existant avec un chemin absolu."
     done
   fi
-  if [[ "$COLMAP_METHOD" == nerfstudio && "$SFM_MASKS" == on ]]; then
-    config_error "ns-process-data ne transmet pas les masques SfM ; utiliser COLMAP_METHOD=colmap ou spirula, ou SFM_MASKS=off."
+  if [[ "$COLMAP_METHOD" == nerfstudio && ( "$SFM_MASKS" == on || -n "$IMAGE_MASK" ) ]]; then
+    config_error "ns-process-data ne transmet pas les masques SfM ; utiliser COLMAP_METHOD=colmap ou spirula, ou désactiver SFM_MASKS et IMAGE_MASK."
   fi
   if [[ "$COLMAP_METHOD" == nerfstudio ]]; then
     config_choice SFM_CAMERA_MODE "$SFM_CAMERA_MODE" 'single'
@@ -273,10 +276,10 @@ load_config() {
     config_choice SFM_CAMERA_MODE "$SFM_CAMERA_MODE" 'folder|single|image'
     config_choice SFM_CAMERA_SPLIT "$SFM_CAMERA_SPLIT" 'false'
   fi
-  if [[ "$COLMAP_METHOD" == orientations && "$SFM_MASKS" == on ]]; then
-    config_error "La conversion d'orientations ne calcule pas de SfM : définir SFM_MASKS=off."
+  if [[ "$COLMAP_METHOD" == orientations && ( "$SFM_MASKS" == on || -n "$IMAGE_MASK" ) ]]; then
+    config_error "La conversion d'orientations ne calcule pas de SfM : définir SFM_MASKS=off et retirer IMAGE_MASK."
   fi
-  if [[ "$TRAIN_BACKEND" == nerfstudio && "$TRAIN_MASKS" == on && "$TRAIN_MASKS_MODE" != ignore ]]; then
+  if [[ "$TRAIN_BACKEND" == nerfstudio && ( "$TRAIN_MASKS" == on || -n "$IMAGE_MASK" ) && "$TRAIN_MASKS_MODE" != ignore ]]; then
     config_error "Nerfstudio prend en charge TRAIN_MASKS_MODE=ignore, pas empty/auto ; choisir ignore explicitement."
   fi
   if [[ "$TRAIN_BACKEND" == nerfstudio && "$TRAIN_MASKS" == on && "$TRAIN_MASKS_BACKEND" != segmentation ]]; then
@@ -294,6 +297,9 @@ load_config() {
   config_choice MASKS_ACCEPT_LICENSE "$MASKS_ACCEPT_LICENSE" 'true|false'
   config_choice TRAIN_CLEAN "$TRAIN_CLEAN" 'true|false'
   config_choice TRAIN_MASKS_MODE "$TRAIN_MASKS_MODE" 'auto|ignore|empty'
+  if [[ -n "$IMAGE_MASK" && "$TRAIN_MASKS" == off && "$TRAIN_MASKS_MODE" == auto ]]; then
+    TRAIN_MASKS_MODE=ignore
+  fi
   if [[ "$COLMAP_METHOD" == spirula ]]; then
     config_choice SFM_SP_FEATURES "$SFM_SP_FEATURES" 'sift|aliked-n16rot|aliked-n32|loma-b128|loma-b'
     config_choice SFM_SP_MATCHER "$SFM_SP_MATCHER" 'bruteforce|lightglue|loma-b128|loma-b|loma-r|loma-l|loma-g'

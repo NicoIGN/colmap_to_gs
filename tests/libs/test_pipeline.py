@@ -16,6 +16,22 @@ SOURCE = Path(__file__).resolve().parents[2] / "tools/libs"
 
 
 class ImagesPipelineTest(unittest.TestCase):
+    def test_image_mask_without_segmentation_reaches_sfm_and_training(self):
+        fixed = self.root / "fixed.png"
+        image = Image.new("L", (2, 2), 255)
+        image.putpixel((0, 0), 0)
+        image.save(fixed)
+        self.append(f'IMAGE_MASK="{fixed}"\nSFM_MASKS=off\nTRAIN_MASKS=off\nTRAIN_MASKS_MODE=ignore')
+        self.assert_ok(self.run_pipeline())
+        commands = self.commands()
+        self.assertFalse(any(command[0] == "generate_masks.py" for command in commands))
+        sfm = next(command for command in commands if command[:2] == ["spirula", "sfm"])
+        self.assertIn("--feature-masks", sfm)
+        train = next(command for command in commands if command[:2] == ["spirula", "train"])
+        self.assertEqual(train[train.index("--load-masks") + 1], "1")
+        with Image.open(self.output / "train_masks/root.jpg.png") as mask:
+            self.assertEqual(mask.getpixel((0, 0)), 0)
+
     def test_bbox_requires_georeferencing_and_valid_bounds(self):
         original = self.config.read_text()
         for extra, message in (
@@ -229,10 +245,10 @@ if args[0] == "sfm":
     assert get("--reuse-matches") == ("auto" if os.environ.get("PIPELINE_RESUME") == "true" else "redo")
     split_pass = args[2].endswith("sfm_cameras/images")
     if split_pass:
-        if os.environ["SFM_MASKS"] == "on":
+        if os.environ["SFM_MASKS"] == "on" or os.environ.get("IMAGE_MASK"):
             assert get("--feature-masks").endswith("sfm_cameras/masks")
             assert Path(get("--feature-masks"), "cam_01/h01/photo.jpg.png").is_file()
-    elif os.environ["SFM_MASKS"] == "on":
+    elif os.environ["SFM_MASKS"] == "on" or os.environ.get("IMAGE_MASK"):
         if os.environ.get("PIPELINE_RESUME") == "true":
             assert Path(get("--feature-masks"), "root.jpg.png").is_file()
         else:
@@ -285,8 +301,8 @@ else:
     assert get("--quality") == "ultra"
     output = Path(get("--output-dir-prefix"))
     data = Path(get("--data"))
-    if os.environ["TRAIN_MASKS"] == "on":
-        assert get("--apply-loss-for-mask") == "1"
+    if os.environ["TRAIN_MASKS"] == "on" or os.environ.get("IMAGE_MASK"):
+        assert get("--apply-loss-for-mask") == ("1" if os.environ["TRAIN_MASKS_MODE"] == "empty" else "0")
         expected = "train_masks"
         assert (data / "masks").resolve() == (Path(os.environ["OUTPUT_DIR"]) / expected).resolve()
     else:

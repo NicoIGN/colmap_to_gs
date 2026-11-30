@@ -104,6 +104,8 @@ def load_all():
 
 
 def phases_of(key):
+    if key == "IMAGE_MASK":
+        return ["sfm", "masques", "train"]
     if key in COMMON_KEYS:
         return ["commun"]
     if key == "COLMAP_METHOD" or key.startswith("HLOC_"):

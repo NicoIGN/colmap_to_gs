@@ -193,5 +193,65 @@ class MaskResumeTests(unittest.TestCase):
             prepare_masks.check(self.output, settings, perspective=False)
 
 
+class ImageMaskTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.images = self.root / "images"
+        self.images.mkdir()
+        Image.new("RGB", (4, 2), "white").save(self.images / "photo.png")
+        self.fixed = self.root / "fixed.png"
+        mask = Image.new("L", (4, 2), 255)
+        mask.putpixel((3, 0), 0)
+        mask.save(self.fixed)
+        self.env = patch.dict(os.environ, {
+            "OUTPUT_DIR": str(self.root), "IMAGE_MASK": str(self.fixed),
+            "SFM_MASKS": "off", "TRAIN_MASKS": "off", "NUM_CPUS": "1",
+        }, clear=True)
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    def test_mask_alone_is_used_for_sfm_and_training_and_signed(self):
+        with patch.object(prepare_masks, "generate") as generate:
+            prepare_masks.prepare()
+        generate.assert_not_called()
+        for directory in ("feature_masks", "train_masks"):
+            with Image.open(self.root / directory / "photo.png.png") as mask:
+                self.assertEqual(mask.getpixel((3, 0)), 0)
+                self.assertEqual(mask.getpixel((0, 0)), 255)
+        prepare_masks.check(self.root, prepare_masks.policies(), perspective=False)
+        Image.new("L", (4, 2), 255).save(self.fixed)
+        with self.assertRaisesRegex(ValueError, "autre politique"):
+            prepare_masks.prepare()
+        with self.assertRaisesRegex(ValueError, "non préparée"):
+            prepare_masks.check(self.root, prepare_masks.policies(), perspective=False)
+
+    def test_mask_combines_with_external_without_modifying_source(self):
+        external = self.root / "external"
+        external.mkdir()
+        mask = Image.new("L", (4, 2), 255)
+        mask.putpixel((0, 1), 0)
+        mask.save(external / "photo.png.png")
+        os.environ.update(SFM_MASKS="on", TRAIN_MASKS="on",
+                          SFM_MASKS_DIR=str(external), TRAIN_MASKS_DIR=str(external))
+        prepare_masks.prepare()
+        with Image.open(self.root / "train_masks/photo.png.png") as combined:
+            self.assertEqual(combined.getpixel((0, 1)), 0)
+            self.assertEqual(combined.getpixel((3, 0)), 0)
+        with Image.open(external / "photo.png.png") as original:
+            self.assertEqual(original.getpixel((3, 0)), 255)
+        prepare_masks.check(self.root, prepare_masks.policies(), perspective=False)
+
+    def test_invalid_mask_and_incompatible_images_fail(self):
+        Image.new("RGB", (2, 2)).save(self.images / "other.png")
+        with self.assertRaisesRegex(ValueError, "other.png"):
+            prepare_masks.prepare()
+        self.assertFalse((self.root / "train_masks").exists())
+        Image.new("L", (4, 2), 128).save(self.fixed)
+        with self.assertRaisesRegex(ValueError, "binaire"):
+            prepare_masks.prepare()
+
+
 if __name__ == "__main__":
     unittest.main()

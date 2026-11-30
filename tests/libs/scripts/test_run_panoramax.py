@@ -37,6 +37,35 @@ def write_valid_sparse(folder):
 
 
 class BlockPipelineTest(unittest.TestCase):
+    def test_image_mask_alone_reaches_sfm_and_training(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as temporary:
+            root, data, _, env, log, execute = self.fixture(temporary)
+            shutil.rmtree(data / "sfm")
+            Image.new("RGB", (4096, 2160)).save(data / "panoramax/images/img.jpg")
+            Image.new("RGB", (4096, 2160)).save(data / "images/img.jpg")
+            fixed = root / "fixed.png"
+            mask = Image.new("L", (4096, 2160), 255)
+            mask.putpixel((7, 7), 0)
+            mask.save(fixed)
+            env.update(IMAGE_MASK=str(fixed), SFM_MASKS="off", TRAIN_MASKS="off",
+                       TRAIN_MASKS_MODE="auto")
+            result = execute()
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            commands = [json.loads(line) for line in log.read_text().splitlines()]
+            self.assertFalse(any(command[0] == "masks" for command in commands))
+            sfm = next(command for command in commands if command[:2] == ["spirula", "sfm"])
+            self.assertIn("--feature-masks", sfm)
+            train = next(command for command in commands if command[:2] == ["spirula", "train"])
+            self.assertEqual(train[train.index("--load-masks") + 1], "1")
+            self.assertEqual(train[train.index("--apply-loss-for-mask") + 1], "0")
+            with Image.open(data / "train_masks/img.jpg.png") as result_mask:
+                self.assertEqual(result_mask.getpixel((7, 7)), 0)
+            Image.new("L", (4096, 2160), 255).save(fixed)
+            result = execute("--block", "0")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("non préparée ou modifiée", result.stderr)
+
     def test_hloc_panorama_prepare_georeferences_before_split_and_checks_reuse(self):
         try:
             import pycolmap
@@ -645,12 +674,16 @@ class BlockPipelineTest(unittest.TestCase):
             external.mkdir()
             (external / "masks.json").write_text(json.dumps({"status": "complete", "settings": {}}))
             from PIL import Image
-            Image.new("L", (4096, 2160)).save(external / "img.jpg.png")
-            model = root / "sam3.ggml"
-            model.write_bytes(b"sam")
+            source_mask = Image.new("L", (4096, 2160), 255)
+            source_mask.putpixel((0, 0), 0)
+            source_mask.save(external / "img.jpg.png")
+            fixed = root / "fixed.png"
+            mask = Image.new("L", (4096, 2160), 255)
+            mask.putpixel((1, 0), 0)
+            mask.save(fixed)
             env.update(SFM_MASKS="on", TRAIN_MASKS="on", TRAIN_MASKS_BACKEND="spirula",
                        TRAIN_MASKS_LABELS="sky,person,car", TRAIN_MASKS_MODE="ignore",
-                       TRAIN_MASKS_SPIRULA_MODEL=str(model), SPLIT_NUM_BLOCKS="1",
+                       TRAIN_MASKS_SPIRULA_MODEL="", SPLIT_NUM_BLOCKS="1", IMAGE_MASK=str(fixed),
                        MASKS_ACCEPT_LICENSE="true", SFM_MASKS_DIR=str(external),
                        TRAIN_MASKS_DIR=str(external))
             result = execute("--prepare-only")
@@ -658,6 +691,11 @@ class BlockPipelineTest(unittest.TestCase):
             commands = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
             self.assertEqual(sum(cmd[0] == "masks" for cmd in commands), 0)
             self.assertIn("copiés et signés (sans génération)", result.stdout + result.stderr)
+            with Image.open(data / "train_masks/img.jpg.png") as combined:
+                self.assertEqual(combined.getpixel((0, 0)), 0)
+                self.assertEqual(combined.getpixel((1, 0)), 0)
+            with Image.open(external / "img.jpg.png") as original:
+                self.assertEqual(original.getpixel((1, 0)), 255)
 
     def test_native_backend_uses_sam_model_without_transformers_environment(self):
         with tempfile.TemporaryDirectory() as temporary:

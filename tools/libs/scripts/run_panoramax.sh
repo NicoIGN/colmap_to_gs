@@ -81,6 +81,8 @@ TRAIN_MASKS_DILATE="${TRAIN_MASKS_DILATE:-auto}"
 TRAIN_MASKS_MAX_FRACTION="${TRAIN_MASKS_MAX_FRACTION:-0.8}"
 TRAIN_MASKS_DEVICE="${TRAIN_MASKS_DEVICE:-auto}"
 SFM_MASKS="${SFM_MASKS:-off}"
+IMAGE_MASK="${IMAGE_MASK:-}"
+export IMAGE_MASK SFM_MASKS TRAIN_MASKS
 # SfM settings inherit generation settings, not the training loss mode.
 for suffix in BACKEND PYTHON MODEL SPIRULA_MODEL LABELS CONFIDENCE MAX_FRACTION DEVICE; do
   sfm_name="SFM_MASKS_$suffix"
@@ -281,6 +283,9 @@ case "$MASKS_ACCEPT_LICENSE" in
   false|0|no|off) MASKS_ACCEPT_LICENSE=false ;;
   *) die "MASKS_ACCEPT_LICENSE doit être true ou false." ;;
 esac
+if [[ -n "$IMAGE_MASK" && "$TRAIN_MASKS" == off && "$TRAIN_MASKS_MODE" == auto ]]; then
+  TRAIN_MASKS_MODE=ignore
+fi
 if [[ "$TRAIN_MASKS" == on ]]; then
   case "$TRAIN_MASKS_BACKEND" in
     segmentation|spirula) ;;
@@ -305,7 +310,7 @@ if [[ "$TRAIN_MASKS" == on ]]; then
   fi
   command -v "$TRAIN_MASKS_PYTHON" >/dev/null 2>&1 ||
     die "Python des masques introuvable : $TRAIN_MASKS_PYTHON"
-  if [[ "$mode" != block ]]; then
+  if [[ "$mode" != block && -z "${TRAIN_MASKS_DIR:-}" ]]; then
     if [[ "$TRAIN_MASKS_BACKEND" == spirula ]]; then
       [[ -f "$TRAIN_MASKS_SPIRULA_MODEL" ]] ||
         die "TRAIN_MASKS_SPIRULA_MODEL doit désigner un checkpoint SAM 3 GGML local."
@@ -356,7 +361,7 @@ if [[ "${TRAIN_BACKEND:-spirula}" == nerfstudio ]]; then
   if [[ "$mode" != prepare ]]; then
     "$PYTHON_BIN" "$repo_root/tools/libs/python/nerfstudio_runtime.py"
   fi
-  [[ "$TRAIN_MASKS" != on || "$TRAIN_MASKS_MODE" == ignore ]] ||
+  [[ ( "$TRAIN_MASKS" != on && -z "$IMAGE_MASK" ) || "$TRAIN_MASKS_MODE" == ignore ]] ||
     die "Nerfstudio exige TRAIN_MASKS_MODE=ignore."
   [[ "$TRAIN_MASKS" != on || "$TRAIN_MASKS_BACKEND" == segmentation ]] ||
     die "Nerfstudio exige les masques du tool segmentation (Mask2Former ou SegFormer)."
@@ -370,7 +375,7 @@ if [[ "$COLMAP_METHOD" == spirula ]]; then
 fi
 
 export MVK_CONFIG_LOG_LEVEL="${MVK_CONFIG_LOG_LEVEL:-1}"
-if [[ "$SFM_MASKS" == on ]]; then
+if [[ "$SFM_MASKS" == on || -n "$IMAGE_MASK" ]]; then
   export PYTHON_BIN SPIRULA_BIN SPIRULA_DEVICE TRAIN_MASKS TRAIN_MASKS_MODE MASKS_ACCEPT_LICENSE
   for suffix in BACKEND PYTHON MODEL SPIRULA_MODEL LABELS CONFIDENCE DILATE MAX_FRACTION DEVICE; do
     export "SFM_MASKS_$suffix" "TRAIN_MASKS_$suffix"
@@ -419,7 +424,7 @@ prepare_blocks() {
       --source "$SFM_DIR/panoramas_source/images" --output "$IMAGES_DIR" \
       --manifest "$SFM_DIR/projection.json" --size "$SFM_EQUIRECTANGULAR_VIEW_SIZE"
   fi
-  if [[ ( "$SFM_MASKS" == on || -n "$SFM_SP_PAIR_MAX_DISTANCE" ) &&
+  if [[ ( "$SFM_MASKS" == on || -n "$IMAGE_MASK" || -n "$SFM_SP_PAIR_MAX_DISTANCE" ) &&
         -d "$GS_ROOT" && ( ! -s "$RAW_SPARSE_DIR/cameras.bin" ||
         ! -s "$RAW_SPARSE_DIR/images.bin" || ! -s "$RAW_SPARSE_DIR/points3D.bin" ) ]]; then
     die "Recalcul du SfM avec d'anciens entraînements : déplacer $GS_ROOT en sauvegarde pour éviter leur réutilisation."
@@ -430,11 +435,13 @@ prepare_blocks() {
     "$PYTHON_BIN" "$repo_root/tools/sfm/prepare_panoramax.py" \
       --dataset "$DIR" --output-dir "$SFM_DIR" --images-dir "$IMAGES_DIR" --shell >/dev/null
   fi
-  if [[ "$SFM_MASKS" == on ]]; then
+  if [[ "$SFM_MASKS" == on || -n "$IMAGE_MASK" ]]; then
     mask_projection_args=()
     [[ "$COLMAP_METHOD" != hloc ]] || mask_projection_args=(--perspective)
     masks_done="$SFM_DIR/.masks_done"
     if [[ "${PIPELINE_RESUME:-false}" == true && -f "$masks_done" ]]; then
+      "$PYTHON_BIN" "$repo_root/tools/masks/masks.py" --check \
+        ${mask_projection_args[@]+"${mask_projection_args[@]}"}
       printf '[pipeline] Masques SfM déjà préparés (%s) : étape ignorée.\n' "$masks_done"
     else
       rm -f -- "$masks_done"
@@ -489,7 +496,7 @@ prepare_blocks() {
       export SFM_SP_QUALITY SFM_SP_FEATURES SFM_SP_MATCHER SFM_MAX_IMAGE_SIZE SFM_ALIKED_MAX_FEATURES
       export SFM_MAX_ERROR SFM_MIN_INLIERS SFM_MIN_TRI_ANGLE SFM_SP_BA_LOSS SFM_SP_BA_LOSS_PARAM
       export SFM_SP_PAIR_MAX_DISTANCE SFM_SP_PREFILTER_NEIGHBORS
-      [[ "$SFM_MASKS" != on ]] || export SFM_SP_REUSE_FEATURES=redo
+      [[ "$SFM_MASKS" != on && -z "$IMAGE_MASK" ]] || export SFM_SP_REUSE_FEATURES=redo
       bash "$repo_root/tools/sfm/sfm_run.sh" --sfm-dir "$SFM_DIR" --images-dir "$IMAGES_DIR" --force
     )
   fi
@@ -580,7 +587,7 @@ if [[ "$mode" == block ]]; then
       --projection "$SFM_DIR/projection.json" --sparse "$SFM_DIR/hloc/sparse/0" \
       --output "$RAW_SPARSE_DIR" --epsg "$GEOREF_EPSG" --metadata "$DIR/metadata" --check
   fi
-  if [[ "$SFM_MASKS" == on ]]; then
+  if [[ "$SFM_MASKS" == on || -n "$IMAGE_MASK" ]]; then
     mask_projection_args=()
     [[ "$COLMAP_METHOD" != hloc ]] || mask_projection_args=(--perspective)
     "$PYTHON_BIN" "$repo_root/tools/masks/masks.py" --check \
@@ -596,7 +603,7 @@ if [[ "$mode" == block ]]; then
   done
   [[ -d "$IMAGES_DIR" ]] || die "Images préparées absentes : $IMAGES_DIR"
 fi
-if [[ "$TRAIN_MASKS" == on ]]; then
+if [[ "$TRAIN_MASKS" == on || -n "$IMAGE_MASK" ]]; then
   grep -q '"status": "complete"' "$MASKS_DIR/masks.json" 2>/dev/null ||
     die "Masques d’entraînement incomplets : $MASKS_DIR (relancer la préparation)."
 fi
@@ -646,7 +653,7 @@ for ((index = first_index; index < last_index; index++)); do
     [[ -z "$TRAIN_SP_STEPS_PER_SAVE" ]] || block_args+=(--steps-per-save "$TRAIN_SP_STEPS_PER_SAVE")
     printf '[pipeline] Ajout de splats jusqu’au pas %s sur %s.\n' "$((growth_stop < TRAIN_NUM_ITER ? growth_stop : TRAIN_NUM_ITER))" "$TRAIN_NUM_ITER"
   fi
-  [[ "$TRAIN_MASKS" != on ]] || block_args+=(--masks-dir "$MASKS_DIR" --mask-mode "$TRAIN_MASKS_MODE")
+  [[ "$TRAIN_MASKS" != on && -z "$IMAGE_MASK" ]] || block_args+=(--masks-dir "$MASKS_DIR" --mask-mode "$TRAIN_MASKS_MODE")
   [[ "$TRAIN_CLEAN" != true ]] || block_args+=(--clean)
   bash "$script_dir/../../training/train_block.sh" "${block_args[@]}"
 done

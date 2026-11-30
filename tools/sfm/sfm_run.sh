@@ -51,7 +51,7 @@ sparse_ready() {
 # Arguments : étape, images, dossier SfM, dossier de masques, mode caméra.
 run_step() {
   local mask_dir=""
-  [[ "$SFM_MASKS" != on ]] || mask_dir="$4"
+  [[ "$SFM_MASKS" != on && -z "${IMAGE_MASK:-}" ]] || mask_dir="$4"
   SFM_BACKEND_STEP="$1" SFM_BACKEND_IMAGES="$2" SFM_BACKEND_DIR="$3" \
     SFM_BACKEND_CAMERA_MODE="$5" SFM_BACKEND_MASK_DIR="$mask_dir" \
     bash "$repo_root/tools/sfm/backends/$COLMAP_METHOD.sh"

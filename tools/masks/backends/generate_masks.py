@@ -8,6 +8,7 @@ import argparse
 from concurrent.futures import ProcessPoolExecutor
 import difflib
 import hashlib
+import io
 import json
 import math
 import os
@@ -209,6 +210,33 @@ def list_images(root):
             if Path(name).suffix.lower() in IMAGE_EXTENSIONS:
                 images.append(Path(directory, name).relative_to(root).as_posix())
     return images
+
+
+def load_image_mask(path):
+    from PIL import Image
+    path = Path(path).expanduser().resolve()
+    data = path.read_bytes()
+    with Image.open(io.BytesIO(data)) as image:
+        if ("A" in image.getbands() or "transparency" in image.info) and \
+                image.convert("RGBA").getchannel("A").getextrema() != (255, 255):
+            raise ValueError(f"IMAGE_MASK ne doit pas contenir de transparence : {path}")
+        mask = np.array(image.convert("L"))
+    if not np.isin(mask, (0, 255)).all():
+        raise ValueError(f"IMAGE_MASK doit être binaire (0 = masqué, 255 = gardé) : {path}")
+    return mask, {"path": str(path), "sha256": hashlib.sha256(data).hexdigest()}
+
+
+def validate_image_mask(images_dir, images, mask):
+    from PIL import Image
+    expected = (mask.shape[1], mask.shape[0])
+    for name in images:
+        with Image.open(images_dir / name) as image:
+            if image.size != expected:
+                raise ValueError(
+                    f"IMAGE_MASK : dimensions {expected} incompatibles avec "
+                    f"{name} ({image.size}), dans l'orientation brute."
+                )
+
 
 def model_fingerprint(model_dir):
     digest = hashlib.sha256()
@@ -617,6 +645,11 @@ def run(args, segmenter=None):
     images = list_images(images_dir)
     if not images:
         raise ValueError(f"Aucune image dans {images_dir}")
+    image_mask = None
+    image_mask_settings = None
+    if getattr(args, "image_mask", None):
+        image_mask, image_mask_settings = load_image_mask(args.image_mask)
+        validate_image_mask(images_dir, images, image_mask)
     labels = parse_labels(args.labels)
     log(f"{output.name} : {len(images)} images ; labels={','.join(labels)}",
         force=True)
@@ -643,6 +676,8 @@ def run(args, segmenter=None):
     }
     if isinstance(segmenter, SpirulaSegmenter):
         settings.update(segmenter.settings)
+    if image_mask_settings is not None:
+        settings["image_mask"] = image_mask_settings
     previous = {}
     target = output
     report_path = output / REPORT_NAME
@@ -709,6 +744,8 @@ def run(args, segmenter=None):
             else:
                 keep, stats[name], label_map, probability, debug_rgb = mask_one(
                     segmenter, images_dir / name, label_ids, args)
+            if image_mask is not None:
+                keep = np.minimum(keep, image_mask)
             write_png(keep, path)
             if args.verbose and label_map is not None:
                 write_label_diagnostics(
@@ -781,6 +818,8 @@ def main(argv=None):
     )
     parser.add_argument("--images", type=Path, help="Dossier des images")
     parser.add_argument("--output", type=Path, help="Dossier des masques")
+    parser.add_argument("--image-mask", type=Path,
+                        help="Masque commun binaire, 0 = masqué et 255 = gardé, dans l'orientation brute")
     parser.add_argument("--backend", choices=("segmentation", "spirula"), default="segmentation")
     parser.add_argument("--spirula-bin", default="spirula", help="Exécutable Spirula avec SAM")
     parser.add_argument("--spirula-device", default="auto", help="Périphérique Vulkan : auto, index, nom ou uuid")

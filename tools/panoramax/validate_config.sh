@@ -23,6 +23,8 @@ validate_config() {
     config_positive_integer HLOC_NUM_NEIGHBORS "${HLOC_NUM_NEIGHBORS:-20}"
   fi
   config_choice TRAIN_BACKEND "$train_backend" 'spirula|nerfstudio'
+  [[ -z "${IMAGE_MASK:-}" || -f "$IMAGE_MASK" ]] ||
+    config_error "IMAGE_MASK doit être un fichier existant."
   if [[ "$train_backend" == nerfstudio ]]; then
     config_positive_integer TRAIN_NS_DOWNSCALE_FACTOR "${TRAIN_NS_DOWNSCALE_FACTOR:-1}"
     case "${TRAIN_MASKS:-off}" in
@@ -32,6 +34,9 @@ validate_config() {
         [[ "${TRAIN_MASKS_BACKEND:-segmentation}" == segmentation ]] ||
           config_error "Nerfstudio : utiliser TRAIN_MASKS_BACKEND=segmentation avec Mask2Former ou SegFormer." ;;
     esac
+    if [[ -n "${IMAGE_MASK:-}" && "${TRAIN_MASKS_MODE:-auto}" != ignore ]]; then
+      config_error "IMAGE_MASK avec Nerfstudio exige TRAIN_MASKS_MODE=ignore."
+    fi
   fi
   validate_sfm_geometry_config
   validate_spirula_photometric_config "${TRAIN_BACKEND:-spirula}" "${COLMAP_METHOD:-spirula}"
@@ -104,13 +109,15 @@ validate_config() {
     on|true|1|yes)
       backend="${SFM_MASKS_BACKEND:-segmentation}"
       config_choice SFM_MASKS_BACKEND "$backend" 'segmentation|spirula'
-      if [[ "$backend" == spirula ]]; then
-        [[ -n "$SFM_MASKS_SPIRULA_MODEL" ]] || config_error "SFM_MASKS_SPIRULA_MODEL doit être défini."
-      else
-        [[ -n "$SFM_MASKS_MODEL" ]] || config_error "SFM_MASKS_MODEL doit être défini."
+      if [[ -z "${SFM_MASKS_DIR:-}" ]]; then
+        if [[ "$backend" == spirula ]]; then
+          [[ -n "$SFM_MASKS_SPIRULA_MODEL" ]] || config_error "SFM_MASKS_SPIRULA_MODEL doit être défini."
+        else
+          [[ -n "$SFM_MASKS_MODEL" ]] || config_error "SFM_MASKS_MODEL doit être défini."
+        fi
+        [[ -n "$(printf '%s' "${SFM_MASKS_LABELS-sky}" | tr -d ',[:space:]')" ]] ||
+          config_error "SFM_MASKS_LABELS doit contenir au moins un label."
       fi
-      [[ -n "$(printf '%s' "${SFM_MASKS_LABELS-sky}" | tr -d ',[:space:]')" ]] ||
-        config_error "SFM_MASKS_LABELS doit contenir au moins un label."
       value="${SFM_MASKS_CONFIDENCE:-0.5}"
       [[ "$value" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
         awk -v x="$value" 'BEGIN { exit !(x >= 0 && x <= 1) }' ||
@@ -128,15 +135,17 @@ validate_config() {
   esac
   case "${TRAIN_MASKS:-off}" in
     on|true|1|yes)
-      if [[ "${TRAIN_MASKS_BACKEND:-segmentation}" == spirula ]]; then
-        [[ -n "${TRAIN_MASKS_SPIRULA_MODEL:-}" ]] ||
-          config_error "TRAIN_MASKS_SPIRULA_MODEL doit désigner le checkpoint SAM 3 GGML local."
-      else
-        [[ -n "${TRAIN_MASKS_MODEL:-}" ]] ||
-          config_error "TRAIN_MASKS_MODEL doit désigner le modèle local (tools/masks/install.sh)."
+      if [[ -z "${TRAIN_MASKS_DIR:-}" ]]; then
+        if [[ "${TRAIN_MASKS_BACKEND:-segmentation}" == spirula ]]; then
+          [[ -n "${TRAIN_MASKS_SPIRULA_MODEL:-}" ]] ||
+            config_error "TRAIN_MASKS_SPIRULA_MODEL doit désigner le checkpoint SAM 3 GGML local."
+        else
+          [[ -n "${TRAIN_MASKS_MODEL:-}" ]] ||
+            config_error "TRAIN_MASKS_MODEL doit désigner le modèle local (tools/masks/install.sh)."
+        fi
+        [[ -n "$(printf '%s' "${TRAIN_MASKS_LABELS-sky}" | tr -d ',[:space:]')" ]] ||
+          config_error "TRAIN_MASKS_LABELS doit contenir au moins un label."
       fi
-      [[ -n "$(printf '%s' "${TRAIN_MASKS_LABELS-sky}" | tr -d ',[:space:]')" ]] ||
-        config_error "TRAIN_MASKS_LABELS doit contenir au moins un label."
       ;;
   esac
   value="${TRAIN_MASKS_CONFIDENCE:-0.5}"

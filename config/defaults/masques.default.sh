@@ -5,6 +5,9 @@
 # on|off pour chaque étape. Politiques identiques : un seul calcul réutilisé.
 SFM_MASKS="on"
 TRAIN_MASKS="on"
+# Masque commun optionnel : fichier binaire, 0 = masqué et 255 = gardé.
+# Appliqué au SfM et à l'entraînement, même sans segmentation.
+IMAGE_MASK=""
 # Dossiers optionnels de masques PNG déjà calculés. Chemin vide = génération
 # normale ; renseigner un dossier complet pour le réutiliser sans modèle/GPU.
 TRAIN_MASKS_DIR=""

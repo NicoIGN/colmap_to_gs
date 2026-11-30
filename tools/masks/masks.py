@@ -26,7 +26,9 @@ BACKENDS = Path(__file__).resolve().parent / "backends"
 GENERATOR = BACKENDS / "generate_masks.py"
 sys.path.insert(0, str(BACKENDS))
 
-from generate_masks import progress  # noqa: E402
+from generate_masks import (  # noqa: E402
+    list_images, load_image_mask, progress, validate_image_mask, write_png,
+)
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp", ".bmp"}
 
 
@@ -102,15 +104,20 @@ def policy(prefix):
 
 def policies():
     result = {}
+    image_mask = None
+    if os.environ.get("IMAGE_MASK"):
+        _, image_mask = load_image_mask(os.environ["IMAGE_MASK"])
     for prefix in ("SFM_MASKS", "TRAIN_MASKS"):
         if os.environ.get(prefix, "off") != "on":
-            result[prefix] = None
+            result[prefix] = {"image_mask": image_mask} if image_mask else None
             continue
         directory = os.environ.get(f"{prefix}_DIR", "")
         result[prefix] = (
             {"external_dir": str(Path(directory).expanduser().resolve())}
             if directory else policy(prefix)
         )
+        if image_mask:
+            result[prefix]["image_mask"] = image_mask
     return result
 
 
@@ -197,11 +204,15 @@ def generate(settings, images, output):
     ]
     if settings["backend"] == "spirula" and enabled(os.environ.get("MASKS_ACCEPT_LICENSE", "false")):
         command.append("--accept-spirula-license")
+    if settings.get("image_mask"):
+        command.extend(["--image-mask", settings["image_mask"]["path"]])
     print(f"[masques] {output.name} : {settings['backend']}, {settings['labels']}", flush=True)
     subprocess.run(command, check=True)
     report = json.loads((output / "masks.json").read_text())
     if report.get("status") != "complete":
         raise ValueError(f"Masques incomplets : {output}")
+    if report.get("settings", {}).get("image_mask") != settings.get("image_mask"):
+        raise ValueError("IMAGE_MASK a changé pendant la génération des masques.")
     print(f"[masques] {output.name} : calcul terminé", flush=True)
 
 
@@ -234,6 +245,29 @@ def record_sfm(marker, signature, sfm):
 
 
 def prepare_policy(settings, images, directory):
+    fixed = settings.get("image_mask")
+    image_mask = None
+    if fixed:
+        image_mask, current = load_image_mask(fixed["path"])
+        if current != fixed:
+            raise ValueError("IMAGE_MASK a changé pendant la préparation des masques.")
+        validate_image_mask(images, list_images(images), image_mask)
+
+    if set(settings) == {"image_mask"}:
+        digest = input_digest(images)
+        report_path = directory / "masks.json"
+        report = read_report(report_path)
+        if directory.exists() and any(directory.iterdir()):
+            if not report or report.get("settings") != settings or report.get("input_digest") != digest:
+                raise ValueError(f"Politique ou images modifiées : sauvegarder {directory} avant de continuer.")
+        directory.mkdir(parents=True, exist_ok=True)
+        write_json(report_path, {"status": "partial", "settings": settings, "input_digest": digest})
+        for name in list_images(images):
+            write_png(image_mask, directory / (name + ".png"))
+        write_json(report_path, {"status": "complete", "settings": settings, "input_digest": digest})
+        validate_masks(images, directory)
+        return
+
     external = settings.get("external_dir")
     if external:
         source = Path(external)
@@ -254,13 +288,26 @@ def prepare_policy(settings, images, directory):
                     "Le dossier de sortie existe déjà et ne provient pas des masques externes : "
                     f"{directory}. Le sauvegarder avant de continuer."
                 )
+            if (existing.get("settings") or {}).get("requested_policy") != settings:
+                raise ValueError(f"Politique de masques externes modifiée : {directory}")
+            if fixed and existing.get("input_digest") != input_digest(images):
+                raise ValueError(f"Images modifiées depuis la copie des masques : {directory}")
             validate_masks(images, directory)
             print(f"[masques] Masques externes déjà copiés et signés : {directory}", flush=True)
             return
         shutil.copytree(source, directory)
+        if image_mask is not None:
+            import numpy as np
+            from PIL import Image
+            for name in list_images(images):
+                path = directory / (name + ".png")
+                with Image.open(path) as mask:
+                    combined = np.minimum(np.asarray(mask), image_mask)
+                write_png(combined, path)
         write_json(directory / "masks.json", {
             "status": "complete",
             "settings": {"source": "external", "external_dir": str(source), "requested_policy": settings},
+            "input_digest": input_digest(images),
             "validation": "PNG monochrome 0/255, dimensions et couverture vérifiées",
         })
         validate_masks(images, directory)
@@ -289,6 +336,8 @@ def prepare_policy(settings, images, directory):
                 raise ValueError(f"{message} : {directory}")
             return None
 
+        if recorded.get("image_mask") != settings.get("image_mask"):
+            return incompatible("IMAGE_MASK modifié")
         for key, value in (
             ("backend", settings["backend"]),
             ("model", settings["model"]),
@@ -308,6 +357,8 @@ def prepare_policy(settings, images, directory):
 
     if os.environ.get("PIPELINE_RESUME") == "true" and directory.is_dir():
         report = verify_report(strict=True)
+        if fixed and report is None and any(directory.iterdir()):
+            raise ValueError(f"Masques existants sans provenance IMAGE_MASK : {directory}")
         try:
             validate_masks(images, directory)
         except MissingMaskError:
@@ -417,6 +468,15 @@ def check(output, settings, perspective):
         report = read_report(output / directory / "masks.json") or {}
         if report.get("status") != "complete":
             raise ValueError(f"Masques incomplets : {output / directory}")
+        if settings[prefix].get("image_mask"):
+            recorded = report.get("settings", {})
+            recorded = recorded.get("requested_policy", recorded)
+            if recorded.get("image_mask") != settings[prefix]["image_mask"]:
+                raise ValueError(f"IMAGE_MASK modifié : {output / directory}")
+            mask, current = load_image_mask(settings[prefix]["image_mask"]["path"])
+            if current != settings[prefix]["image_mask"]:
+                raise ValueError("IMAGE_MASK a changé pendant la vérification.")
+            validate_image_mask(output / "images", list_images(output / "images"), mask)
 
 
 def main():

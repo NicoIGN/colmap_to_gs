@@ -48,7 +48,7 @@ prepare() {
   begin_stage "sélection des images"
   "$PYTHON_BIN" "$repo_root/tools/prepare/prepare_images.py"
   rm -f -- "$OUTPUT_DIR/.prepare_done"
-  if [[ "$SFM_MASKS" == on || "$TRAIN_MASKS" == on ]]; then
+  if [[ "$SFM_MASKS" == on || "$TRAIN_MASKS" == on || -n "${IMAGE_MASK:-}" ]]; then
     begin_stage "masques SfM / entraînement"
     "$PYTHON_BIN" "$script_dir/../masks/masks.py"
   fi

@@ -335,7 +335,7 @@ if [[ "$phase" == all || "$phase" == train-block ]]; then
     [[ "$redo" != true ]] || args+=(--clean)
     [[ -z "${POSTPROCESS_SHAPE_MAX_ASPECT_RATIO:-}" ]] ||
       args+=(--shape-max-aspect-ratio "$POSTPROCESS_SHAPE_MAX_ASPECT_RATIO" --shape-isolation-factor "$POSTPROCESS_SHAPE_ISOLATION_FACTOR")
-    [[ "$TRAIN_MASKS" != on ]] || args+=(--masks-dir "$train_masks" --mask-mode "$TRAIN_MASKS_MODE")
+    [[ "$TRAIN_MASKS" != on && -z "${IMAGE_MASK:-}" ]] || args+=(--masks-dir "$train_masks" --mask-mode "$TRAIN_MASKS_MODE")
     bash "$repo_root/tools/training/train_block.sh" "${args[@]}"
   done
 fi
