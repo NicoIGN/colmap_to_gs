@@ -95,6 +95,7 @@ pas cette prise en charge des masques d'entraînement.
 - **Mode verbose** : `tmp_labels/` est recréé et les images sont recalculées pour produire les diagnostics, même si des masques existaient déjà.
 - **Garde-fou** : si une image dépasse `--max-masked-fraction`, son masque de sortie est entièrement blanc (aucun pixel masqué) et son statut est `overmasked_kept`. Cela évite qu'une erreur de segmentation supprime une vue entière.
 - **Sous-dossiers** : les chemins relatifs des images sont conservés dans les dossiers de sortie, y compris pour les diagnostics.
+- **Intégration pipeline** : chaque bloc enregistre les masques utilisés dans `train_masks.txt`. Un bloc déjà entraîné est réutilisé, avec un avertissement si ses masques diffèrent.
 
 #### Diagnostics `--verbose`
 

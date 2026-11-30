@@ -218,7 +218,10 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
   y compris en mode images, grille et Panoramax.
 - `TRAIN_SP_FLOATER_SUPPRESSION` : suppression des flottants, `off`, `mild` ou `strong`.
 - `TRAIN_NS_DOWNSCALE_FACTOR` : facteur de réduction des images (Nerfstudio uniquement, `1` = résolution native).
-- `TRAIN_CLEAN` : `true` recalcule les sorties 3DGS des blocs, sans toucher au SfM (Nerfstudio uniquement).
+- `TRAIN_CLEAN` : `false` (défaut) réutilise les blocs déjà entraînés, même si leurs
+  masques ont changé (avec un avertissement). `true` force leur réentraînement,
+  avec Spirula ou Nerfstudio, sans toucher au SfM. Sauvegarder les anciens
+  entraînements avant de l'activer.
 
 **Nettoyage**
 - `PIPELINE_CLEANUP_ON_SUCCESS` : `true` supprime les intermédiaires connus après export
