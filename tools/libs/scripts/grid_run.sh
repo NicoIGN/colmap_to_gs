@@ -11,10 +11,11 @@ source "$(dirname -- "${BASH_SOURCE[0]}")/shell_helpers.sh"
 source "$(dirname -- "${BASH_SOURCE[0]}")/pipeline_config.sh"
 source "$(dirname -- "${BASH_SOURCE[0]}")/pipeline_slurm.sh"
 
-# grid_run REPO_ROOT SOURCE CONFIG [--plan-only] [--redo] [--slurm]
+# grid_run REPO_ROOT SOURCE CONFIG [--plan-only] [--merge-only] [--redo] [--slurm]
 # SOURCE : panoramax | images.
 grid_run() {
   local repo_root="$1" grid_source="$2" config plan_only=false redo=false slurm=false tile=""
+  local merge_only=false
   shift 2
   [[ $# -ge 1 ]] || die "CONFIG requis avec --grid."
   config="$(resolve_path "$1")"
@@ -22,6 +23,7 @@ grid_run() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --plan-only) plan_only=true ;;
+      --merge-only) merge_only=true ;;
       --redo) redo=true ;;
       --slurm) slurm=true ;;
       --tile) [[ $# -ge 2 && "$2" =~ ^[0-9]+$ ]] || die "--tile : indice de dalle entier attendu."
@@ -31,6 +33,10 @@ grid_run() {
     shift
   done
   [[ -f "$config" ]] || die "Configuration introuvable : $config"
+  if [[ "$merge_only" == true ]]; then
+    [[ "$grid_source" == images ]] || die "--merge-only est réservé au mode GRID images."
+    [[ "$redo" != true ]] || die "--merge-only et --redo sont incompatibles."
+  fi
 
   load_pipeline_defaults "$repo_root" libs
   source "$config"
@@ -85,18 +91,19 @@ grid_run() {
   fi
 
   if [[ "$slurm" == true ]]; then
-    grid_submit "$repo_root" "$grid_source" "$config" "$log_dir" "$redo" "${#tile_lines[@]}" "$manifest" "$work_dir"
+    grid_submit "$repo_root" "$grid_source" "$config" "$log_dir" "$redo" "${#tile_lines[@]}" "$manifest" "$work_dir" "$merge_only"
     return 0
   fi
 
   # Listes d'images par dalle, faites une seule fois avant les workers (la soumission Slurm les fait dans grid-prep).
-  if [[ "$grid_source" == images && -z "$tile" ]]; then
+  if [[ "$grid_source" == images && -z "$tile" && "$merge_only" != true ]]; then
     python3 "$grid_py" select-images --manifest "$manifest" --images "$SFM_IMAGES_DIR" --output-dir "$work_dir" \
       ${GRID_POSITIONS:+--positions "$GRID_POSITIONS"} ${SFM_SP_METRIC_POSITIONS:+--global-metric "$SFM_SP_METRIC_POSITIONS"}
   fi
 
-  local redo_args=()
-  [[ "$redo" != true ]] || redo_args=(--redo)
+  local pipeline_args=()
+  [[ "$redo" != true ]] || pipeline_args=(--redo)
+  [[ "$merge_only" != true ]] || pipeline_args=(--phase merge)
 
   grid_run_tile() {
     local id="$1" x0="$2" y0="$3" x1="$4" y1="$5" cx0="$6" cy0="$7" cx1="$8" cy1="$9"
@@ -109,7 +116,7 @@ grid_run() {
       echo "[SKIP] $id : déjà exporté"
       return 0
     fi
-    if [[ "$grid_source" == images && -z "$(ls -A "$tile_dir/images" 2>/dev/null)" ]]; then
+    if [[ "$grid_source" == images && "$merge_only" != true && -z "$(ls -A "$tile_dir/images" 2>/dev/null)" ]]; then
       echo "[WARN] $id : aucune image dans l'emprise de calcul, dalle ignorée"
       return 0
     fi
@@ -134,9 +141,9 @@ EOF
 
     echo "[tile] $id : pipeline $grid_source démarré ($(date '+%F %T'))"
     if [[ "$grid_source" == panoramax ]]; then
-      bash "$repo_root/scripts/local/panoramax_to_3dgs.sh" "$tile_conf" all "${redo_args[@]}" || return 1
+      bash "$repo_root/scripts/local/panoramax_to_3dgs.sh" "$tile_conf" all "${pipeline_args[@]}" || return 1
     else
-      bash "$repo_root/scripts/local/images_to_3dgs.sh" "$tile_conf" --images "$tile_dir/images" "${redo_args[@]}" || return 1
+      bash "$repo_root/scripts/local/images_to_3dgs.sh" "$tile_conf" --images "$tile_dir/images" "${pipeline_args[@]}" || return 1
     fi
     echo "[tile] $id : pipeline terminé, export et découpe ($(date '+%F %T'))"
 
@@ -186,6 +193,7 @@ EOF
 # Chaque tâche relance le lanceur --grid --tile <indice> en local dans son allocation.
 grid_submit() {
   local repo_root="$1" grid_source="$2" config="$3" log_dir="$4" redo="$5" tiles="$6" manifest="$7" work_dir="$8"
+  local merge_only="${9:-false}"
   local launcher="$repo_root/scripts/launch_${grid_source}_to_3dgs.sh" gres="gpu:1" cmd
   command -v sbatch >/dev/null || die "sbatch introuvable."
   [[ -z "${SLURM_GPU_TYPE:-}" ]] || gres="gpu:$SLURM_GPU_TYPE:1"
@@ -194,6 +202,7 @@ grid_submit() {
   [[ -z "${SLURM_ENV_SETUP:-}" ]] || printf -v cmd '%s. %q; ' "$cmd" "$SLURM_ENV_SETUP"
   printf -v cmd '%sbash %q %q --grid' "$cmd" "$launcher" "$config"
   [[ "$redo" != true ]] || cmd+=" --redo"
+  [[ "$merge_only" != true ]] || cmd+=" --merge-only"
   cmd+=' --tile "$SLURM_ARRAY_TASK_ID"'
 
   local common=(--parsable --nodes=1 --ntasks=1 --export=ALL "--partition=$SLURM_PARTITION"
@@ -203,7 +212,7 @@ grid_submit() {
 
   PIPELINE_SUBMITTED_JOBS=()
   local dependency=() prep_job=""
-  if [[ "$grid_source" == images ]]; then
+  if [[ "$grid_source" == images && "$merge_only" != true ]]; then
     local prep_cmd select_cmd
     printf -v select_cmd 'python3 %q select-images --manifest %q --images %q --output-dir %q' \
       "$repo_root/tools/grid/grid_tiles.py" "$manifest" "$SFM_IMAGES_DIR" "$work_dir"

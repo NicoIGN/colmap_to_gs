@@ -49,7 +49,7 @@ if [[ "$TRAIN_BACKEND" == nerfstudio ]]; then
   if [[ "$phase" == all || "$phase" == train-block ]]; then
     "$PYTHON_BIN" "$repo_root/tools/libs/python/nerfstudio_runtime.py"
   fi
-else
+elif [[ "$phase" != merge ]]; then
   command -v "$SPIRULA_BIN" >/dev/null || die "Spirula introuvable : $SPIRULA_BIN"
 fi
 
@@ -165,7 +165,7 @@ check_filtered_sparse() {
 }
 
 merge_model_splats() {
-  local models_text="$1" index ws gauge reference="" splat
+  local models_text="$1" index ws gauge reference="" splat metadata
   local -a indices splats=()
   IFS=, read -ra indices <<< "$models_text"
   for index in "${indices[@]}"; do
@@ -183,8 +183,12 @@ merge_model_splats() {
         die "Modèles dans des repères différents : fusion impossible (splats conservés dans models/N/)."
     fi
   done
+  metadata="$OUTPUT_DIR/models/${indices[0]}/${EXPORT_SPLAT_NAME%.*}.metadata.json"
+  [[ -s "$metadata" ]] || die "Métadonnées absentes pour le modèle ${indices[0]} : $metadata"
   set_stage "fusion des splats des modèles"
   merge_pipeline_splats "$OUTPUT_DIR/$EXPORT_SPLAT_NAME" "$MERGE_STRENGTH" "${splats[@]}"
+  "$PYTHON_BIN" "$repo_root/tools/libs/python/splat_metadata.py" \
+    --splat "$OUTPUT_DIR/$EXPORT_SPLAT_NAME" --pipeline images_to_3dgs --stats "$metadata"
 }
 
 select_models_for_blocks() {
@@ -273,6 +277,21 @@ elif [[ "$phase" == mask-sfm || "$phase" == mask-train ]]; then
   "$PYTHON_BIN" "$script_dir/../masks/masks.py" --policy "$policy"
   exit 0
 else
+  if [[ "$phase" == merge && "${PIPELINE_MODEL_WORKSPACE:-false}" != true && -d "$OUTPUT_DIR/models" ]]; then
+    selected_models="$("$PYTHON_BIN" - "$sfm/representative_models.json" <<'PY'
+import json, sys
+from pathlib import Path
+selected = json.loads(Path(sys.argv[1]).read_text())["selected"]
+if not selected:
+    raise SystemExit("[ERREUR] Aucun modèle sélectionné pour la fusion.")
+print(",".join(str(index) for index in selected))
+PY
+    )"
+    merge_model_splats "$selected_models"
+    touch "$OUTPUT_DIR/.models_done"
+    echo "[modèles] Fusion terminée sans entraînement : $OUTPUT_DIR/$EXPORT_SPLAT_NAME"
+    exit 0
+  fi
   if [[ -f "$OUTPUT_DIR/.models_done" && "${PIPELINE_MODEL_WORKSPACE:-false}" != true ]]; then
     echo "[modèles] Blocs traités dans models/N ; phase $phase sans effet sur le parent."
     exit 0

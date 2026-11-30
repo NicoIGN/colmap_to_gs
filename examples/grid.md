@@ -91,3 +91,17 @@ Règles de découpage :
 
 Parallélisme : `NUM_GPUS` workers. Le worker `w` utilise `CUDA_VISIBLE_DEVICES=w` et traite les dalles
 d'indice `i` avec `i % NUM_GPUS = w`. Chaque dalle tourne sur un GPU et `NUM_CPUS` CPU.
+
+### Terminer l'export sans relancer l'entraînement (images)
+
+Après un échec de fusion ou de découpe, conserver la configuration et les workspaces,
+puis lancer :
+
+```bash
+bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" config.sh --grid --merge-only
+```
+
+`--merge-only` ne lance ni préparation SfM, ni masques, ni entraînement. Il fusionne les
+splats existants, génère les métadonnées du résultat et découpe les dalles. Les dalles déjà
+exportées sont ignorées ; si un splat nécessaire manque, la dalle échoue sans réentraîner.
+Cette option peut se combiner avec `--slurm`, mais pas avec `--redo`, et ne concerne que les images.
