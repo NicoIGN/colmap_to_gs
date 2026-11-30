@@ -202,6 +202,32 @@ Un changement de moteur ou de paramètres de génération invalide les masques e
 
 ### Variables de configuration du pipeline
 
+#### Labels courants
+
+`TRAIN_MASKS_LABELS` et `SFM_MASKS_LABELS` acceptent plusieurs labels anglais
+séparés par des virgules, par exemple `sky,person,car`.
+
+| Label | Zone à masquer |
+|---|---|
+| `sky` | Ciel, y compris les nuages avec les modèles de segmentation |
+| `person` | Personnes |
+| `car` | Voitures |
+| `truck` | Camions |
+| `bus` | Bus |
+| `bicycle` | Vélos |
+| `building` | Bâtiments |
+| `road` | Chaussée |
+| `sidewalk` | Trottoirs |
+
+Ces noms existent dans les préréglages ADE20K et Mapillary (comparaison
+insensible à la casse). Avec SAM, ce sont des prompts libres ; leur détection
+n'est pas garantie. Pour un autre modèle, vérifier son `labels.txt`.
+Tous les labels indiqués sont **exclus**, pas conservés : ne pas ajouter
+`sidewalk`, `road` ou `building` si ces surfaces doivent être reconstruites.
+Pour les objets mobiles (`person,car`), privilégier `TRAIN_MASKS_MODE=ignore`
+plutôt que `empty`, qui apprendrait leurs zones comme vides.
+
+#### Réglages
 
 Les variables `TRAIN_MASKS_*` (backend, Python, modèle, labels, mode, dilatation,
 seuils, périphérique) sont décrites et commentées avec leurs défauts dans
