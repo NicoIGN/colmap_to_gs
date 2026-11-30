@@ -4,10 +4,12 @@ Convertit un fichier de positions GPS (WGS84) en GeoJSON projeté.
 
 Format d'entrée (une position par ligne, séparateurs espaces) :
     index latitude longitude altitude [param1 ... paramN]
+    ou nom_image X Y Z en mètres ENU, avec en-tête origin_lat/lon/alt.
 
 Les lignes vides et celles commençant par '#' sont ignorées.
 L'altitude est reprise telle quelle en Z : c'est une hauteur ellipsoïdale WGS84,
 pas une altitude NGF-IGN69 (orthométrique).
+Pour les positions ENU, le GeoJSON conserve le nom dans les attributs image et index.
 
 Usage :
     python positions_to_geojson.py positions.txt -o positions.geojson
@@ -187,16 +189,19 @@ def convert(input_file, output_file, target_crs="EPSG:2154", fmt="geojson",
             continue
         index, latitude, longitude, altitude, extra = parsed
         x, y = transformer.transform(longitude, latitude)
+        properties = {
+            "index": index,
+            "latitude": latitude,
+            "longitude": longitude,
+            "altitude": altitude,
+            "extra": extra,
+        }
+        if isinstance(index, str):
+            properties["image"] = index
         features.append({
             "type": "Feature",
             "geometry": {"type": "Point", "coordinates": [x, y, altitude]},
-            "properties": {
-                "index": index,
-                "latitude": latitude,
-                "longitude": longitude,
-                "altitude": altitude,
-                "extra": extra,
-            },
+            "properties": properties,
         })
 
     if not features:
