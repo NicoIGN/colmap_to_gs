@@ -36,7 +36,7 @@ source "$repo_root/tools/libs/scripts/pipeline_lidar.sh"
 load_lidar_config
 
 : "${OUTPUT_DIR:?OUTPUT_DIR doit être défini dans la configuration}"
-: "${PANORAMAX_BBOX:?PANORAMAX_BBOX doit être défini dans la configuration}"
+: "${BBOX:?BBOX doit être défini dans la configuration}"
 : "${SPLIT_NUM_BLOCKS:?SPLIT_NUM_BLOCKS doit être défini dans la configuration}"
 : "${TRAIN_NUM_ITER:?TRAIN_NUM_ITER doit être défini dans la configuration}"
 if [[ "${TRAIN_BACKEND:-spirula}" == spirula ]]; then

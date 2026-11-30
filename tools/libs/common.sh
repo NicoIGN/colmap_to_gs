@@ -40,6 +40,7 @@ load_config() {
   source "$repo_root/tools/libs/scripts/pipeline_config.sh"
   load_pipeline_defaults "$repo_root" libs
   source "$config"
+  reject_legacy_config || exit 1
   reject_panoramax_params
   init_sfm_geometry_config "${COLMAP_METHOD:-spirula}"
   for name in INPUT_IMAGES_DIR INPUT_RECURSIVE MASKS_SPIRULA_MODEL MASKS_SPIRULA_DEVICE \
@@ -131,6 +132,10 @@ load_config() {
   SFM_SP_IMAGE_EXPOSURE="${SFM_SP_IMAGE_EXPOSURE:-}"
   GEOREF_GPX_FILE="${GEOREF_GPX_FILE:-}"
   GEOREF_FROM_EXIF="${GEOREF_FROM_EXIF:-true}"
+  if [[ -n "${BBOX:-}" && "$GEOREF_FROM_EXIF" != true &&
+        -z "${GEOREF_GPX_FILE:-}" && -z "${SFM_SP_METRIC_POSITIONS:-}" ]]; then
+    die "BBOX exige un géoréférencement : activer GEOREF_FROM_EXIF ou fournir des positions métriques ou un GPX."
+  fi
   GEOREF_VIEW_PREFIX="${GEOREF_VIEW_PREFIX:-}"
   GEOREF_EPSG="${GEOREF_EPSG:-2154}"
   GEOREF_ALLOW_UNCERTAIN="${GEOREF_ALLOW_UNCERTAIN:-false}"
@@ -198,6 +203,7 @@ load_config() {
   load_lidar_config || exit 1
 
   reject_legacy_config || exit 1
+  validate_bbox_config
   validate_sfm_geometry_config
   validate_spirula_photometric_config "$TRAIN_BACKEND" "$COLMAP_METHOD"
   for name in SFM_MAX_IMAGE_SIZE SFM_ALIKED_MAX_FEATURES NUM_CPUS \

@@ -161,7 +161,7 @@ workspaces compatibles restent réutilisables.
 
 Les positions d'origine sont conservées dans `sfm/sparse/0/gps_positions.json`.
 Le modèle est recalé en ENU local métrique, et l'origine est décrite dans le
-CRS `PANORAMAX_BBOX_EPSG` (2154 par défaut). Le recalage exige au moins trois
+CRS `BBOX_CRS` (2154 par défaut). Le recalage exige au moins trois
 positions reconstruites et une trajectoire non rectiligne. Sans altitudes
 complètes, seul le plan horizontal est ancré : l'altitude locale est arbitraire
 et la verticale suppose les panoramas redressés. Contrôler les résidus dans
@@ -242,7 +242,7 @@ modèle a été écrit sans le repère métrique demandé.
   [`config/defaults/`](../../config/defaults/) (communs par phase).
 - Défauts : `config/defaults/*.default.sh` puis `config.default.sh` sont chargés en premier par le pipeline ; la configuration
   utilisateur ne contient que ses surcharges. Il n'y a pas de préréglage de croissance sobre.
-- Valeurs à définir dans la configuration utilisateur (sans défaut) : `OUTPUT_DIR` et `PANORAMAX_BBOX`.
+- Valeurs à définir dans la configuration utilisateur (sans défaut) : `OUTPUT_DIR` et `BBOX`.
 
 Le découpage privilégie les séparations de faible covisibilité et vise des
 blocs d'environ `N / SPLIT_NUM_BLOCKS` images principales (tolérance de 20 %,

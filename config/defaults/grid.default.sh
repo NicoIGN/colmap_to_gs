@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Défauts du mode GRID (dalles indépendantes, clippées à l'emprise de chaque dalle).
 
-# Emprise globale xmin,ymin,xmax,ymax dans le CRS GRID_CRS.
+# Emprise globale xmin,ymin,xmax,ymax dans le CRS BBOX_CRS.
 GRID_BBOX=""
-GRID_CRS="2154"
 # Taille d'une dalle et recouvrement entre dalles voisines, en unités du CRS (mètres).
 GRID_TILE_SIZE=""
 GRID_OVERLAP="0"

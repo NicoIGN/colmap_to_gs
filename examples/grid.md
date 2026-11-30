@@ -24,7 +24,7 @@ Configuration (uniquement les surcharges) :
 cat > "$DATA_ROOT/config-grid.sh" <<'EOF'
 #!/usr/bin/env bash
 GRID_BBOX="651000,6861000,653000,6863000"
-GRID_CRS="2154"
+BBOX_CRS="2154"
 GRID_TILE_SIZE="500"
 GRID_OVERLAP="20"
 GRID_MARGIN="30"

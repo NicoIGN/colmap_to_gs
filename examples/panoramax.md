@@ -80,7 +80,7 @@ filtrer, consulter les `properties` des métadonnées téléchargées.
 ## Lancer le pipeline complet
 
 Après avoir préparé un fichier `config-panoramax.sh` contenant au minimum
-`OUTPUT_DIR` et `PANORAMAX_BBOX` :
+`OUTPUT_DIR` et `BBOX` :
 
 ```bash
 bash "$GIT_ROOT/scripts/launch_panoramax_to_3dgs.sh" "$DATA_ROOT/config-panoramax.sh"

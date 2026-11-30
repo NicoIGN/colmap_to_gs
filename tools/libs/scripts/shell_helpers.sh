@@ -22,6 +22,9 @@ is_true() {
 reject_grid_params() {
   local config="$1" names
   [[ -f "$config" ]] || return 0
+  if grep -qE '^[[:space:]]*(export[[:space:]]+)?GRID_CRS=' "$config"; then
+    die "Configuration : ancien paramètre GRID_CRS interdit ; utiliser BBOX_CRS."
+  fi
   names="$(grep -oE '^[[:space:]]*(export[[:space:]]+)?GRID_[A-Za-z0-9_]*=' "$config" |
     sed -E 's/^[[:space:]]*(export[[:space:]]+)?//; s/=$//' | sort -u | paste -sd, -)" || true
   [[ -z "$names" ]] ||

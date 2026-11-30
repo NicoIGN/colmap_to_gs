@@ -229,6 +229,9 @@ prepare() {
   fi
   set_stage "géoréférencement"
   georef_run "$sfm_model"
+  if [[ -n "${BBOX:-}" ]] && ! georef_applied; then
+    die "BBOX exige un géoréférencement réussi ; vérifier les positions des images."
+  fi
   georef_lidar_env
   if [[ "$SFM_FILTER_DENSITY" == true ]]; then
     set_stage "filtrage de densité du sparse"

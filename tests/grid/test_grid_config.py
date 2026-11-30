@@ -24,7 +24,7 @@ class GridConfigTest(unittest.TestCase):
             'GRID_TILE_SIZE=100\n' + extra
         )
         env = os.environ.copy()
-        env.pop("PANORAMAX_BBOX", None)
+        env.pop("BBOX", None)
         result = subprocess.run(
             ["bash", str(REPO / f"scripts/launch_{source}_to_3dgs.sh"),
              str(config), "--grid", *options],
@@ -207,16 +207,16 @@ class GridConfigTest(unittest.TestCase):
                 with self.subTest(value=value, options=options):
                     result, root = self.run_grid(
                         "panoramax",
-                        f'GRID_BBOX="651000,6861000,651100,6861100"\nPANORAMAX_BBOX={value}\n',
+                        f'GRID_BBOX="651000,6861000,651100,6861100"\nBBOX={value}\n',
                         *options,
                     )
                     self.assertNotEqual(result.returncode, 0)
-                    self.assertIn("PANORAMAX_BBOX", result.stderr)
+                    self.assertIn("BBOX", result.stderr)
                     self.assertIn("GRID_BBOX", result.stderr)
                     self.assertFalse((root / "output").exists())
 
     def test_images_grid_rejects_all_panoramax_parameters_before_work(self):
-        for assignment in ('PANORAMAX_BBOX_EPSG="2154"', 'PANORAMAX_BBOX=""',
+        for assignment in ('BBOX=""', 'BBOX="651000,6861000,651100,6861100"',
                            'PANORAMAX_CUSTOM_SETTING="value"'):
             for options in (("--plan-only",), ("--slurm",), ()):
                 with self.subTest(assignment=assignment, options=options):
@@ -227,6 +227,27 @@ class GridConfigTest(unittest.TestCase):
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn(assignment.split("=")[0], result.stderr)
                     self.assertFalse((root / "output").exists())
+
+    def test_images_grid_accepts_shared_bbox_crs(self):
+        result, root = self.run_grid(
+            "images",
+            'GRID_BBOX="450000,5400000,450100,5400100"\nBBOX_CRS=32631\n'
+            'SFM_IMAGES_DIR="$(dirname -- "${BASH_SOURCE[0]}")/images"\n',
+            "--plan-only", prepare=lambda path: (path / "images").mkdir(),
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        manifest = json.loads((root / "output/grid/manifest.json").read_text())
+        self.assertEqual(manifest["epsg"], 32631)
+
+    def test_old_grid_crs_is_rejected(self):
+        result, root = self.run_grid(
+            "panoramax",
+            'GRID_BBOX="651000,6861000,651100,6861100"\nGRID_CRS=2154\n',
+            "--plan-only",
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("utiliser BBOX_CRS", result.stderr)
+        self.assertFalse((root / "output").exists())
 
     def test_panoramax_grid_requires_grid_bbox(self):
         for bbox in ("", 'GRID_BBOX=""\n'):
@@ -254,7 +275,7 @@ class GridConfigTest(unittest.TestCase):
     def test_grid_native_geojson_uses_configured_crs(self):
         result, root = self.run_grid(
             "panoramax",
-            'GRID_CRS=32631\nGRID_BBOX="450000,5400000,450100,5400100"\n',
+            'BBOX_CRS=32631\nGRID_BBOX="450000,5400000,450100,5400100"\n',
             "--plan-only",
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -266,16 +287,16 @@ class GridConfigTest(unittest.TestCase):
     def test_panoramax_tile_uses_grid_crs_for_download_bbox(self):
         result, root = self.run_grid(
             "panoramax",
-            'GRID_CRS=32631\nGRID_BBOX="450000,5400000,450100,5400100"\n'
-            'PANORAMAX_BBOX_EPSG=2154\nPANORAMAX_QUALITY=invalid\n',
+            'BBOX_CRS=32631\nGRID_BBOX="450000,5400000,450100,5400100"\n'
+            'PANORAMAX_QUALITY=invalid\n',
             "--tile", "0",
         )
         self.assertNotEqual(result.returncode, 0)
         tile = root / "output/grid/work/tile_000_000"
         self.assertIn("PANORAMAX_QUALITY", (tile / "tile.log").read_text())
         config = (tile / "tile.conf").read_text()
-        self.assertIn('PANORAMAX_BBOX="450000.0,5400000.0,450100.0,5400100.0"', config)
-        self.assertIn('PANORAMAX_BBOX_EPSG="32631"', config)
+        self.assertIn('BBOX="450000.0,5400000.0,450100.0,5400100.0"', config)
+        self.assertIn('BBOX_CRS="32631"', config)
 
 
 if __name__ == "__main__":

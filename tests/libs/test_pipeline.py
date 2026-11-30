@@ -16,6 +16,20 @@ SOURCE = Path(__file__).resolve().parents[2] / "tools/libs"
 
 
 class ImagesPipelineTest(unittest.TestCase):
+    def test_bbox_requires_georeferencing_and_valid_bounds(self):
+        original = self.config.read_text()
+        for extra, message in (
+            ('BBOX="0,0,1,1"\nGEOREF_FROM_EXIF=false\n', "géoréférencement"),
+            ('BBOX="0,0,0,1"\n', "BBOX="),
+            ('BBOX="0,0,1,1"\nBBOX_MARGIN=-1\n', "BBOX_MARGIN"),
+        ):
+            with self.subTest(extra=extra):
+                self.config.write_text(original + extra)
+                result = self.run_pipeline("--validate-only")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+                self.assertFalse(self.output.exists())
+
     def test_images_reject_panoramax_parameters_before_local_or_slurm_work(self):
         original = self.config.read_text()
         for assignment in ('PANORAMAX_BBOX_EPSG="2154"', 'PANORAMAX_BBOX=""',

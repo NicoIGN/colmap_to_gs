@@ -108,8 +108,8 @@ def write_harness(root, extra_config=""):
     config = root / "dataset.sh"
     config.write_text(
         f'OUTPUT_DIR="{output}"\n'
-        'PANORAMAX_BBOX="651000,6861000,652000,6862000"\n'
-        'PANORAMAX_BBOX_EPSG="4326"\n'
+        'BBOX="651000,6861000,652000,6862000"\n'
+        'BBOX_CRS="4326"\n'
         'PANORAMAX_API_URL="https://example.test/api"\n'
         'PANORAMAX_QUALITY="hd"\n'
         'PANORAMAX_IMAGE_MAX="5"\n'
@@ -167,7 +167,7 @@ class PanoramaxPipelineTest(unittest.TestCase):
             config = root / "config.sh"
             config.write_text(
                 f'OUTPUT_DIR="{root / "output"}"\n'
-                'PANORAMAX_BBOX="651000,6861000,652000,6862000"\n'
+                'BBOX="651000,6861000,652000,6862000"\n'
                 'SPLIT_NUM_BLOCKS=2\nTRAIN_NUM_ITER=3\nTRAIN_SP_CAP_MAX=1000\nTRAIN_SP_PRESET=3dgs\n'
                 f'PYTHON_BIN="{python}"\n'
             )
@@ -194,7 +194,7 @@ class PanoramaxPipelineTest(unittest.TestCase):
             config = root / "config.sh"
             config.write_text(
                 f'OUTPUT_DIR="{root / "output"}"\n'
-                'PANORAMAX_BBOX="651000,6861000,652000,6862000"\n'
+                'BBOX="651000,6861000,652000,6862000"\n'
                 'SPLIT_NUM_BLOCKS=2\nTRAIN_NUM_ITER=3\nTRAIN_SP_CAP_MAX=1000\nTRAIN_SP_PRESET=3dgs\n'
                 f'PYTHON_BIN="{python}"\n'
             )
@@ -235,7 +235,7 @@ class PanoramaxPipelineTest(unittest.TestCase):
             config = root / "config.sh"
             config.write_text(
                 f'OUTPUT_DIR="{root / "output"}"\n'
-                'PANORAMAX_BBOX="652600,6863400,652800,6863500"\n'
+                'BBOX="652600,6863400,652800,6863500"\n'
                 'SPLIT_NUM_BLOCKS=2\nTRAIN_NUM_ITER=3\nTRAIN_SP_CAP_MAX=1000\nTRAIN_SP_PRESET=3dgs\n'
                 f'PYTHON_BIN="{python}"\n'
             )

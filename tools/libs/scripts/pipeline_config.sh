@@ -30,6 +30,22 @@ config_positive_integer() {
     config_error "$1='$2' doit être un entier strictement positif."
 }
 
+validate_bbox_config() {
+  local value="${BBOX:-}"
+  config_positive_integer BBOX_CRS "${BBOX_CRS:-2154}"
+  [[ "${BBOX_MARGIN:-0}" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
+    awk -v x="${BBOX_MARGIN:-0}" 'BEGIN { exit !(x >= 0 && (x == 0 || x / 2 < x)) }' ||
+    config_error "BBOX_MARGIN doit être un nombre fini positif ou nul."
+  [[ -n "$value" ]] || return 0
+  awk -v bbox="$value" 'BEGIN {
+    if (split(bbox, a, ",") != 4) exit 1
+    for (i=1; i<=4; i++)
+      if (a[i] !~ /^[[:space:]]*[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?[[:space:]]*$/ ||
+          (a[i]+0 != 0 && (a[i]+0)/2 == a[i]+0)) exit 1
+    exit !(a[1]+0 < a[3]+0 && a[2]+0 < a[4]+0)
+  }' || config_error "BBOX='$value' attend xmin,ymin,xmax,ymax finis avec xmin<xmax et ymin<ymax."
+}
+
 init_sfm_geometry_config() {
   local sfm_backend="${1:-${COLMAP_METHOD:-spirula}}"
   SFM_MAX_ERROR="${SFM_MAX_ERROR:-2}"
@@ -128,7 +144,8 @@ reject_legacy_config() {
     NS_EXPORT_BIN:TRAIN_NS_EXPORT_BIN NS_DOWNSCALE_FACTOR:TRAIN_NS_DOWNSCALE_FACTOR \
     COLMAP_BIN:SFM_COLMAP_BIN COLMAP_USE_GPU:SFM_COLMAP_USE_GPU \
     COLMAP_MATCHING:SFM_COLMAP_MATCHING \
-    BBOX_LAMBERT93:PANORAMAX_BBOX PANORAMAX_BBOX_LAMBERT93:PANORAMAX_BBOX \
+    BBOX_LAMBERT93:BBOX PANORAMAX_BBOX_LAMBERT93:BBOX \
+    PANORAMAX_BBOX:BBOX PANORAMAX_BBOX_EPSG:BBOX_CRS GRID_CRS:BBOX_CRS \
     NUM_BLOCKS:SPLIT_NUM_BLOCKS OVERLAP_MAX_FRACTION:SPLIT_OVERLAP_MAX_FRACTION \
     NUM_ITER:TRAIN_NUM_ITER CAP_MAX:TRAIN_SP_CAP_MAX SPLATS_PER_IMAGE:TRAIN_SP_SPLATS_PER_IMAGE \
     GROWTH_FACTOR:TRAIN_SP_GROWTH_FACTOR REFINE_STOP_ITER:TRAIN_SP_REFINE_STOP_ITER \

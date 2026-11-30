@@ -73,7 +73,7 @@ SFM_SP_BA_LOSS_PARAM=nan
         config = root / "config.sh"
         config.write_text(
             f'OUTPUT_DIR="{root / "output"}"\n'
-            'PANORAMAX_BBOX="652600,6863300,652900,6863500"\n'
+            'BBOX="652600,6863300,652900,6863500"\n'
             'SPLIT_NUM_BLOCKS=3\nTRAIN_NUM_ITER=15000\nTRAIN_SP_CAP_MAX=4000000\nTRAIN_SP_PRESET=3dgs\n'
             + extra
         )
@@ -109,8 +109,8 @@ SPLIT_OVERLAP_MAX_FRACTION=1.1
 TRAIN_CLEAN=flase
 PANORAMAX_REPLACE_REQUEST=oui
 PANORAMAX_QUALITY=HD
-PANORAMAX_BBOX="4,3,2,1"
-PANORAMAX_BBOX_EPSG=0
+BBOX="4,3,2,1"
+BBOX_CRS=0
 PANORAMAX_API_URL=example.test
 EXPORT_SPLAT_NAME=bad.ply
 MERGE_STRENGTH=0
@@ -143,7 +143,7 @@ SLURM_TIME_LIMIT=48:99:00
         for name in ("SFM_SP_MATCHER", "SFM_SP_FEATURES", "SFM_SP_PAIRS", "TRAIN_SP_PRESET",
                      "SPLIT_NUM_BLOCKS", "TRAIN_NUM_ITER", "TRAIN_SP_CAP_MAX", "NUM_CPUS",
                      "SFM_SP_PAIR_MAX_DISTANCE", "SPLIT_OVERLAP_MAX_FRACTION", "TRAIN_CLEAN", "PANORAMAX_REPLACE_REQUEST",
-                     "PANORAMAX_QUALITY", "PANORAMAX_BBOX", "PANORAMAX_BBOX_EPSG", "PANORAMAX_API_URL",
+                     "PANORAMAX_QUALITY", "BBOX", "BBOX_CRS", "PANORAMAX_API_URL",
                      "EXPORT_SPLAT_NAME", "MERGE_STRENGTH",
                      "POSTPROCESS_FILTER_MODE", "POSTPROCESS_FILTER_SIZE_FACTOR",
                      "POSTPROCESS_CLEANER", "CLEANGS_MODE", "CLEANGS_MIN_VIEWS",
@@ -181,7 +181,7 @@ TRAIN_SP_REFINE_STOP_NUM_ITER=""
                 f'source "{REPO / "tools/libs/scripts/pipeline_config.sh"}"\n'
                 f'load_pipeline_defaults "{REPO}" panoramax\n'
                 f'OUTPUT_DIR="{root / "output"}"\n'
-                'PANORAMAX_BBOX="652600,6863300,652900,6863500"\n'
+                'BBOX="652600,6863300,652900,6863500"\n'
             )
             result = subprocess.run(
                 ["bash", str(ROOT / "validate_config.sh"), str(config), "slurm"],
@@ -191,7 +191,7 @@ TRAIN_SP_REFINE_STOP_NUM_ITER=""
 
     def test_example_covers_pipeline_parameters_with_actual_defaults(self):
         values = effective_panoramax_values()
-        required = {"OUTPUT_DIR", "PANORAMAX_BBOX", "PANORAMAX_BBOX_EPSG", "SPLIT_NUM_BLOCKS", "TRAIN_NUM_ITER",
+        required = {"OUTPUT_DIR", "BBOX_CRS", "SPLIT_NUM_BLOCKS", "TRAIN_NUM_ITER",
                     "TRAIN_SP_CAP_MAX", "TRAIN_SP_PRESET", "SLURM_ENV_SETUP", "SLURM_CONDA_ENV",
                     "SLURM_CONDA_BASE", "MVK_CONFIG_LOG_LEVEL"}
         for script in ("../../scripts/local/panoramax_to_3dgs.sh", "launch.sh"):
@@ -255,9 +255,9 @@ TRAIN_MASKS_LABELS="sky,person"
     def test_nonfinite_and_malformed_bbox_rejected(self):
         for bbox in ("nan,0,1,1", "0,0,inf,1", "0,0,1e9999,1",
                      "0,0,1", "0,0,1,1,2", "0,0,0,1"):
-            result, _ = self.execute("validate_config.sh", f'PANORAMAX_BBOX="{bbox}"\n')
+            result, _ = self.execute("validate_config.sh", f'BBOX="{bbox}"\n')
             self.assertEqual(result.returncode, 1, bbox)
-            self.assertIn("PANORAMAX_BBOX", result.stderr)
+            self.assertIn("BBOX", result.stderr)
 
     def test_sfm_masks_inheritance_and_validation(self):
         result, _ = self.execute("validate_config.sh", """
@@ -342,8 +342,11 @@ SFM_SP_PAIR_MAX_DISTANCE=30
         for old, new in (
                 ("CAP_MAX", "TRAIN_SP_CAP_MAX"), ("NUM_ITER", "TRAIN_NUM_ITER"),
                 ("NUM_BLOCKS", "SPLIT_NUM_BLOCKS"), ("CLEAN_GS", "TRAIN_CLEAN"),
-                ("BBOX_LAMBERT93", "PANORAMAX_BBOX"),
-                ("PANORAMAX_BBOX_LAMBERT93", "PANORAMAX_BBOX"),
+                ("PANORAMAX_BBOX_LAMBERT93", "BBOX"),
+                ("PANORAMAX_BBOX", "BBOX"),
+                ("PANORAMAX_BBOX_EPSG", "BBOX_CRS"),
+                ("GRID_CRS", "BBOX_CRS"),
+                ("BBOX_LAMBERT93", "BBOX"),
                 ("GROWTH_FACTOR", "TRAIN_SP_GROWTH_FACTOR"),
                 ("SAM_ACCEPT_LICENSE", "MASKS_ACCEPT_LICENSE")):
             for script in ("validate_config.sh", "../../scripts/local/panoramax_to_3dgs.sh", "launch.sh"):
@@ -359,7 +362,7 @@ SFM_SP_PAIR_MAX_DISTANCE=30
         shared = {"OUTPUT_DIR", "SPIRULA_BIN", "SPIRULA_DEVICE", "PYTHON_BIN",
                   "MVK_CONFIG_LOG_LEVEL", "SS_NN_LOG", "NUM_CPUS", "NUM_GPUS",
                   "PIPELINE_RESUME", "PIPELINE_CLEANUP_ON_SUCCESS", "REMOVE_LOCKS", "COLMAP_METHOD", "COLMAP_USE_MVS", "TRAIN_BACKEND",
-                  "KMP_DUPLICATE_LIB_OK"}
+                  "KMP_DUPLICATE_LIB_OK", "BBOX_CRS", "BBOX_MARGIN"}
         prefixes = ("PANORAMAX_", "SFM_", "TRAIN_", "SPLIT_", "MASKS_", "HLOC_", "GEOREF_",
                     "MERGE_", "POSTPROCESS_", "EXPORT_", "CLEANGS_", "SLURM_", "NS_", "LIDAR_",
                     "ORIENTATIONS_", "MVS_", "GRID_")

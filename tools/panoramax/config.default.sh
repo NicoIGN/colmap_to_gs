@@ -6,15 +6,12 @@
 # Validation sans calcul : bash tools/panoramax/validate_config.sh config.sh slurm
 #
 # "" signifie une option non forcée ; le commentaire indique alors le repli.
-# OUTPUT_DIR et PANORAMAX_BBOX n'ont aucun défaut : à définir dans la configuration utilisateur.
+# OUTPUT_DIR et BBOX n'ont aucun défaut : à définir dans la configuration utilisateur.
 
 # --- Propre à Panoramax : recherche et téléchargement ---
 # Obligatoire, aucun défaut. Ordre xmin,ymin,xmax,ymax dans le système indiqué
 # ci-dessous ; quatre nombres finis, xmin<xmax et ymin<ymax.
-PANORAMAX_BBOX=""
-
-# Défaut : 2154 (Lambert-93). Code EPSG des coordonnées de PANORAMAX_BBOX.
-PANORAMAX_BBOX_EPSG="2154"
+# BBOX est définie par la configuration utilisateur.
 
 # Défaut : https://explore.panoramax.fr/api.
 # URL HTTP(S) racine de l'API STAC, sans /search ni espaces.

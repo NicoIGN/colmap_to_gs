@@ -76,12 +76,12 @@ validate_config || exit 1
 
 
 : "${OUTPUT_DIR:?OUTPUT_DIR doit être défini dans la configuration}"
-: "${PANORAMAX_BBOX:?PANORAMAX_BBOX doit être défini dans la configuration}"
+: "${BBOX:?BBOX doit être défini dans la configuration}"
 : "${SPLIT_NUM_BLOCKS:?SPLIT_NUM_BLOCKS doit être défini dans la configuration}"
 : "${TRAIN_NUM_ITER:?TRAIN_NUM_ITER doit être défini dans la configuration}"
 
 PANORAMAX_API_URL="${PANORAMAX_API_URL:-https://explore.panoramax.fr/api}"
-PANORAMAX_BBOX_EPSG="${PANORAMAX_BBOX_EPSG:-2154}"
+BBOX_CRS="${BBOX_CRS:-2154}"
 PANORAMAX_QUALITY="${PANORAMAX_QUALITY:-hd}"
 PANORAMAX_DATETIME="${PANORAMAX_DATETIME:-}"
 PANORAMAX_IMAGE_MAX="${PANORAMAX_IMAGE_MAX:-}"
@@ -205,7 +205,7 @@ prepare_images() {
   local bbox_args request_status=0 archive download_status=0
   if [[ -e "$DATASET_DIR/request.json" ]]; then
     "$PYTHON_BIN" - \
-    "$DATASET_DIR/request.json" "$PANORAMAX_BBOX" "$PANORAMAX_BBOX_EPSG" "$PANORAMAX_API_URL" \
+    "$DATASET_DIR/request.json" "$BBOX" "$BBOX_CRS" "$PANORAMAX_API_URL" \
     "$PANORAMAX_DATETIME" "$PANORAMAX_QUALITY" "$PANORAMAX_IMAGE_MAX" "$PANORAMAX_PICTURE_TYPE" \
     "$PANORAMAX_PROVIDER" "$PANORAMAX_FILTERS" <<'PY' || request_status=$?
 import json
@@ -278,7 +278,7 @@ PY
     die "$DATASET_DIR contient des photos sans request.json ; choisir un OUTPUT_DIR neuf."
   fi
 
-  bbox_args=(--bbox "$PANORAMAX_BBOX" --crs "EPSG:$PANORAMAX_BBOX_EPSG" \
+  bbox_args=(--bbox "$BBOX" --crs "EPSG:$BBOX_CRS" \
     --output-dir "$DATASET_DIR" \
     --api-url "$PANORAMAX_API_URL" --quality "$PANORAMAX_QUALITY")
   [[ -z "$PANORAMAX_DATETIME" ]] || bbox_args+=(--datetime "$PANORAMAX_DATETIME")
@@ -391,7 +391,7 @@ if [[ "$phase" != merge ]]; then
   HLOC_PAIRS="${HLOC_PAIRS:-retrieval}" \
   HLOC_RETRIEVAL="${HLOC_RETRIEVAL:-netvlad}" \
   HLOC_NUM_NEIGHBORS="${HLOC_NUM_NEIGHBORS:-20}" \
-  GEOREF_EPSG="$PANORAMAX_BBOX_EPSG" \
+  GEOREF_EPSG="$BBOX_CRS" \
   SPIRULA_BIN="$SPIRULA_BIN" \
   PYTHON_BIN="$PYTHON_BIN" \
   TRAIN_NUM_ITER="$TRAIN_NUM_ITER" \
@@ -494,7 +494,7 @@ for ((index = 0; index < SPLIT_NUM_BLOCKS; index++)); do
 done
 "$PYTHON_BIN" - "$GEOREF_DIR/georeference.json" "$FINAL_SPLAT" \
   "$EXPORT_SPLAT_NAME" "$SPLIT_NUM_BLOCKS" "$TRAIN_NUM_ITER" \
-  "$PANORAMAX_BBOX_EPSG" <<'PY'
+  "$BBOX_CRS" <<'PY'
 import json
 import sys
 from pathlib import Path

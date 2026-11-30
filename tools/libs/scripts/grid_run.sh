@@ -41,6 +41,7 @@ grid_run() {
 
   load_pipeline_defaults "$repo_root" libs
   source "$config"
+  reject_legacy_config || return 1
   [[ "${PIPELINE_CLEANUP_ON_SUCCESS:-false}" == true || "${PIPELINE_CLEANUP_ON_SUCCESS:-false}" == false ]] ||
     die "PIPELINE_CLEANUP_ON_SUCCESS doit valoir true ou false."
   [[ "$SPLIT_NUM_BLOCKS" == 1 ]] || die "Mode GRID : SPLIT_NUM_BLOCKS doit valoir 1 (actuel : $SPLIT_NUM_BLOCKS)."
@@ -49,17 +50,18 @@ grid_run() {
   (( NUM_CPUS * NUM_GPUS < 64 )) || die "Mode GRID : NUM_CPUS x NUM_GPUS doit être < 64 (actuel : $((NUM_CPUS * NUM_GPUS)))."
   case "$grid_source" in
     panoramax)
-      [[ -z "${PANORAMAX_BBOX+x}" ]] || die "Mode GRID panoramax : retirer PANORAMAX_BBOX de la configuration ; utiliser GRID_BBOX pour l'emprise globale."
+      [[ -z "${BBOX+x}" ]] || die "Mode GRID panoramax : retirer BBOX de la configuration ; utiliser GRID_BBOX pour l'emprise globale."
       [[ -z "${GRID_POSITIONS:-}" ]] || die "Mode GRID panoramax : les positions viennent de l'EXIF ; GRID_POSITIONS n'est pas utilisé."
       [[ -z "${SFM_SP_METRIC_POSITIONS:-}" ]] || die "Mode GRID panoramax : SFM_SP_METRIC_POSITIONS global n'est pas compatible avec les dalles ; les positions viennent de l'EXIF."
       ;;
     images) reject_panoramax_params
+      [[ -z "${BBOX+x}" ]] || die "Mode GRID images : retirer BBOX ; utiliser GRID_BBOX pour l'emprise globale."
       [[ -d "${SFM_IMAGES_DIR:-}" ]] || die "Mode GRID images : SFM_IMAGES_DIR doit être un dossier existant."
       [[ -z "${GRID_POSITIONS:-}" || -f "$GRID_POSITIONS" ]] || die "GRID_POSITIONS doit être un fichier existant." ;;
     *) die "Source GRID inconnue : $grid_source" ;;
   esac
   [[ -n "${GRID_BBOX:-}" ]] || die "GRID_BBOX est requis (xmin,ymin,xmax,ymax)."
-  is_positive_integer "$GRID_CRS" || die "GRID_CRS doit être un code EPSG numérique."
+  is_positive_integer "$BBOX_CRS" || die "BBOX_CRS doit être un code EPSG numérique."
   [[ -n "${OUTPUT_DIR:-}" ]] || die "OUTPUT_DIR est requis."
   if [[ "$slurm" == true ]]; then
     [[ -n "${SLURM_PARTITION:-}" ]] || die "--slurm : SLURM_PARTITION est vide ; le renseigner dans la configuration."
@@ -77,7 +79,7 @@ grid_run() {
   local splat_dir="$GRID_OUTPUT_DIR/splats" manifest="$GRID_OUTPUT_DIR/manifest.json"
   mkdir -p "$work_dir" "$log_dir" "$splat_dir"
 
-  python3 "$grid_py" plan --bbox "$GRID_BBOX" --in-crs "$GRID_CRS" --tile-size "$GRID_TILE_SIZE" \
+  python3 "$grid_py" plan --bbox "$GRID_BBOX" --in-crs "$BBOX_CRS" --tile-size "$GRID_TILE_SIZE" \
     --overlap "$GRID_OVERLAP" --margin "$GRID_MARGIN" --output "$manifest"
   local tile_lines=()
   mapfile -t tile_lines < <(python3 "$grid_py" tiles --manifest "$manifest")
@@ -134,8 +136,8 @@ grid_run() {
       metric_line="SFM_SP_METRIC_POSITIONS=\"$tile_dir/metric_positions.txt\""
     fi
     if [[ "$grid_source" == panoramax ]]; then
-      panoramax_lines="PANORAMAX_BBOX=\"$cx0,$cy0,$cx1,$cy1\"
-PANORAMAX_BBOX_EPSG=\"$GRID_CRS\""
+      panoramax_lines="BBOX=\"$cx0,$cy0,$cx1,$cy1\"
+BBOX_CRS=\"$BBOX_CRS\""
     fi
     cat > "$tile_conf" <<EOF
 # Généré par grid_run.sh : configuration utilisateur puis surcharges de la dalle.
@@ -158,7 +160,7 @@ EOF
 
     python3 "$repo_root/tools/export/filter_splat_by_bbox.py" \
       --input "$run_dir/$id.splat" --output "$splat_out" --format splat \
-      --georef "$run_dir/$id.metadata.json" --epsg "$GRID_CRS" \
+      --georef "$run_dir/$id.metadata.json" --epsg "$BBOX_CRS" \
       --bbox "$x0,$y0,$x1,$y1" --overwrite || return 1
     "${PYTHON_BIN:-python3}" "$repo_root/tools/libs/python/pipeline_report.py" merge-grid \
       --workspace "$tile_dir" --output "$splat_dir/$id.pipeline_report.json" || return 1

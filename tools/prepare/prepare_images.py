@@ -21,6 +21,71 @@ EXTENSIONS = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp", ".bmp"}
 GPS_IFD = 0x8825
 
 
+def filter_bbox(images, bbox, epsg, margin, metric_path):
+    from pyproj import CRS, Transformer
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "georef"))
+    from positions_to_geojson import enu_to_geodetic, read_header_origin
+
+    bounds = [float(value) for value in bbox.split(",")]
+    margin = float(margin)
+    if (len(bounds) != 4 or not all(math.isfinite(value) for value in bounds)
+            or bounds[0] >= bounds[2] or bounds[1] >= bounds[3]
+            or not math.isfinite(margin) or margin < 0):
+        raise ValueError("BBOX ou BBOX_MARGIN invalide")
+    crs = CRS.from_user_input(f"EPSG:{epsg}")
+    transformer = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
+    rows = {}
+    origin = None
+    if metric_path:
+        origin = read_header_origin(Path(metric_path))
+        if origin is None or not all(math.isfinite(value) for value in origin):
+            raise ValueError(f"Origine ENU invalide ou absente : {metric_path}")
+        for number, line in enumerate(Path(metric_path).read_text(encoding="utf-8").splitlines(), 1):
+            fields = line.split()
+            if not fields or fields[0].startswith("#"):
+                continue
+            if len(fields) != 4 or fields[0] in rows:
+                raise ValueError(f"Position métrique invalide ou dupliquée : {metric_path}:{number}")
+            coordinates = tuple(float(value) for value in fields[1:])
+            if not all(math.isfinite(value) for value in coordinates):
+                raise ValueError(f"Position métrique non finie : {metric_path}:{number}")
+            rows[fields[0]] = coordinates
+    selected = []
+    skipped = 0
+    for image in images:
+        relative, resolved = image[:2]
+        if metric_path:
+            coordinates = rows.get(relative)
+            if coordinates is None:
+                skipped += 1
+                continue
+            latitude, longitude, _ = enu_to_geodetic(*coordinates, origin)
+        else:
+            try:
+                with Image.open(resolved) as data:
+                    gps = data.getexif().get_ifd(GPS_IFD)
+                latitude = _gps_coordinate(gps, 1, 2, "N", "S", 90)
+                longitude = _gps_coordinate(gps, 3, 4, "E", "W", 180)
+            except (OSError, ValueError):
+                latitude = longitude = None
+            if latitude is None or longitude is None:
+                skipped += 1
+                continue
+        x, y = transformer.transform(longitude, latitude, errcheck=True)
+        if not math.isfinite(x) or not math.isfinite(y):
+            raise ValueError(f"Projection impossible pour {relative}")
+        if (bounds[0] - margin <= x <= bounds[2] + margin
+                and bounds[1] - margin <= y <= bounds[3] + margin):
+            selected.append(image)
+    if skipped:
+        print(f"[AVERTISSEMENT] {skipped} image(s) sans position utilisable ignorée(s).", file=sys.stderr)
+    if not selected:
+        raise ValueError("Aucune image géolocalisée dans BBOX et sa marge.")
+    print(f"[BBOX] {len(selected)}/{len(images)} images sélectionnées.", flush=True)
+    return selected
+
+
 def file_sha256(path):
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -196,7 +261,7 @@ def compatible_record(previous, current, method, stages):
     old = scoped_record(previous, method, stages)
     new = scoped_record(current, method, stages)
     if any(old.get(key) != new.get(key)
-           for key in ("source", "images", "georeference", "gps_exif", "colmap_policy")):
+           for key in ("source", "images", "georeference", "gps_exif", "colmap_policy", "bbox_selection")):
         return False
     return all(
         name in new["settings"]
@@ -251,6 +316,11 @@ def prepare(check=False, phase="prepare"):
                                stat.st_size, file_sha256(path)])
     if not images:
         raise ValueError(f"Aucune image sélectionnée dans {source} (récursif={recursive})")
+    bbox = os.environ.get("BBOX", "")
+    if bbox:
+        images = filter_bbox(images, bbox, os.environ.get("BBOX_CRS", "2154"),
+                             os.environ.get("BBOX_MARGIN", "0"),
+                             os.environ.get("SFM_SP_METRIC_POSITIONS", ""))
     method = os.environ.get("COLMAP_METHOD", "spirula")
     settings = {key: value for key, value in os.environ.items()
                 if key.startswith(("SFM_", "TRAIN_MASKS"))}
@@ -282,6 +352,14 @@ def prepare(check=False, phase="prepare"):
             [str(path), path.stat().st_size, path.stat().st_mtime_ns] for path in files
         ]
     record = {"source": str(source), "images": images, "settings": settings}
+    if bbox:
+        record["bbox_selection"] = {
+            "bbox": bbox, "crs": os.environ.get("BBOX_CRS", "2154"),
+            "margin": os.environ.get("BBOX_MARGIN", "0"),
+        }
+        metric = os.environ.get("SFM_SP_METRIC_POSITIONS", "")
+        if metric:
+            record["bbox_selection"]["metric_sha256"] = file_sha256(Path(metric))
     record["gps_exif"] = gps_exif_metadata(
         images, bool(os.environ.get("GEOREF_GPX_FILE"))
     )
