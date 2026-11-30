@@ -180,6 +180,29 @@ class SparseBBoxTest(unittest.TestCase):
 
 
 class ContextualFilterTest(unittest.TestCase):
+    def test_surface_protection_can_be_disabled(self):
+        s = scene()
+        mask, report = contextual_mask(
+            s["means"], s["scales"], s["quats"], preserve_supported=False,
+        )
+        self.assertEqual(np.flatnonzero(mask).tolist(), [len(mask) - 3, len(mask) - 2])
+        self.assertEqual(report["supported_large"], 0)
+        self.assertEqual(report["proposed_rejections"], 2)
+
+    def test_disabling_large_filter_preserves_bbox_rejection(self):
+        s = scene()
+        points = np.array([[-10, -5, -1], [10, 5, 1]])
+        expected, _ = export.bbox_support_mask(s["means"], s["scales"], s["quats"], points)
+        with contextlib.redirect_stdout(io.StringIO()):
+            kept, rejected, report = export.clean_gaussians(
+                s, points, 0, 100, world_scale=1, large_filter=False,
+                filter_mode="apply", max_removal_fraction=1, return_rejected=True,
+            )
+        np.testing.assert_array_equal(rejected["means"], s["means"][expected])
+        np.testing.assert_array_equal(kept["means"], s["means"][~expected])
+        self.assertEqual(report["proposed_rejections"], 0)
+        self.assertFalse(report["large_filter"])
+
     def test_large_road_supported_and_interior_large_kept_parasite_rejected(self):
         s = scene()
         mask, report = contextual_mask(s["means"], s["scales"], s["quats"])
@@ -377,6 +400,21 @@ class ContextualFilterTest(unittest.TestCase):
             rejected_size = output.with_suffix(".rejected.splat").stat().st_size
             self.assertGreater(rejected_size, 0)
             self.assertEqual(rejected_size % 32, 0)
+            for options, count in (
+                (["--no-bbox-filter"], 1),
+                (["--no-bbox-filter", "--no-surface-protection"], 2),
+                (["--no-bbox-filter", "--no-large-filter"], 0),
+            ):
+                with self.subTest(options=options):
+                    result = subprocess.run([
+                        sys.executable, str(ROOT / "export_ply.py"), "--input", str(source),
+                        "--points", str(points), "--transform", str(transform),
+                        "--output", str(output), "--overwrite", *options,
+                    ], capture_output=True, text=True, timeout=30)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertEqual(output.with_suffix(".rejected.splat").stat().st_size, count * 32)
+                    report = json.loads(output.with_suffix(".filter.json").read_text())
+                    self.assertNotIn("bbox", report)
 
 
 if __name__ == "__main__":

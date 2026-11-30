@@ -158,6 +158,13 @@ python3 tools/export/filter_splats.py \
   et des commandes générées. Le retirer des anciennes commandes d'export enregistrées.
   Il reste disponible dans `export_ply_legacy.py`, où il est encore utilisé.
 - `--max-world-scale` : refusé avec le filtre contextuel, car il impose un seuil absolu.
+- `--no-large-filter` : désactive le rejet des grands splats périphériques, sans
+  désactiver la BBOX ni le filtre de forme optionnel.
+- `--no-bbox-filter` : désactive la BBOX ; utile en mode diagnostic pour examiner
+  les grands splats rejetés sans les mélanger aux rejets de la BBOX.
+- `--no-surface-protection` : conserve le critère de grande taille en périphérie,
+  mais supprime l'exception protégeant les surfaces cohérentes (`supported_large`).
+  Cette option augmente les rejets ; elle est sans effet avec `--no-large-filter`.
 
 ## 5. Notes et informations complémentaires
 

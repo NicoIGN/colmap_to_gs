@@ -311,6 +311,8 @@ def clean_gaussians(
     filter_mode="diagnostic",
     return_rejected=False,
     seed=0,
+    large_filter=True,
+    preserve_supported=True,
 ):
     """Sanitize attributes; optionally diagnose/apply BBOX and contextual geometry filtering.
 
@@ -350,11 +352,13 @@ def clean_gaussians(
     valid = {name: array[mask] for name, array in splats.items()}
     rejected = np.zeros(len(valid["means"]), dtype=bool)
     report = dict(total=len(rejected), proposed_rejections=0)
-    if filter_mode != "off":
+    if filter_mode != "off" and large_filter:
         rejected, report = contextual_mask(
             valid["means"], valid["scales"], valid["quats"],
             size_factor=max_scale_factor, batch_size=min(batch_size, 20000), seed=seed,
+            preserve_supported=preserve_supported,
         )
+    report.update(large_filter=large_filter, preserve_supported=preserve_supported)
     if filter_mode != "off" and max_aspect_ratio is not None:
         shape_rejected, shape_report = shape_isolation_mask(
             valid["means"], valid["scales"],
@@ -502,6 +506,12 @@ def main():
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--max-scale-factor", type=float, default=10.0,
                         help="Demi-axe maximal / médiane locale (défaut : 10)")
+    parser.add_argument("--no-large-filter", action="store_true",
+                        help="Désactiver le rejet des grands splats périphériques, sans désactiver la BBOX")
+    parser.add_argument("--no-surface-protection", action="store_true",
+                        help="Rejeter aussi les grands splats périphériques supportés par une surface")
+    parser.add_argument("--no-bbox-filter", action="store_true",
+                        help="Désactiver la BBOX pour examiner séparément les rejets contextuels")
     parser.add_argument("--max-removal-fraction", type=float, default=0.2,
                         help="Refuser l'application au-delà de cette fraction de rejets contextuels (défaut : 0.2)")
     parser.add_argument("--max-aspect-ratio", type=float, default=None,
@@ -568,9 +578,12 @@ def main():
     if args.max_world_scale is not None:
         parser.error("--max-world-scale : utiliser export_ply_legacy.py pour le filtre absolu")
     colmap = None
-    if args.filter_mode != "off":
+    if args.filter_mode != "off" and not args.no_bbox_filter:
         colmap = filter_outliers(load_colmap_points(points_path, matrix, args.max_points), args.outlier_percent)
-    log("Filtre BBOX : support des splats (rayon sigma) contre la BBOX des points COLMAP.")
+    if colmap is not None:
+        log("Filtre BBOX : support des splats (rayon sigma) contre la BBOX des points COLMAP.")
+    else:
+        log("Filtre BBOX désactivé.")
     rejected_path = output.with_suffix(".rejected.splat")
     report_path = output.with_suffix(".filter.json")
     # Les sidecars ne sont écrits qu'en diagnostic ; apply et off n'exportent que le splat.
@@ -600,6 +613,8 @@ def main():
         filter_mode=args.filter_mode,
         return_rejected=True,
         seed=args.seed,
+        large_filter=not args.no_large_filter,
+        preserve_supported=not args.no_surface_protection,
     )
 
     log("Transformation vers le monde et écriture SPLAT...")

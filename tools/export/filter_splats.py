@@ -20,7 +20,8 @@ SPLAT_DTYPE = np.dtype([
 
 
 def contextual_mask(means, log_scales, quats, *, size_factor=10.0,
-                    neighbors=24, reference_limit=100000, batch_size=20000, seed=0):
+                    neighbors=24, reference_limit=100000, batch_size=20000, seed=0,
+                    preserve_supported=True):
     """Return suspicious indices; units cancel in every geometric comparison.
 
     Quaternions are w,x,y,z. Surface support comes from Gaussian centres,
@@ -92,6 +93,9 @@ def contextual_mask(means, log_scales, quats, *, size_factor=10.0,
         report["large"] += int(large.sum())
         report["peripheral_large"] += len(candidates)
         if not len(candidates):
+            continue
+        if not preserve_supported:
+            rejected[start + candidates] = True
             continue
         cloud = reference[near[candidates]]
         centroid = cloud.mean(axis=1)
