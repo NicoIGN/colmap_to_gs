@@ -349,6 +349,22 @@ def density_votes(
     return suspicious_votes, evaluable_votes
 
 
+def quantile_outliers(positions, *, z_quantiles=None, planar_quantile=None):
+    """Mark points outside Z quantile bounds or beyond a planimetric radius quantile."""
+    outside = np.zeros(len(positions), dtype=bool)
+    if len(positions) == 0:
+        return outside
+    if z_quantiles is not None:
+        low, high = z_quantiles
+        z = positions[:, 2]
+        outside |= (z < np.quantile(z, low)) | (z > np.quantile(z, high))
+    if planar_quantile is not None:
+        center = np.median(positions[:, :2], axis=0)
+        radius = np.linalg.norm(positions[:, :2] - center, axis=1)
+        outside |= radius > np.quantile(radius, planar_quantile)
+    return outside
+
+
 def write_partition(input_dir, output_dir, point_ids, images, mask, report, *, progress):
     output_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".filter-sparse-", dir=output_dir) as temporary:
@@ -406,6 +422,8 @@ def filter_sparse_model(
     keep_non_evaluable=False,
     vote_fraction=0.75,
     far_support_rate=0.25,
+    z_quantiles=(0.01, 0.99),
+    planar_quantile=0.99,
     workers=1,
     progress=False,
     verbose=False,
@@ -416,6 +434,10 @@ def filter_sparse_model(
     rejected_dir = output_dir.with_name(output_dir.name + "_rejected")
     if not 0 <= vote_fraction <= 1 or min_views < 1:
         raise ValueError("Le seuil de vues ou de votes est invalide.")
+    if z_quantiles is not None and not 0 <= z_quantiles[0] < z_quantiles[1] <= 1:
+        raise ValueError("Les quantiles Z doivent vérifier 0 <= bas < haut <= 1.")
+    if planar_quantile is not None and not 0 < planar_quantile <= 1:
+        raise ValueError("Le quantile planimétrique doit être dans ]0, 1].")
     if input_dir in (clean_dir, rejected_dir) or any(
         destination in input_dir.parents for destination in (clean_dir, rejected_dir)
     ):
@@ -457,10 +479,14 @@ def filter_sparse_model(
     )
     not_evaluable = evaluable < min_views
     dropped_unevaluable = not_evaluable & (not keep_non_evaluable)
-    rejected = dropped_unevaluable | (
+    rejected_by_votes = (
         (suspicious >= np.ceil(vote_fraction * evaluable))
         & (suspicious > 0)
     )
+    outlier = quantile_outliers(
+        positions, z_quantiles=z_quantiles, planar_quantile=planar_quantile,
+    )
+    rejected = dropped_unevaluable | rejected_by_votes | outlier
     if rejected.all():
         raise ValueError("Le filtre proposerait de supprimer tous les points ; sortie annulée.")
 
@@ -481,7 +507,8 @@ def filter_sparse_model(
         "points_with_enough_views": int((evaluable >= min_views).sum()),
         "points_ignored": int(not_evaluable.sum()),
         "points_suspicious": int((suspicious > 0).sum()),
-        "points_removed_by_votes": int((rejected & ~dropped_unevaluable).sum()),
+        "points_removed_by_votes": int((rejected_by_votes & ~dropped_unevaluable).sum()),
+        "points_removed_by_quantiles": int(outlier.sum()),
         "bbox_clean": {
             "min": positions[~rejected].min(axis=0).tolist(),
             "max": positions[~rejected].max(axis=0).tolist(),
@@ -497,6 +524,8 @@ def filter_sparse_model(
             "min_views": min_views,
             "keep_non_evaluable": keep_non_evaluable,
             "vote_fraction": vote_fraction,
+            "z_quantiles": list(z_quantiles) if z_quantiles is not None else None,
+            "planar_quantile": planar_quantile,
         },
     }
     for destination, mask in ((clean_dir, ~rejected), (rejected_dir, rejected)):
@@ -540,6 +569,12 @@ def main():
                              "(défaut : rejetés).")
     parser.add_argument("--vote-fraction", type=float, default=0.75,
                         help="Fraction de vues suspectes requise (défaut : 0.75).")
+    parser.add_argument("--z-quantiles", type=float, nargs=2, metavar=("BAS", "HAUT"),
+                        help="Rejeter les points hors des quantiles Z BAS et HAUT "
+                             "(défaut : 0.01 0.99).", default=[0.01, 0.99])
+    parser.add_argument("--planar-quantile", type=float, default=0.99,
+                        help="Rejeter les points dont la distance planimétrique à la médiane XY "
+                             "dépasse ce quantile (défaut : 0.99).")
     parser.add_argument("--workers", type=int, default=1,
                         help="Workers parallèles pour les requêtes angulaires (défaut : 1).")
     parser.add_argument("--verbose", action="store_true",
@@ -561,6 +596,8 @@ def main():
             keep_non_evaluable=args.keep_non_evaluable,
             vote_fraction=args.vote_fraction,
             far_support_rate=args.far_support_rate,
+            z_quantiles=tuple(args.z_quantiles),
+            planar_quantile=args.planar_quantile,
             workers=args.workers,
             progress=not args.no_progress,
             verbose=args.verbose,
@@ -584,6 +621,7 @@ def format_summary(report):
         f"Supprimés : {share(report['points_removed'])}",
         f"  - par vote suspect : {share(report['points_removed_by_votes'])}",
         f"  - ignorés (non évaluables) : {share(report['points_ignored'])}",
+        f"  - par quantiles géométriques : {share(report['points_removed_by_quantiles'])}",
         f"Suspects (au moins un vote) : {share(report['points_suspicious'])}",
         f"Rapport : {Path(report['output_clean']) / 'density_report.json'}",
     ))

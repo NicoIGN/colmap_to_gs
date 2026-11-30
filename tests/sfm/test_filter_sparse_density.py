@@ -198,7 +198,8 @@ class SparseDensityTest(unittest.TestCase):
             write_model(source, positions)
             (source / "gauge.txt").write_text("oriented 1\norigin_lat 48.8\norigin_lon 2.3\n")
             report = filter_sparse_model(
-                source, output, min_neighbors=12, min_cluster_points=5
+                source, output, min_neighbors=12, min_cluster_points=5,
+                z_quantiles=None, planar_quantile=None,
             )
             output = root / "filtered_clean"
             rejected = root / "filtered_rejected"
@@ -235,6 +236,30 @@ class SparseDensityTest(unittest.TestCase):
                 (source / "points3D.bin").stat().st_size,
                 (output / "points3D.bin").stat().st_size + POINT_HEADER.size + 16,
             )
+
+    def test_quantile_bounds_remove_geometric_outliers(self):
+        rng = np.random.default_rng(3)
+        angles = rng.uniform(-0.02, 0.02, (20, 2))
+        directions = np.column_stack((angles, np.ones(20)))
+        directions /= np.linalg.norm(directions, axis=1, keepdims=True)
+        positions = np.vstack((directions * 10, [0, 0, 100]))
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "sparse"
+            write_model(source, positions)
+            report = filter_sparse_model(
+                source, root / "z", min_neighbors=12, min_cluster_points=5,
+                vote_fraction=1.0, z_quantiles=(0.0, 0.99), planar_quantile=None,
+            )
+            self.assertEqual(report["points_removed_by_quantiles"], 1)
+            self.assertEqual(read_output_point_ids(root / "z_rejected" / "points3D.bin"), [21])
+            report = filter_sparse_model(
+                source, root / "planar", min_neighbors=12, min_cluster_points=5,
+                vote_fraction=1.0, z_quantiles=None, planar_quantile=0.99,
+            )
+            self.assertEqual(report["points_removed_by_quantiles"], 1)
+            with self.assertRaises(ValueError):
+                filter_sparse_model(source, root / "bad", z_quantiles=(0.9, 0.1))
 
     def test_default_output_names_and_input_protection(self):
         positions = np.tile([0, 0, 10.0], (20, 1))
