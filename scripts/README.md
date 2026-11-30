@@ -87,7 +87,7 @@ Deux modes de lancement sont disponibles :
 bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh"
 
 # Sur un serveur Slurm : soumission et attente de la fin.
-bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --wait
+bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --slurm --wait
 ```
 
 Configuration avec des paramètres supplémentaires :

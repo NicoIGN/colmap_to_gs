@@ -72,6 +72,19 @@ Sortie : un `.splat` et ses métadonnées dans `OUTPUT_DIR`. Les journaux sont d
 
 Sans `--wait`, un retour réussi confirme seulement la soumission. Le détail des modes et des ressources est dans le [guide Bash / Slurm](lancement_bash_slurm.md), et les autres exemples sont dans [scripts/README.md](../scripts/README.md).
 
+Pour limiter les images à une emprise sans grille, ajouter à la configuration :
+
+```bash
+BBOX="651900,6863950,652000,6864000"
+BBOX_CRS="2154"
+BBOX_MARGIN="30"
+```
+
+La sélection utilise `SFM_SP_METRIC_POSITIONS` si renseigné, sinon les GPS EXIF,
+et inclut les images situées dans la marge. Un GPX seul ne fournit pas de position
+par image pour cette sélection. Les images non localisables sont ignorées ; le
+calcul exige un géoréférencement réussi. Cette BBOX ne découpe pas le splat final.
+
 ### Reprise et phases
 
 Pour reprendre un calcul interrompu, conserver la même configuration et le
@@ -189,7 +202,7 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
 - `TRAIN_MASKS_DIR` : dossier de masques PNG déjà calculés, réutilisé sans modèle ni GPU.
 
 **Découpage**
-- `SPLIT_NUM_BLOCKS` : nombre de blocs (`1` = pas de découpage).
+- `SPLIT_NUM_BLOCKS` : nombre de blocs **par modèle COLMAP** (`1` = un bloc par modèle). Plusieurs modèles représentatifs peuvent donc produire plusieurs entraînements avant fusion.
 - `SPLIT_OVERLAP_MAX_FRACTION` : recouvrement maximal entre blocs, entre 0 et 1 (`0.10` par défaut).
 
 **Entraînement**

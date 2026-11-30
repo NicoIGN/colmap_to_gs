@@ -9,11 +9,13 @@ Il n'y a pas d'export fusionné.
 
 Contraintes vérifiées avant calcul :
 
-- `SPLIT_NUM_BLOCKS=1` (chaque dalle est déjà un bloc).
+- `SPLIT_NUM_BLOCKS=1` : un bloc par modèle COLMAP de chaque dalle ; une dalle peut contenir plusieurs modèles représentatifs.
 - `NUM_CPUS x NUM_GPUS < 64`.
-- Images : les paramètres `PANORAMAX_*` sont interdits. Chaque image doit avoir une position, soit dans le fichier `GRID_POSITIONS`
-  (WGS84, lignes `nom_image lat lon [alt]`, prioritaire), soit dans son GPS EXIF. Une image
-  sans position déclenche une erreur.
+- `BBOX` est interdit, même vide : utiliser `GRID_BBOX` avec `BBOX_CRS`.
+- Images : les paramètres `PANORAMAX_*` sont interdits. La sélection utilise `GRID_POSITIONS`
+  (WGS84, lignes `nom_image lat lon [alt]`) s'il est fourni, sinon `SFM_SP_METRIC_POSITIONS`
+  s'il est fourni, sinon les GPS EXIF. Avec `GRID_POSITIONS` ou les EXIF, une image sans
+  position déclenche une erreur ; avec les positions métriques, elle est ignorée.
 - Panoramax : les positions viennent toujours de l'EXIF. `GRID_POSITIONS` et un
   `SFM_SP_METRIC_POSITIONS` global sont refusés en mode panoramax, car la liste d'images d'une
   dalle n'est connue qu'au moment du téléchargement.
@@ -39,7 +41,8 @@ La source est choisie par le lanceur, pas par la configuration :
 - Panoramax : `launch_panoramax_to_3dgs.sh CONFIG --grid`
 - Images : `launch_images_to_3dgs.sh CONFIG --grid`, avec `SFM_IMAGES_DIR="/chemin/photos"` dans
   la configuration. Les positions peuvent venir d'un fichier externe :
-  `GRID_POSITIONS="/chemin/positions.txt"` (lignes `nom_image lat lon [alt]`, WGS84).
+  `GRID_POSITIONS="/chemin/positions.txt"` (lignes `nom_image lat lon [alt]`, WGS84)
+  ou `SFM_SP_METRIC_POSITIONS="/chemin/positions_metriques.txt"` (ENU).
 
 Vérifier le découpage sans calcul :
 
@@ -74,9 +77,9 @@ Sorties, dans `GRID_OUTPUT_DIR` (défaut `OUTPUT_DIR/grid`) :
   En mode images, `work/<dalle>/images/` contient des liens symboliques vers les photos d'origine
   (aucune copie).
 - `work/<dalle>/metric_positions.txt` (mode images avec positions) : fichier `SFM_SP_METRIC_POSITIONS`
-  propre à la dalle, passé au backend Spirula via `tile.conf`. Son en-tête `# origin_lat/lon/alt` est
-  le centre de la dalle ; seules les images de la dalle y figurent. Chaque dalle a donc son propre repère
-  et son propre géoréférencement.
+  propre à la dalle, passé au backend Spirula via `tile.conf`. Seules les images de la dalle y figurent.
+  Avec `GRID_POSITIONS`, son origine est le centre de la dalle ; avec un fichier métrique global,
+  l'origine de celui-ci est conservée.
 
 Les dalles déjà présentes dans `splats/` sont ignorées. `--redo` en mode grille
 est actuellement transmis à une phase `all` qui le refuse : ne pas l'utiliser
