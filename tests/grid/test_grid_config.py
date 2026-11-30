@@ -94,6 +94,9 @@ class GridConfigTest(unittest.TestCase):
                 self.assertEqual(clipped["output_reference"], merged["output_reference"])
                 self.assertEqual((grid / "splats/tile_000_000.splat").stat().st_size,
                                  32 * len(selected))
+                report = json.loads((grid / "splats/tile_000_000.pipeline_report.json").read_text())
+                self.assertEqual(report["runs"][-1]["status"], "completed")
+                self.assertEqual(report["runs"][-1]["source_workspace"], "run")
                 self.assertFalse((root / "training_called").exists())
 
     def test_cleanup_runs_after_grid_clip_not_after_model_training(self):
@@ -108,6 +111,45 @@ class GridConfigTest(unittest.TestCase):
         self.assertEqual((grid / "splats/tile_000_000.splat").stat().st_size, 64)
         self.assertTrue((grid / "splats/tile_000_000.metadata.json").is_file())
         self.assertTrue((tile / "logs/artifacts/run/logs/merge-all.log").is_file())
+        self.assertTrue((grid / "splats/tile_000_000.pipeline_report.json").is_file())
+
+    def test_multimodel_reports_are_published_and_recovered_from_cleanup_archive(self):
+        from tools.libs.python.pipeline_report import update
+
+        model_ids = []
+        def prepare(root):
+            self.prepare_model_splats(root)
+            run = root / "output/grid/work/tile_000_000/run"
+            for index in (0, 1):
+                model = run / f"models/{index}"
+                run_id = update(model, "start", name=f"model-{index}")
+                update(model, "phase", run_id=run_id, phase="training")
+                update(model, "finish", run_id=run_id)
+                model_ids.append(run_id)
+
+        result, root = self.run_grid(
+            "images", self.merge_config() + "PIPELINE_CLEANUP_ON_SUCCESS=true\n",
+            "--merge-only", prepare=prepare,
+        )
+        grid = root / "output/grid"
+        tile = grid / "work/tile_000_000"
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr + (tile / "tile.log").read_text())
+        report_file = grid / "splats/tile_000_000.pipeline_report.json"
+        report = json.loads(report_file.read_text())
+        sources = {run["source_workspace"] for run in report["runs"]}
+        self.assertEqual(sources, {"run", "run/models/0", "run/models/1"})
+        self.assertTrue(set(model_ids).issubset({run["id"] for run in report["runs"]}))
+        self.assertFalse((tile / "run").exists())
+
+        report_file.unlink()
+        resumed = subprocess.run(
+            ["bash", str(REPO / "scripts/launch_images_to_3dgs.sh"), str(root / "config.sh"),
+             "--grid", "--merge-only"], capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(resumed.returncode, 0, resumed.stdout + resumed.stderr + (tile / "tile.log").read_text())
+        recovered = json.loads(report_file.read_text())
+        self.assertEqual({r["id"] for r in recovered["runs"]}, {r["id"] for r in report["runs"]})
+        self.assertFalse((root / "training_called").exists())
 
     def test_merge_only_fails_on_missing_model_splat_without_training(self):
         def prepare(root):

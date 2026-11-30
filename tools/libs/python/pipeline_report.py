@@ -124,6 +124,72 @@ def update(workspace, action, *, name=None, run_id=None, phase=None, code=0,
     return run_id
 
 
+def merge_grid_reports(tile, output, *, allow_missing=False):
+    tile, output = Path(tile), Path(output)
+    roots = sorted((tile / "logs").glob("artifacts*/run")) + [tile / "run"]
+    sources = []
+    for root in roots:
+        sources.extend((path, str(Path("run") / path.parent.relative_to(root)))
+                       for path in [root / "pipeline_report.json",
+                                    *sorted(root.glob("models/*/pipeline_report.json"))]
+                       if path.is_file())
+    if not sources and not output.is_file():
+        if allow_missing:
+            print(f"[AVERTISSEMENT] Aucun rapport de pipeline disponible pour {tile}.", file=sys.stderr)
+            return False
+        raise ValueError(f"Aucun rapport de pipeline disponible pour {tile}.")
+    if not allow_missing and not (tile / "run/pipeline_report.json").is_file():
+        raise ValueError(f"Rapport du pipeline de la dalle absent : {tile / 'run/pipeline_report.json'}")
+
+    reports = [(output, None)] if output.is_file() else []
+    reports.extend(sources)
+    runs = {}
+    updated = []
+    for path, source in reports:
+        data = json.loads(path.read_text())
+        if data.get("schema_version") != 1 or data.get("timezone") != "UTC" or not isinstance(data.get("runs"), list):
+            raise ValueError(f"Rapport de pipeline invalide : {path}")
+        report_time = datetime.fromisoformat(data["updated_at"])
+        updated.append(report_time)
+        for original in data["runs"]:
+            run = dict(original)
+            if source is not None:
+                run["source_workspace"] = source
+            run_id = run["id"]
+            if not isinstance(run_id, str) or not run_id or "source_workspace" not in run:
+                raise ValueError(f"Exécution invalide dans {path}.")
+            phase_times = [phase["started_at"] for phase in run["phases"]]
+            latest = max([run["started_at"], *phase_times, *([run["finished_at"]] if run["finished_at"] else [])])
+            rank = (datetime.fromisoformat(latest), report_time)
+            if run_id not in runs or rank >= runs[run_id][0]:
+                runs[run_id] = (rank, run)
+    merged_runs = sorted((entry[1] for entry in runs.values()), key=lambda run: (run["started_epoch"], run["id"]))
+    if not merged_runs:
+        raise ValueError(f"Rapports de pipeline vides pour {tile}.")
+    start = min(run["started_epoch"] for run in merged_runs)
+    last_update = max(updated)
+    result = {
+        "schema_version": 1,
+        "timezone": "UTC",
+        "tile": tile.name,
+        "runs": merged_runs,
+        "started_at": timestamp(start),
+        "updated_at": timestamp(last_update.timestamp()),
+        "finished_at": None if any(run["status"] == "running" for run in merged_runs)
+                       else timestamp(last_update.timestamp()),
+        "history_span_seconds": max(0., last_update.timestamp() - start),
+    }
+    fd, temporary = tempfile.mkstemp(prefix=".pipeline_report.", dir=output.parent)
+    try:
+        with os.fdopen(fd, "w") as stream:
+            json.dump(result, stream, indent=2, allow_nan=False)
+            stream.write("\n")
+        os.replace(temporary, output)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+    return True
+
+
 class Reporter:
     def __init__(self, workspace, name):
         self.workspace = Path(workspace)
@@ -145,20 +211,28 @@ class Reporter:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("start", "phase", "finish"))
+    parser.add_argument("action", choices=("start", "phase", "finish", "merge-grid"))
     parser.add_argument("--workspace", type=Path, required=True)
     parser.add_argument("--name")
     parser.add_argument("--id")
     parser.add_argument("--phase")
     parser.add_argument("--exit-code", type=int, default=0)
     parser.add_argument("--parent")
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--allow-missing", action="store_true")
     args = parser.parse_args()
     try:
+        if args.action == "merge-grid":
+            if args.output is None:
+                raise ValueError("--output est requis pour merge-grid.")
+            if merge_grid_reports(args.workspace, args.output, allow_missing=args.allow_missing):
+                print(f"[rapport] {args.output}")
+            return
         result = update(args.workspace, args.action, name=args.name, run_id=args.id,
                         phase=args.phase, code=args.exit_code, parent=args.parent)
         if args.action == "start":
             print(result)
-    except (OSError, ValueError, KeyError) as error:
+    except (OSError, ValueError, KeyError, TypeError) as error:
         parser.exit(1, f"[ERREUR] Rapport pipeline : {error}\n")
 
 

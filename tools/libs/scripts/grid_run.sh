@@ -5,7 +5,7 @@
 #
 # Chaque dalle est une exécution indépendante du pipeline (images ou Panoramax), calculée avec
 # une marge puis clippée à l'emprise de la dalle. Sorties : GRID_OUTPUT_DIR/splats/<dalle>.splat,
-# manifest.json, logs/grid.log (progression) et work/<dalle>/tile.log (log par dalle).
+# <dalle>.pipeline_report.json, manifest.json, logs/grid.log et work/<dalle>/tile.log.
 
 source "$(dirname -- "${BASH_SOURCE[0]}")/shell_helpers.sh"
 source "$(dirname -- "${BASH_SOURCE[0]}")/pipeline_config.sh"
@@ -116,6 +116,8 @@ grid_run() {
     tile_conf="$tile_dir/tile.conf"
 
     if [[ -f "$splat_out" && "$redo" != true ]]; then
+      "${PYTHON_BIN:-python3}" "$repo_root/tools/libs/python/pipeline_report.py" merge-grid \
+        --workspace "$tile_dir" --output "$splat_dir/$id.pipeline_report.json" --allow-missing || return 1
       echo "[SKIP] $id : déjà exporté"
       return 0
     fi
@@ -154,6 +156,8 @@ EOF
       --input "$run_dir/$id.splat" --output "$splat_out" --format splat \
       --georef "$run_dir/$id.metadata.json" --epsg "$GRID_CRS" \
       --bbox "$x0,$y0,$x1,$y1" --overwrite || return 1
+    "${PYTHON_BIN:-python3}" "$repo_root/tools/libs/python/pipeline_report.py" merge-grid \
+      --workspace "$tile_dir" --output "$splat_dir/$id.pipeline_report.json" || return 1
     cleanup_pipeline_artifacts "$tile_dir" "$splat_out" true || return 1
     echo "[OK] $id -> $splat_out"
   }
@@ -190,7 +194,7 @@ EOF
   trap - INT TERM
 
   [[ ! -f "$log_dir/failed.txt" ]] || die "Mode GRID : dalles en échec : $(tr '\n' ' ' < "$log_dir/failed.txt") (logs : $log_dir/grid.log et $work_dir/<dalle>/tile.log)."
-  echo "[TERMINE] $(ls "$splat_dir" | wc -l) dalle(s) exportée(s) dans $splat_dir"
+  echo "[TERMINE] $(find "$splat_dir" -maxdepth 1 -type f -name '*.splat' | wc -l) dalle(s) exportée(s) dans $splat_dir"
 }
 
 # Job Slurm en tableau : une tâche par dalle (gpu:1), au plus NUM_GPUS tâches simultanées.
