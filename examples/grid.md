@@ -11,7 +11,7 @@ Contraintes vérifiées avant calcul :
 
 - `SPLIT_NUM_BLOCKS=1` (chaque dalle est déjà un bloc).
 - `NUM_CPUS x NUM_GPUS < 64`.
-- Images : chaque image doit avoir une position, soit dans le fichier `GRID_POSITIONS`
+- Images : les paramètres `PANORAMAX_*` sont interdits. Chaque image doit avoir une position, soit dans le fichier `GRID_POSITIONS`
   (WGS84, lignes `nom_image lat lon [alt]`, prioritaire), soit dans son GPS EXIF. Une image
   sans position déclenche une erreur.
 - Panoramax : les positions viennent toujours de l'EXIF. `GRID_POSITIONS` et un
@@ -29,7 +29,6 @@ GRID_TILE_SIZE="500"
 GRID_OVERLAP="20"
 GRID_MARGIN="30"
 OUTPUT_DIR="/chemin/sortie"
-PANORAMAX_BBOX_EPSG="2154"
 NUM_CPUS="4"
 NUM_GPUS="2"
 EOF

@@ -16,6 +16,18 @@ SOURCE = Path(__file__).resolve().parents[2] / "tools/libs"
 
 
 class ImagesPipelineTest(unittest.TestCase):
+    def test_images_reject_panoramax_parameters_before_local_or_slurm_work(self):
+        original = self.config.read_text()
+        for assignment in ('PANORAMAX_BBOX_EPSG="2154"', 'PANORAMAX_BBOX=""',
+                           'PANORAMAX_CUSTOM_SETTING="value"'):
+            for slurm in (False, True):
+                with self.subTest(assignment=assignment, slurm=slurm):
+                    self.config.write_text(original + assignment + "\n")
+                    result = self.run_pipeline(slurm=slurm)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(assignment.split("=")[0], result.stderr)
+                    self.assertFalse(self.output.exists())
+
     def test_lidar_colmap_is_partition_source_and_cleanup_is_after_merge(self):
         wrapper = self.bin/"python"
         stub = (
@@ -585,6 +597,17 @@ if "--wait" in args:
         georef = names.index("georef_colmap_from_gpx.py")
         self.assertLess(georef, names.index("filter_sparse_density.py", georef))
         self.assertTrue((self.output / "sparse_clean/.density_done").is_file())
+
+    def test_single_block_export_uses_sparse_clean_directly(self):
+        self.env["TEST_DENSE_POINTS"] = "1"
+        self.append("SFM_FILTER_DENSITY=true\nSPLIT_NUM_BLOCKS=1")
+        self.assert_ok(self.run_pipeline())
+        exports = [cmd for cmd in self.commands() if cmd[0] == "export_ply.py"]
+        self.assertEqual(len(exports), 1)
+        self.assertEqual(exports[0][exports[0].index("--points") + 1],
+                         str(self.output / "sparse_clean/points3D.bin"))
+        trains = [cmd for cmd in self.commands() if cmd[:2] == ["spirula", "train"]]
+        self.assertEqual(len(trains), 1)
 
     def test_density_filter_failures_stop_before_split_and_marking_complete(self):
         self.append("SFM_FILTER_DENSITY=true")

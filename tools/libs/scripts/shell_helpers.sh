@@ -28,6 +28,13 @@ reject_grid_params() {
     die "Paramètres GRID ($names) dans $config : lancer avec --grid (launch_panoramax_to_3dgs.sh ou launch_images_to_3dgs.sh) ou retirer ces paramètres."
 }
 
+reject_panoramax_params() {
+  local name
+  for name in ${!PANORAMAX_@}; do
+    die "Paramètre $name réservé au pipeline Panoramax : le retirer de la configuration images."
+  done
+}
+
 is_positive_integer() { [[ "$1" =~ ^[1-9][0-9]*$ ]]; }
 is_nonnegative_integer() { [[ "$1" =~ ^[0-9]+$ ]]; }
 is_number() { [[ "$1" =~ ^[0-9]+([.][0-9]+)?$ ]]; }

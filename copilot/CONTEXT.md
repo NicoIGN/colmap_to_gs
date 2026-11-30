@@ -63,6 +63,7 @@ Sans `numpy`, `scipy`, `plyfile`, `cv2`, `PIL`, `tqdm`, `pyproj` : les suites et
 
 ## Mode grille (`--grid`)
 - Variables `GRID_*` dans la configuration, défauts dans `config/defaults/grid.default.sh` : `GRID_BBOX` (requis, `xmin,ymin,xmax,ymax` dans `GRID_CRS`), `GRID_CRS` (2154), `GRID_TILE_SIZE`, `GRID_OVERLAP` (0), `GRID_MARGIN` (0, seul le résultat dans la dalle est exporté), `GRID_POSITIONS` (mode images, prioritaire sur les GPS EXIF), `GRID_OUTPUT_DIR` (vide = `$OUTPUT_DIR/grid`).
+- Les paramètres `PANORAMAX_*` sont refusés par le pipeline images, y compris en grille ; seules les configurations de dalles Panoramax reçoivent `PANORAMAX_BBOX` et `PANORAMAX_BBOX_EPSG`, dérivés de la grille.
 - `tiles.geojson` indique explicitement le CRS de ses géométries : EPSG:4326 par défaut (longitude, latitude), distinct de `epsg_native` (`GRID_CRS`) ; `--out-crs` permet un autre CRS de sortie via `grid_tiles.py`. `tiles_grid_crs.geojson` contient les mêmes dalles dans `GRID_CRS`.
 - Panoramax : `GRID_POSITIONS` et `PANORAMAX_BBOX` sont refusés dans la configuration grille, même si `PANORAMAX_BBOX` est vide ; `GRID_BBOX` est requis et `PANORAMAX_BBOX` est calculé par tuile dans `grid_run.sh`.
 - Images : `--grid --merge-only` reprend uniquement la fusion, les métadonnées et la découpe des splats existants, sans entraînement (local ou Slurm ; incompatible avec `--redo`). La fusion multi-modèles écrit les métadonnées du parent à partir du premier modèle, après vérification du repère commun.
@@ -88,6 +89,8 @@ Sans `numpy`, `scipy`, `plyfile`, `cv2`, `PIL`, `tqdm`, `pyproj` : les suites et
 ## Pièges généraux
 - Commits : exclure les `.pyc` (suivis dans le dépôt, modifiés à chaque lancement de tests ; ne restaurer que les fichiers de ses propres tests). Ajouter les fichiers par chemin explicite (`git add <fichiers>`), jamais `git add -A` ni `git add .`.
 - `SFM_FILTER_DENSITY` est basé sur les tracks ; combinaison avec MVS non testée.
+- Le `density_report.json` contient `bbox_clean.min/max` des points conservés dans leur repère sparse ; le nettoyage de fin archive ce rapport.
+- Pour l'export Spirula à un bloc avec filtrage de densité, passer explicitement `sparse_clean/points3D.bin` à la BBOX ; en images avec recalage LiDAR, conserver les points du bloc dans le repère recalé.
 - `colmap_split_blocks.py` ignore ou refuse les points sans track.
 - `resume.py` valide le sparse et doit être appelé après chaque modification de `sparse/0`.
 

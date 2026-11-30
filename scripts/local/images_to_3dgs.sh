@@ -325,6 +325,10 @@ if [[ "$phase" == all || "$phase" == train-block ]]; then
     args=(--sparse-dir "$blocks/$id" --images-dir "$selected" --output-dir "$gs_root/$id"
           --spirula-bin "$SPIRULA_BIN" --python-bin "$PYTHON_BIN"
           --export-filter-mode "${POSTPROCESS_FILTER_MODE:-apply}" --name "$id.splat")
+    if [[ "$TRAIN_BACKEND" == spirula && "$SFM_FILTER_DENSITY" == true &&
+          "$SPLIT_NUM_BLOCKS" == 1 && "$LIDAR_COLMAP_ALIGN" != true ]]; then
+      args+=(--export-points "$OUTPUT_DIR/sparse_clean/points3D.bin")
+    fi
     [[ "$redo" != true ]] || args+=(--clean)
     [[ -z "${POSTPROCESS_SHAPE_MAX_ASPECT_RATIO:-}" ]] ||
       args+=(--shape-max-aspect-ratio "$POSTPROCESS_SHAPE_MAX_ASPECT_RATIO" --shape-isolation-factor "$POSTPROCESS_SHAPE_ISOLATION_FACTOR")

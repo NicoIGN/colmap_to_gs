@@ -53,7 +53,8 @@ grid_run() {
       [[ -z "${GRID_POSITIONS:-}" ]] || die "Mode GRID panoramax : les positions viennent de l'EXIF ; GRID_POSITIONS n'est pas utilisé."
       [[ -z "${SFM_SP_METRIC_POSITIONS:-}" ]] || die "Mode GRID panoramax : SFM_SP_METRIC_POSITIONS global n'est pas compatible avec les dalles ; les positions viennent de l'EXIF."
       ;;
-    images) [[ -d "${SFM_IMAGES_DIR:-}" ]] || die "Mode GRID images : SFM_IMAGES_DIR doit être un dossier existant."
+    images) reject_panoramax_params
+      [[ -d "${SFM_IMAGES_DIR:-}" ]] || die "Mode GRID images : SFM_IMAGES_DIR doit être un dossier existant."
       [[ -z "${GRID_POSITIONS:-}" || -f "$GRID_POSITIONS" ]] || die "GRID_POSITIONS doit être un fichier existant." ;;
     *) die "Source GRID inconnue : $grid_source" ;;
   esac
@@ -128,9 +129,13 @@ grid_run() {
 
     mkdir -p "$tile_dir"
     # Fichier métrique propre à la dalle (images seulement) : utilisé par Spirula et par le géoréférencement.
-    local metric_line=""
+    local metric_line="" panoramax_lines=""
     if [[ "$grid_source" == images && -f "$tile_dir/metric_positions.txt" ]]; then
       metric_line="SFM_SP_METRIC_POSITIONS=\"$tile_dir/metric_positions.txt\""
+    fi
+    if [[ "$grid_source" == panoramax ]]; then
+      panoramax_lines="PANORAMAX_BBOX=\"$cx0,$cy0,$cx1,$cy1\"
+PANORAMAX_BBOX_EPSG=\"$GRID_CRS\""
     fi
     cat > "$tile_conf" <<EOF
 # Généré par grid_run.sh : configuration utilisateur puis surcharges de la dalle.
@@ -139,8 +144,7 @@ OUTPUT_DIR="$run_dir"
 EXPORT_SPLAT_NAME="$id.splat"
 SPLIT_NUM_BLOCKS=1
 NUM_GPUS=1
-PANORAMAX_BBOX="$cx0,$cy0,$cx1,$cy1"
-PANORAMAX_BBOX_EPSG="$GRID_CRS"
+$panoramax_lines
 $metric_line
 EOF
 

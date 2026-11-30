@@ -74,7 +74,7 @@ def cleanup(workspace, final, *, protected=(), environ=None, grid_tile=False):
             for child in path.iterdir():
                 archive(child, in_logs or path.name == "logs")
         elif path.is_file() and (in_logs or path.suffix.lower() in (".log", ".out", ".err")
-                                or path.name in ("pipeline_report.json", "inputs.json")):
+                                or path.name in ("pipeline_report.json", "density_report.json", "inputs.json")):
             target = logs / path.relative_to(root)
             if not target.resolve().is_relative_to(logs.resolve()):
                 raise ValueError(f"Destination de log non sûre : {target}")

@@ -349,6 +349,26 @@ class BlockPipelineTest(unittest.TestCase):
             self.assertEqual(len(list(root.rglob(".train_done"))), 2)
             self.assertFalse(list(root.rglob(".train_finalize.lock")))
 
+    def test_changed_export_points_reexports_without_retraining(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root, data, sparse, env, log, _ = self.fixture(temporary)
+            command = ["bash", str(TRAIN_BLOCK_SPIRULA),
+                       "--sparse-dir", str(sparse), "--images-dir", str(data / "images"),
+                       "--output-dir", str(root / "worker")]
+            first = subprocess.run(command, env=env, capture_output=True, text=True, timeout=30)
+            self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+            clean_points = root / "clean_points.bin"
+            clean_points.write_bytes(b"points")
+            env["PIPELINE_RESUME"] = "true"
+            for _ in range(2):
+                resumed = subprocess.run(command + ["--export-points", str(clean_points)],
+                                         env=env, capture_output=True, text=True, timeout=30)
+                self.assertEqual(resumed.returncode, 0, resumed.stdout + resumed.stderr)
+            commands = [json.loads(line) for line in log.read_text().splitlines()]
+            self.assertEqual(sum(cmd[:2] == ["spirula", "train"] for cmd in commands), 1)
+            self.assertEqual(sum(cmd[0] == "export" for cmd in commands), 2)
+            self.assertIn(str(clean_points), (root / "worker/export_command.sh").read_text())
+
     def test_automatic_growth_in_local_and_array_workers(self):
         for mode in ("local", "array"):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temporary:

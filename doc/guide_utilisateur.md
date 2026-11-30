@@ -154,6 +154,12 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
   la fusion : utiliser cette option seulement si les résultats finaux suffisent.
 - `POSTPROCESS_CLEANER` : `contextual` (filtres géométriques, défaut) ou `cleangs` (nettoyage du ciel par vues multiples, CUDA requis).
 - `POSTPROCESS_FILTER_MODE` : `diagnostic` (exporte les candidats rejetés sans les retirer), `apply` (les retire, défaut) ou `off`.
+  Si `SFM_FILTER_DENSITY=true` et qu'il n'y a qu'un bloc, l'export Spirula utilise
+  directement les points de `sparse_clean` pour la BBOX (sauf recalage LiDAR images,
+  où le bloc est dans un autre repère). Une BBOX ne garantit pas la proximité de
+  chaque splat avec un point sparse.
+  `sparse_clean/density_report.json` indique les bornes XYZ des points conservés
+  dans `bbox_clean`. Après nettoyage, ce rapport est archivé dans `logs/artifacts/`.
 
 **Export**
 - `MERGE_STRENGTH` : multiplicateur de taille des voxels de fusion (`1.0` par défaut).
@@ -162,6 +168,7 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
 **Grid** (`--grid`)
 - `GRID_BBOX` : emprise globale obligatoire `xmin,ymin,xmax,ymax` dans le CRS `GRID_CRS` (ex. `"651000,6864000,652000,6865000"`). En mode Panoramax, l'emprise de chaque dalle est calculée automatiquement.
 - `GRID_CRS` : CRS de `GRID_BBOX` et des dalles, en mètres (défaut `2154`).
+- Les paramètres `PANORAMAX_*` sont réservés au pipeline Panoramax et sont refusés dans une configuration images, avec ou sans grille.
 - `GRID_TILE_SIZE` : taille d'une dalle, en mètres (ex. `"200"`).
 - `GRID_OVERLAP` : recouvrement entre dalles voisines, en mètres (défaut `0`).
 - `GRID_MARGIN` : marge de calcul autour de chaque dalle ; seul le résultat dans la dalle est exporté (défaut `0`).

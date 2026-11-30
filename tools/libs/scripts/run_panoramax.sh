@@ -626,6 +626,9 @@ for ((index = first_index; index < last_index; index++)); do
   [[ -z "${POSTPROCESS_SHAPE_MAX_ASPECT_RATIO:-}" ]] ||
     block_args+=(--shape-max-aspect-ratio "$POSTPROCESS_SHAPE_MAX_ASPECT_RATIO" --shape-isolation-factor "$POSTPROCESS_SHAPE_ISOLATION_FACTOR")
   if [[ "$TRAIN_BACKEND" == spirula ]]; then
+    if [[ "${SFM_FILTER_DENSITY:-false}" == true && "$SPLIT_NUM_BLOCKS" == 1 ]]; then
+      block_args+=(--export-points "$SFM_DIR/sparse_clean/points3D.bin")
+    fi
     block_cap="$TRAIN_SP_CAP_MAX"
     if [[ -n "$TRAIN_SP_SPLATS_PER_IMAGE" ]]; then
       block_cap="$("$PYTHON_BIN" "$repo_root/tools/training/splat_budget.py" \

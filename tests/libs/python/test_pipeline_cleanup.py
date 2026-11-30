@@ -35,6 +35,8 @@ class PipelineCleanupTest(unittest.TestCase):
         (workspace / "images").symlink_to(source, target_is_directory=True)
         (workspace / "sfm").mkdir()
         (workspace / "sfm/sparse.bin").write_bytes(b"model")
+        (workspace / "sparse_clean").mkdir()
+        (workspace / "sparse_clean/density_report.json").write_text('{"bbox_clean": {}}')
         (workspace / "logs").mkdir()
         (workspace / "logs/pipeline.out").write_text("completed")
         (workspace / "panoramax").mkdir()
@@ -47,6 +49,8 @@ class PipelineCleanupTest(unittest.TestCase):
         self.assertFalse((workspace / "gs").exists())
         self.assertFalse((workspace / "sfm").exists())
         self.assertEqual((workspace / "logs/artifacts/gs/block_000/train.log").read_text(), "training completed")
+        self.assertEqual((workspace / "logs/artifacts/sparse_clean/density_report.json").read_text(),
+                         '{"bbox_clean": {}}')
         self.assertEqual((source / "input.jpg").read_bytes(), b"image")
         self.assertEqual((shared / "mask.png").read_bytes(), b"mask")
         self.assertTrue((workspace / "panoramax/input.jpg").is_file())

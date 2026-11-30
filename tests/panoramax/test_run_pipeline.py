@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -376,6 +377,18 @@ class PanoramaxPipelineTest(unittest.TestCase):
             self.assertLess(commands.index("filter_sparse_density.py"),
                             commands.index("colmap_split_blocks.py"))
             self.assertTrue((dataset.parent / "sfm/sparse_clean/density_report.json").is_file())
+
+    def test_single_block_export_uses_sparse_clean_directly(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            output, _, _, _, execute = write_harness(
+                root, 'SFM_FILTER_DENSITY=true\nSPLIT_NUM_BLOCKS=1\n',
+            )
+            result = execute("all")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            export = shlex.split((output / "gs/block_000/export_command.sh").read_text())
+            self.assertEqual(export[export.index("--points") + 1],
+                             str(output / "sfm/sparse_clean/points3D.bin"))
 
     def test_redo_merge_checks_block_exports_before_cleaning_outputs(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -204,6 +204,9 @@ class SparseDensityTest(unittest.TestCase):
             rejected = root / "filtered_rejected"
             self.assertEqual(report["points_removed"], 1)
             self.assertEqual(read_output_point_ids(output / "points3D.bin"), list(range(1, 21)))
+            expected_bbox = {"min": positions[:-1].min(axis=0).tolist(),
+                             "max": positions[:-1].max(axis=0).tolist()}
+            self.assertEqual(report["bbox_clean"], expected_bbox)
             image_refs = read_image_point_ids(output / "images.bin")
             self.assertEqual(len(image_refs), 2)
             self.assertTrue(all(refs[-1] == -1 for _, refs in image_refs))
@@ -212,6 +215,9 @@ class SparseDensityTest(unittest.TestCase):
                 json.loads((output / "density_report.json").read_text())["points_kept"],
                 20,
             )
+            for directory in (output, rejected):
+                self.assertEqual(json.loads((directory / "density_report.json").read_text())["bbox_clean"],
+                                 expected_bbox)
             self.assertFalse(list(root.rglob("*.ply")))
             self.assertEqual(read_output_point_ids(rejected / "points3D.bin"), [21])
             self.assertTrue(all(refs == [-1] * 20 + [21] for _, refs in

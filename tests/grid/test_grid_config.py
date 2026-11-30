@@ -98,6 +98,8 @@ class GridConfigTest(unittest.TestCase):
                 self.assertEqual(report["runs"][-1]["status"], "completed")
                 self.assertEqual(report["runs"][-1]["source_workspace"], "run")
                 self.assertFalse((root / "training_called").exists())
+                tile_conf = (grid / "work/tile_000_000/tile.conf").read_text()
+                self.assertNotIn("PANORAMAX_", tile_conf)
 
     def test_cleanup_runs_after_grid_clip_not_after_model_training(self):
         result, root = self.run_grid(
@@ -213,6 +215,19 @@ class GridConfigTest(unittest.TestCase):
                     self.assertIn("GRID_BBOX", result.stderr)
                     self.assertFalse((root / "output").exists())
 
+    def test_images_grid_rejects_all_panoramax_parameters_before_work(self):
+        for assignment in ('PANORAMAX_BBOX_EPSG="2154"', 'PANORAMAX_BBOX=""',
+                           'PANORAMAX_CUSTOM_SETTING="value"'):
+            for options in (("--plan-only",), ("--slurm",), ()):
+                with self.subTest(assignment=assignment, options=options):
+                    result, root = self.run_grid(
+                        "images", f'GRID_BBOX="651000,6861000,651100,6861100"\n{assignment}\n',
+                        *options,
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(assignment.split("=")[0], result.stderr)
+                    self.assertFalse((root / "output").exists())
+
     def test_panoramax_grid_requires_grid_bbox(self):
         for bbox in ("", 'GRID_BBOX=""\n'):
             for options in (("--plan-only",), ("--slurm",), ()):
@@ -247,6 +262,20 @@ class GridConfigTest(unittest.TestCase):
         self.assertEqual(native["crs"]["properties"]["name"], "urn:ogc:def:crs:EPSG::32631")
         self.assertEqual(native["features"][0]["geometry"]["coordinates"][0][0], [450000.0, 5400000.0])
         self.assertEqual(native["features"][0]["properties"]["epsg_native"], 32631)
+
+    def test_panoramax_tile_uses_grid_crs_for_download_bbox(self):
+        result, root = self.run_grid(
+            "panoramax",
+            'GRID_CRS=32631\nGRID_BBOX="450000,5400000,450100,5400100"\n'
+            'PANORAMAX_BBOX_EPSG=2154\nPANORAMAX_QUALITY=invalid\n',
+            "--tile", "0",
+        )
+        self.assertNotEqual(result.returncode, 0)
+        tile = root / "output/grid/work/tile_000_000"
+        self.assertIn("PANORAMAX_QUALITY", (tile / "tile.log").read_text())
+        config = (tile / "tile.conf").read_text()
+        self.assertIn('PANORAMAX_BBOX="450000.0,5400000.0,450100.0,5400100.0"', config)
+        self.assertIn('PANORAMAX_BBOX_EPSG="32631"', config)
 
 
 if __name__ == "__main__":

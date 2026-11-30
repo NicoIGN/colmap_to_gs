@@ -482,6 +482,10 @@ def filter_sparse_model(
         "points_ignored": int(not_evaluable.sum()),
         "points_suspicious": int((suspicious > 0).sum()),
         "points_removed_by_votes": int((rejected & ~dropped_unevaluable).sum()),
+        "bbox_clean": {
+            "min": positions[~rejected].min(axis=0).tolist(),
+            "max": positions[~rejected].max(axis=0).tolist(),
+        },
         "parameters": {
             "neighbors": neighbors,
             "max_angle_deg": max_angle_deg,

@@ -18,6 +18,7 @@ export_name="block.splat"
 python_bin="${PYTHON_BIN:-python}"
 export_script="${EXPORT_SCRIPT:-$script_dir/../../export/export_ply.py}"
 export_filter_mode="${POSTPROCESS_FILTER_MODE:-apply}"
+export_points_override=""
 shape_max_aspect_ratio="${POSTPROCESS_SHAPE_MAX_ASPECT_RATIO:-}"
 shape_isolation_factor="${POSTPROCESS_SHAPE_ISOLATION_FACTOR:-}"
 
@@ -92,6 +93,7 @@ Options:
   --mask-mode MODE          ignore (pixels exclus de la perte) ou empty (appris vides)
   --python-bin PATH
   --export-script PATH
+  --export-points PATH      Points COLMAP utilisés pour la BBOX d'export (même repère que le bloc)
   --export-filter-mode MODE apply (default), diagnostic (writes rejected files), off (default exporter only)
   --shape-max-aspect-ratio R  rejette les splats plus allongés que R (>1) et isolés ; off si vide
   --shape-isolation-factor F  seuil d'isolement, multiple de la médiane (>0) ; requis avec R
@@ -153,6 +155,7 @@ while [[ $# -gt 0 ]]; do
     --mask-mode) need_arg "$@"; mask_mode="$2"; shift 2 ;;
     --python-bin) need_arg "$@"; python_bin="$2"; shift 2 ;;
     --export-script) need_arg "$@"; export_script="$2"; shift 2 ;;
+    --export-points) need_arg "$@"; export_points_override="$2"; shift 2 ;;
     --export-filter-mode) need_arg "$@"; export_filter_mode="$2"; shift 2 ;;
     --shape-max-aspect-ratio) need_arg "$@"; shape_max_aspect_ratio="$2"; shift 2 ;;
     --shape-isolation-factor) need_arg "$@"; shape_isolation_factor="$2"; shift 2 ;;
@@ -355,6 +358,10 @@ train_done_file="$output_dir/.train_done"
 export_done_file="$output_dir/.export_done"
 
 export_points="$output_dir/sparse/0/points3D.bin"
+if [[ -n "$export_points_override" ]]; then
+  export_points="$(canonical_path "$export_points_override")"
+  [[ -s "$export_points" ]] || die "Points COLMAP pour l'export absents ou vides : $export_points"
+fi
 world_splat="$splats_dir/$export_name"
 
 iteration_count=$((10#$num_iterations))
@@ -507,6 +514,7 @@ export_world_splat() {
     return
   fi
   log "Nettoyage + conversion monde -> .splat"
+  log "Points COLMAP pour la BBOX d'export : $export_points"
   printf '%q ' "${export_cmd[@]}" > "$output_dir/export_command.sh"
   printf '\n' >> "$output_dir/export_command.sh"
 

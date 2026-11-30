@@ -331,10 +331,14 @@ Le filtre expérimental de [`tools/sfm/filter_sparse_density.py`](../sfm/README.
 sur CPU après le SfM et le recalage GPX éventuel, avant le découpage. Il utilise
 ces seuils et écrit deux modèles COLMAP binaires : `sparse_clean`
 (points conservés) et `sparse_rejected` (points retirés), chacun avec son
-rapport. Aucun PLY n'est produit ; les originaux restent intacts.
+rapport. `density_report.json` contient `bbox_clean.min` et `bbox_clean.max` :
+les bornes XYZ de tous les points conservés, dans le repère du sparse. Le
+nettoyage de fin de calcul archive ce rapport avec les logs. Aucun PLY n'est
+produit ; les originaux restent intacts.
 Les blocs utilisent tous ce sparse filtré.
 Les étapes sont journalisées en mode verbose, sans barres interactives en batch.
-Un résultat terminé et valide est réutilisé à la reprise.
+Un résultat terminé et valide est réutilisé à la reprise ; un ancien rapport
+réutilisé ne sera donc pas enrichi automatiquement avec `bbox_clean`.
 
 Activer avant la préparation et vérifier visuellement les points rejetés :
 ce filtre reste expérimental. Changer ce réglage après découpage/entraînement
