@@ -479,8 +479,6 @@ export_world_splat() {
 
   local max_world_scale="${MAX_WORLD_SCALE:-}"
   local min_opacity="${MIN_OPACITY:-0}"
-  local radius_factor="${RADIUS_FACTOR:-5}"
-  is_number "$radius_factor" || die "RADIUS_FACTOR invalide : $radius_factor"
   [[ -z "$max_world_scale" ]] || is_number "$max_world_scale" ||
     die "MAX_WORLD_SCALE invalide : $max_world_scale"
   is_number "$min_opacity" || die "MIN_OPACITY invalide : $min_opacity"
@@ -492,7 +490,6 @@ export_world_splat() {
       --transform "$export_transform"
       --output "$world_splat"
       --format splat
-      --radius-factor "$radius_factor"
       --min-opacity "$min_opacity"
       --batch-size 200000
       --overwrite

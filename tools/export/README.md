@@ -150,9 +150,13 @@ python3 tools/export/filter_splats.py \
   `POSTPROCESS_SHAPE_MAX_ASPECT_RATIO` / `POSTPROCESS_SHAPE_ISOLATION_FACTOR`.
   Sans effet si le mode d'export est `off`. Le pipeline blocs Spirula (`run_panoramax.sh`)
   transmet `POSTPROCESS_FILTER_MODE` (défaut `off`) et ces deux variables à chaque bloc.
-- Arguments `--points`, `--dist`, `--radius-factor`, `--outlier-percent`
-  et `--max-points` : acceptés mais sans effet sur les splats retenus ;
-  un message le précise.
+- `--points` fournit les points COLMAP de référence pour la BBOX ; `--max-points`
+  limite leur lecture et `--outlier-percent` sélectionne ceux utilisés pour ses bornes.
+  `--dist` ajoute une marge dans le repère d'entraînement et `--bbox-sigma`
+  règle le support des gaussiennes comparé à la boîte (défaut : 3).
+- L'ancien argument sans effet `--radius-factor` a été supprimé de `export_ply.py`
+  et des commandes générées. Le retirer des anciennes commandes d'export enregistrées.
+  Il reste disponible dans `export_ply_legacy.py`, où il est encore utilisé.
 - `--max-world-scale` : refusé avec le filtre contextuel, car il impose un seuil absolu.
 
 ## 5. Notes et informations complémentaires

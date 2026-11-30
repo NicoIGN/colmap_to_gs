@@ -497,7 +497,6 @@ def main():
     parser.add_argument("--bbox-sigma", type=float, default=3.0,
                         help="Rayon de support en sigma comparé à la BBOX des points COLMAP (défaut 3)")
     parser.add_argument("--outlier-percent", type=float, default=97.0)
-    parser.add_argument("--radius-factor", type=float, default=3.0, help="Non utilisé ; conservé pour compatibilité")
     parser.add_argument("--max-points", type=int, default=4_000_000)
     parser.add_argument("--batch-size", type=int, default=100_000)
     parser.add_argument("--seed", type=int, default=0)
@@ -553,8 +552,6 @@ def main():
         parser.error("--outlier-percent doit être dans ]0, 100]")
     if args.max_points < 2 or args.batch_size < 1:
         parser.error("--max-points >= 2 et --batch-size >= 1 requis")
-    if not np.isfinite(args.radius_factor) or args.radius_factor <= 0:
-        parser.error("--radius-factor doit être fini et positif")
     if args.dist is not None and ( not np.isfinite(args.dist) or args.dist <= 0 ):
         parser.error("--dist doit être fini et positif")
     if args.max_world_scale is not None and ( not np.isfinite(args.max_world_scale) or args.max_world_scale <= 0 ):
@@ -573,8 +570,7 @@ def main():
     colmap = None
     if args.filter_mode != "off":
         colmap = filter_outliers(load_colmap_points(points_path, matrix, args.max_points), args.outlier_percent)
-    log("Filtre BBOX : support des splats (rayon sigma) contre la BBOX des points COLMAP ; "
-        "--radius-factor n'intervient plus.")
+    log("Filtre BBOX : support des splats (rayon sigma) contre la BBOX des points COLMAP.")
     rejected_path = output.with_suffix(".rejected.splat")
     report_path = output.with_suffix(".filter.json")
     # Les sidecars ne sont écrits qu'en diagnostic ; apply et off n'exportent que le splat.
