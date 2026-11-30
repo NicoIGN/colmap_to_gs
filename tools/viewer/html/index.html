@@ -371,13 +371,13 @@
         <input type="color" id="wireColor" value="#00e5ff" />
       </div>
 
-      <label class="slider stacked" for="cityRoofOpacity">
+      <label class="slider stacked" for="cityRoofOpacity" data-cityjson-option hidden>
         <span>Opacité toits</span>
         <input type="range" id="cityRoofOpacity" min="0" max="100" step="5" value="100" />
         <output id="cityRoofOpacityValue" for="cityRoofOpacity">100 %</output>
       </label>
 
-      <label class="slider stacked" for="cityFacadeOpacity">
+      <label class="slider stacked" for="cityFacadeOpacity" data-cityjson-option hidden>
         <span>Opacité façades</span>
         <input type="range" id="cityFacadeOpacity" min="0" max="100" step="5" value="100" />
         <output id="cityFacadeOpacityValue" for="cityFacadeOpacity">100 %</output>
@@ -398,7 +398,7 @@
         Splats masquent les données COLMAP
       </label>
 
-      <label class="check">
+      <label class="check" data-cityjson-option hidden>
         <input type="checkbox" id="facadeNearSplats" />
         Masquer façades près des splats (1 m)
       </label>

@@ -2056,6 +2056,11 @@ async function initialize() {
         getGeoref: () => sceneTools?.getGeoref() ?? null,
         adoptFrame: (frame) => sceneTools?.adoptFrame(frame) ?? null,
         registerGroup: (group) => layerManager.addGroup(group),
+        onLayerCountChanged: (count) => {
+          for (const option of document.querySelectorAll("[data-cityjson-option]")) {
+            option.hidden = count === 0;
+          }
+        },
         onBoundsChanged: (bounds, frame) => {
           const framed = frame && !hasFreeData() && !splatLayers.length;
           applyFreeBounds(wireBox, bounds, framed);

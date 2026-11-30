@@ -71,6 +71,7 @@ Sans `numpy`, `scipy`, `plyfile`, `cv2`, `PIL`, `tqdm`, `pyproj` : les suites et
 - Arrêt : Ctrl+C tue les sous-jobs locaux (un groupe de processus par worker, `grid_run.sh`). En Slurm, annuler la job array `grid-<source>` et le job `grid-prep` avec `scancel`.
 
 ## Viewer (`tools/viewer`)
+- Les options d'opacité toits/façades et de masquage des façades proches des splats apparaissent uniquement tant qu'une couche CityJSON est chargée.
 - Déposer un dossier de splats charge ses scènes récursivement ; `metadata.json` est hérité du dossier parent le plus proche, avec priorité aux métadonnées propres au splat. La collecte conserve le Blob natif pour l'importeur.
 - L'analyse du dossier donne priorité aux formats `.splat`, `.sog` et `.ksplat`, même en présence de modèles COLMAP intermédiaires (grille). Un dossier COLMAP avec seulement des PLY reste importé comme COLMAP.
 - Tests Node (pas `unittest`) : `cd tools/viewer && node --test test_*.mjs`.

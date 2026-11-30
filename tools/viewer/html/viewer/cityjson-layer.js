@@ -70,7 +70,7 @@ function applyOpacity(material, opacity) {
   material.update();
 }
 
-export function createCityJsonLayer({ app, setStatus, getFlipUp, getGeoref, getSplatCenters, adoptFrame, registerGroup, onBoundsChanged }) {
+export function createCityJsonLayer({ app, setStatus, getFlipUp, getGeoref, getSplatCenters, adoptFrame, registerGroup, onBoundsChanged, onLayerCountChanged }) {
   let disposed = false;
   let nextId = 1;
   const color = new pc.Color().fromString(DEFAULT_VOLUME_COLOR);
@@ -244,9 +244,11 @@ export function createCityJsonLayer({ app, setStatus, getFlipUp, getGeoref, getS
         unregister?.();
         destroyRender(child);
         layers.delete(id);
+        onLayerCountChanged?.(layers.size);
         emitBounds(false);
       },
     }) ?? null;
+    onLayerCountChanged?.(layers.size);
 
     const notes = [];
     if (source.holeCount) notes.push(`${source.holeCount} trou(s) ignoré(s)`);
@@ -269,6 +271,7 @@ export function createCityJsonLayer({ app, setStatus, getFlipUp, getGeoref, getS
       for (const child of layer.children) destroyRender(child);
     }
     layers.clear();
+    onLayerCountChanged?.(layers.size);
     emitBounds(false);
   }
 
