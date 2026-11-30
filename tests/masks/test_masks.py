@@ -248,8 +248,8 @@ class ImageMaskTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "other.png"):
             prepare_masks.prepare()
         self.assertFalse((self.root / "train_masks").exists())
-        Image.new("L", (4, 2), 128).save(self.fixed)
-        with self.assertRaisesRegex(ValueError, "binaire"):
+        Image.new("RGBA", (4, 2), (255, 255, 255, 128)).save(self.fixed)
+        with self.assertRaisesRegex(ValueError, "transparence"):
             prepare_masks.prepare()
 
 

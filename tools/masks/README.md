@@ -35,8 +35,10 @@ tools/masks/
 Le fichier `masks.json` de chaque dossier signe les réglages et le hash des images :
 des masques dont les images ont changé sont refusés.
 
-`IMAGE_MASK` désigne un fichier image binaire commun à toutes les images :
-**0 = masqué, 255 = gardé**, sans transparence. Ses dimensions doivent être
+`IMAGE_MASK` désigne un fichier image commun à toutes les images :
+**0 = masqué, toute valeur non nulle = gardé**, sans transparence
+(les masques 0/1 sont acceptés). Les sorties restent normalisées en 0/255.
+Ses dimensions doivent être
 identiques à celles de chaque image utilisée, dans l'orientation brute du fichier ;
 aucun redimensionnement n'est effectué. Placer ce fichier hors du dossier des
 photos pour qu'il ne soit pas sélectionné comme image d'entrée. En cas de projection panoramique HLOC,
@@ -224,7 +226,7 @@ Sur Slurm, la génération a lieu dans le job de préparation, qui dispose déj�
 |---|---:|---|
 | `--images PATH` | requis | Dossier source ; les sous-dossiers sont parcourus récursivement. |
 | `--output PATH` | requis | Dossier de sortie des masques. Il doit être distinct du dossier source et ne pas se trouver à l'intérieur de celui-ci. |
-| `--image-mask PATH` | aucun | Masque binaire commun, combiné après le garde-fou de segmentation. |
+| `--image-mask PATH` | aucun | Masque commun (0 masqué, non nul gardé), combiné après le garde-fou de segmentation. |
 | `--backend` | `segmentation` | `segmentation` ou `spirula`. |
 | `--model` | `TRAIN_MASKS_MODEL`, sinon `ade20k` | Préréglage `ade20k`, `mapillary`, chemin Transformers local ou checkpoint SAM GGML selon le backend. |
 | `--labels` | `sky` | Labels séparés par des virgules. |

@@ -39,6 +39,22 @@ class FakeSegmenter:
 
 
 class PureFunctionsTest(unittest.TestCase):
+    def test_image_mask_normalizes_nonzero_values(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "mask.png"
+            for mode, pixels in (
+                ("L", np.array([[0, 1, 128, 255]], dtype=np.uint8)),
+                ("I;16", np.array([[0, 1, 256, 65535]], dtype=np.uint16)),
+                ("1", np.array([[False, True, True, True]])),
+                ("RGB", np.array([[[0, 0, 0], [0, 0, 1], [1, 0, 0], [0, 1, 0]]], dtype=np.uint8)),
+                ("LA", np.array([[[0, 255], [1, 255], [128, 255], [255, 255]]], dtype=np.uint8)),
+            ):
+                with self.subTest(mode=mode):
+                    Image.fromarray(pixels).convert(mode).save(path)
+                    mask, _ = gm.load_image_mask(path)
+                    np.testing.assert_array_equal(mask, [[0, 255, 255, 255]])
+                    self.assertEqual(mask.dtype, np.uint8)
+
     def test_parse_labels_dedupes_and_normalizes(self):
         self.assertEqual(gm.parse_labels(" sky, Person ,sky,traffic   light,"),
                          ["sky", "Person", "traffic light"])

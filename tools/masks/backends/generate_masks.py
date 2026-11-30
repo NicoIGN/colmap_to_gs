@@ -220,9 +220,10 @@ def load_image_mask(path):
         if ("A" in image.getbands() or "transparency" in image.info) and \
                 image.convert("RGBA").getchannel("A").getextrema() != (255, 255):
             raise ValueError(f"IMAGE_MASK ne doit pas contenir de transparence : {path}")
-        mask = np.array(image.convert("L"))
-    if not np.isin(mask, (0, 255)).all():
-        raise ValueError(f"IMAGE_MASK doit être binaire (0 = masqué, 255 = gardé) : {path}")
+        pixels = np.asarray(image.convert("RGB") if image.mode in ("P", "PA", "LA", "RGBA") else image)
+        if pixels.ndim == 3:
+            pixels = np.any(pixels[..., :3] != 0, axis=2)
+        mask = np.where(pixels != 0, 255, 0).astype(np.uint8)
     return mask, {"path": str(path), "sha256": hashlib.sha256(data).hexdigest()}
 
 
@@ -819,7 +820,7 @@ def main(argv=None):
     parser.add_argument("--images", type=Path, help="Dossier des images")
     parser.add_argument("--output", type=Path, help="Dossier des masques")
     parser.add_argument("--image-mask", type=Path,
-                        help="Masque commun binaire, 0 = masqué et 255 = gardé, dans l'orientation brute")
+                        help="Masque commun, 0 = masqué et toute valeur non nulle = gardé, dans l'orientation brute")
     parser.add_argument("--backend", choices=("segmentation", "spirula"), default="segmentation")
     parser.add_argument("--spirula-bin", default="spirula", help="Exécutable Spirula avec SAM")
     parser.add_argument("--spirula-device", default="auto", help="Périphérique Vulkan : auto, index, nom ou uuid")
