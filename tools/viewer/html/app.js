@@ -16,7 +16,7 @@ import { createMeasurementSystem } from "./viewer/measurement.js";
 import { createSceneTools } from "./viewer/scene-tools.js";
 import { splatPlacement } from "./viewer/splat-alignment.js";
 import { createColmapLayer, makePointMesh } from "./viewer/colmap.js";
-import { collectDroppedFiles, findSceneGeorefFile, hasColmapModel } from "./viewer/drop-files.js";
+import { collectDroppedFiles, directoryImportType, findSceneGeorefFile, hasColmapModel } from "./viewer/drop-files.js";
 import { isImageFileName } from "./viewer/colmap-images.js";
 import { createLayerManager } from "./viewer/layers.js";
 import { createGpsLayer } from "./viewer/gps-layer.js";
@@ -1057,7 +1057,9 @@ async function handleDroppedFiles(fileList, items) {
       return;
     }
 
-    const sceneFile = files.find((f) => isSupportedSceneName(f.name));
+    const sceneFiles = files.filter((f) => isSupportedSceneName(f.name));
+    const sceneFile = sceneFiles[0];
+    const directoryType = hasDirectory ? directoryImportType(files, sceneFiles) : null;
     if (sceneFile && files.length === 2) {
       const georefFile = findSceneGeorefFile(sceneFile, files);
       if (georefFile) {
@@ -1066,16 +1068,9 @@ async function handleDroppedFiles(fileList, items) {
       }
     }
 
-    if (hasColmapModel(files)) {
-      if (!colmapLayer) throw new Error("L’importeur COLMAP n’est pas initialisé.");
-      await colmapLayer.loadFromFileList(files);
-      if (files.some((f) => isImageFileName(f.name))) await colmapLayer.setImageFiles(files);
-      return;
-    }
-
-    if (hasDirectory && sceneFile) {
+    if (directoryType === "scenes") {
       const fit = !hasAnyLayer();
-      for (const file of files.filter((f) => isSupportedSceneName(f.name))) {
+      for (const file of sceneFiles) {
         await appendSceneWithGeoref(file, findSceneGeorefFile(file, files));
       }
       computeSceneBounds();
@@ -1083,6 +1078,13 @@ async function handleDroppedFiles(fileList, items) {
       syncCamera();
       collision.reset();
       if (collisionIsEnabled()) await prepareCollision();
+      return;
+    }
+
+    if (directoryType === "colmap" || (!hasDirectory && hasColmapModel(files))) {
+      if (!colmapLayer) throw new Error("L’importeur COLMAP n’est pas initialisé.");
+      await colmapLayer.loadFromFileList(files);
+      if (files.some((f) => isImageFileName(f.name))) await colmapLayer.setImageFiles(files);
       return;
     }
 

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const source = await readFile(new URL("./html/viewer/drop-files.js", import.meta.url), "utf8");
-const { collectDroppedFiles, findSceneGeorefFile, hasColmapModel } = await import(
+const { collectDroppedFiles, directoryImportType, findSceneGeorefFile, hasColmapModel } = await import(
   `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`
 );
 
@@ -65,6 +65,42 @@ test("incomplete or split COLMAP triplets are not mistaken for a model", async (
   assert.equal(hasColmapModel(files), false);
   const noPoints = [fileEntry("model/cameras.bin"), fileEntry("model/images.bin")];
   assert.equal(hasColmapModel(noPoints), false);
+});
+
+test("grid splats take priority over intermediate COLMAP models in a dropped directory", async () => {
+  const folder = directoryEntry("grid", [
+    fileEntry("grid/tile_000_000.splat"),
+    fileEntry("grid/tile_000_000.metadata.json"),
+    fileEntry("grid/tile_000_001.SPLAT"),
+    fileEntry("grid/tile_000_001.metadata.json"),
+    directoryEntry("grid/work/tile_000_000/run/sfm/0", [
+      fileEntry("grid/work/tile_000_000/run/sfm/0/cameras.bin"),
+      fileEntry("grid/work/tile_000_000/run/sfm/0/images.bin"),
+      fileEntry("grid/work/tile_000_000/run/sfm/0/points3D.bin"),
+    ]),
+  ]);
+  const { files } = await collectDroppedFiles([item(folder)], []);
+  const scenes = files.filter((file) => /\.splat$/i.test(file.name));
+  assert.ok(hasColmapModel(files));
+  assert.equal(directoryImportType(files, scenes), "scenes");
+  assert.equal(scenes.length, 2);
+  for (const scene of scenes) {
+    assert.equal(findSceneGeorefFile(scene, files).name, `${scene.name.replace(/\.splat$/i, "")}.metadata.json`);
+  }
+});
+
+test("COLMAP directories with point-cloud PLY exports still choose COLMAP", () => {
+  const files = [fileEntry("model/cameras.bin"), fileEntry("model/images.bin"),
+    fileEntry("model/points3D.bin"), fileEntry("model/points3D.ply")];
+  assert.equal(directoryImportType(files, [files[3]]), "colmap");
+});
+
+test("scene-only directories choose scenes, and unsupported directories choose no importer", () => {
+  for (const extension of ["ply", "sog", "ksplat", "splat"]) {
+    const scene = fileEntry(`scene/model.${extension}`);
+    assert.equal(directoryImportType([scene], [scene]), "scenes");
+  }
+  assert.equal(directoryImportType([fileEntry("empty/readme.txt")], []), null);
 });
 
 test("single files fall back to the dropped FileList", async () => {

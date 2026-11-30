@@ -84,6 +84,9 @@ de masquer ou d'afficher leurs éléments, et de naviguer dans la scène.
   repère ; un `<nom>.metadata.json` ou `<nom>.georef.json` propre à un splat est prioritaire.
   Un sous-dossier peut définir son propre `metadata.json`. Les métadonnées d'un autre
   dossier ne sont pas appliquées à un splat de même nom.
+  La présence de `.splat`, `.sog` ou `.ksplat` donne priorité à cet import, même si
+  le dossier contient des modèles COLMAP intermédiaires d'un calcul grille.
+  Un dossier COLMAP avec seulement des exports PLY reste importé comme COLMAP.
 - Un nuage LiDAR `.laz` ou `.las` ajouté par glisser-déposer apparaît comme une
   couche dans la liste des couches. Son origine est le centre du nuage ; s'il est
   le premier géoréférencement, il fixe le repère de la vue, sinon il est recalé sur celle-ci. Sans CRS (EPSG)

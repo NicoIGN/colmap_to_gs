@@ -69,6 +69,7 @@ Sans `numpy`, `scipy`, `plyfile`, `cv2`, `PIL`, `tqdm`, `pyproj` : les suites et
 
 ## Viewer (`tools/viewer`)
 - Déposer un dossier de splats charge ses scènes récursivement ; `metadata.json` est hérité du dossier parent le plus proche, avec priorité aux métadonnées propres au splat. La collecte conserve le Blob natif pour l'importeur.
+- L'analyse du dossier donne priorité aux formats `.splat`, `.sog` et `.ksplat`, même en présence de modèles COLMAP intermédiaires (grille). Un dossier COLMAP avec seulement des PLY reste importé comme COLMAP.
 - Tests Node (pas `unittest`) : `cd tools/viewer && node --test test_*.mjs`.
 - Prérequis : `georef.js` importe `proj4` sans `package.json`. Installer `proj4` hors dépôt (`npm i --prefix /tmp/proj4mod proj4`), puis lier `tools/viewer/node_modules` vers `/tmp/proj4mod/node_modules` et supprimer le lien après les tests.
 - Syntaxe seule : `node --check html/viewer/colmap.js`.

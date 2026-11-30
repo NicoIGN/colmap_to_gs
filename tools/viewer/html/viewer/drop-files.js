@@ -76,6 +76,13 @@ export function hasColmapModel(files) {
   );
 }
 
+export function directoryImportType(files, sceneFiles) {
+  if (sceneFiles.some((file) => /\.(splat|ksplat|sog)$/i.test(file.name))) return "scenes";
+  // Un PLY peut être un nuage COLMAP plutôt qu'une scène de splats.
+  if (hasColmapModel(files)) return "colmap";
+  return sceneFiles.length ? "scenes" : null;
+}
+
 export function findSceneGeorefFile(scene, files) {
   const path = (scene.webkitRelativePath || scene.name).replace(/\\/g, "/");
   const separator = path.lastIndexOf("/");
