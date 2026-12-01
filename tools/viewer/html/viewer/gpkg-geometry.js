@@ -129,14 +129,27 @@ export function listGpkgFeatureTables(db) {
 const quote = (identifier) => `"${String(identifier).replaceAll('"', '""')}"`;
 
 // Lit toutes les tables d'entités d'une base sql.js (Database.exec).
+// pointAttributes[i] : colonnes hors géométrie de la ligne qui a fourni le point i.
 export function readGpkgLayers(db) {
   return listGpkgFeatureTables(db).map((table) => {
     const polylines = [];
     const points = [];
-    const [result] = db.exec(`SELECT ${quote(table.column)} FROM ${quote(table.name)}`);
-    for (const [blob] of result?.values ?? []) {
-      if (blob) polylines.push(...readGpkgGeometry(blob, points));
+    const pointAttributes = [];
+    const [result] = db.exec(`SELECT * FROM ${quote(table.name)}`);
+    const columns = result?.columns ?? [];
+    const geometryIndex = columns.indexOf(table.column);
+    for (const values of result?.values ?? []) {
+      const blob = values[geometryIndex];
+      if (!blob) continue;
+      const before = points.length / 3;
+      polylines.push(...readGpkgGeometry(blob, points));
+      const added = points.length / 3 - before;
+      if (!added) continue;
+      const attributes = Object.fromEntries(
+        columns.map((column, i) => [column, values[i]]).filter((_, i) => i !== geometryIndex)
+      );
+      for (let k = 0; k < added; k++) pointAttributes.push(attributes);
     }
-    return { ...table, polylines, points };
+    return { ...table, polylines, points, pointAttributes };
   });
 }

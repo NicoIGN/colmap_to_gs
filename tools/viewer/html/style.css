@@ -348,6 +348,37 @@ textarea {
   line-height: 1.5;
 }
 
+.feature-panel {
+  position: absolute;
+  z-index: 15;
+  max-width: 320px;
+  max-height: 60vh;
+  overflow: auto;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(20, 20, 20, 0.88);
+  color: #fff;
+  font: 12px/1.4 sans-serif;
+  pointer-events: none;
+}
+.feature-panel[hidden] {
+  display: none;
+}
+.feature-panel table {
+  border-collapse: collapse;
+}
+.feature-panel td {
+  padding: 1px 6px 1px 0;
+  vertical-align: top;
+}
+.feature-panel td:first-child {
+  color: #9fd8e6;
+  white-space: nowrap;
+}
+.feature-panel td:last-child {
+  word-break: break-word;
+}
+
 #status {
   margin-top: 14px;
   padding: 10px;

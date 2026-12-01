@@ -59,7 +59,7 @@ export function findVertexAtPixel({ sources, camera, px, py, width, height, radi
       if (distSq === bestDistSq && depth >= bestDepth) continue;
       bestDistSq = distSq;
       bestDepth = depth;
-      best = { point: [wx, wy, wz], label: source.label };
+      best = { point: [wx, wy, wz], label: source.label, attributes: source.attributes?.[i] ?? null };
     }
   }
   return best;

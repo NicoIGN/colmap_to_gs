@@ -10,6 +10,20 @@ function near(actual, expected, epsilon = 1e-6) {
   actual.forEach((value, i) => assert.ok(Math.abs(value - expected[i]) < epsilon, `${actual} ≠ ${expected}`));
 }
 
+test("findVertexAtPixel renvoie les attributs du sommet trouvé", () => {
+  const positions = new Float32Array([0, 0, -10, 5, 0, -10]);
+  const attributes = [{ nom: "a" }, { nom: "b" }];
+  const hit = findVertexAtPixel({
+    sources: [{ label: "vecteur", positions, matrix: IDENTITY, attributes }],
+    camera: CAMERA, px: 400, py: 300, radiusPx: 8, ...SIZE,
+  });
+  assert.deepEqual(hit.attributes, { nom: "a" });
+  assert.equal(findVertexAtPixel({
+    sources: [{ label: "LiDAR", positions, matrix: IDENTITY }],
+    camera: CAMERA, px: 400, py: 300, radiusPx: 8, ...SIZE,
+  }).attributes, null);
+});
+
 test("pivot au centre de vue : médiane des profondeurs proches du clic", () => {
   const positions = new Float32Array([0, 0, -10, 1, 0, -10, 0, 0, -12]);
   const pivot = findPivotAtPixel({

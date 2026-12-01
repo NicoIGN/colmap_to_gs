@@ -135,7 +135,7 @@ const POINT_RADIUS_DEFAULT = 0.25 / 3;
 export const DEFAULT_POINT_SIZE = 2;
 
 // Emprise et positions relatives au centre, en float64 puis float32 (comme le LiDAR).
-function buildSource(name, epsg, polylines, points) {
+function buildSource(name, epsg, polylines, points, pointAttributes = []) {
   const segments = polylinesToSegments(polylines);
   const vertexCount = segments.length / 3;
   const pointCount = points.length / 3;
@@ -158,7 +158,7 @@ function buildSource(name, epsg, polylines, points) {
   for (let i = 0; i < points.length; i++) pointRel[i] = points[i] - centre[i % 3];
   const span = hasData ? Math.max(...min.map((v, axis) => max[axis] - v)) : 0;
   const radius = span > 0 ? span * POINT_RADIUS_RATIO : POINT_RADIUS_DEFAULT;
-  return { name, epsg, centre, rel, count: vertexCount, pointRel, pointCount, radius };
+  return { name, epsg, centre, rel, count: vertexCount, pointRel, pointCount, radius, pointAttributes };
 }
 
 // Une sphère centrée sur chaque point, en coordonnées monde (même transformation que les lignes).
@@ -282,11 +282,13 @@ export function createGpkgLayer({ app, setStatus, getFlipUp, getGeoref, adoptFra
     if (!hasLines && !hasPoints) return placement;
 
     const positionSets = [];
+    const pivotAttributes = [];
     const meshes = [];
     let pointMesh = null;
     if (hasLines) {
       const linePositions = worldPositions(child.source, placement);
       positionSets.push(linePositions);
+      pivotAttributes.push(null);
       const lineMesh = new pc.Mesh(app.graphicsDevice);
       lineMesh.setPositions(linePositions);
       lineMesh.update(pc.PRIMITIVE_LINES, true);
@@ -294,12 +296,14 @@ export function createGpkgLayer({ app, setStatus, getFlipUp, getGeoref, adoptFra
     }
     if (hasPoints) {
       positionSets.push(worldPositions({ rel: child.source.pointRel, count: child.source.pointCount }, placement));
+      pivotAttributes.push(child.source.pointAttributes);
       const radius = (child.source.radius * pointSize) / DEFAULT_POINT_SIZE;
       pointMesh = buildSphereMesh(app, child.source, placement, radius);
       meshes.push(pointMesh);
     }
     child.bounds = colmapBounds(positionSets, false);
     child.pivotPositions = positionSets;
+    child.pivotAttributes = pivotAttributes;
 
     const material = makeUnlitMaterial(wireColor);
     const sphereMaterial = pointMesh ? makeSphereMaterial(wireColor) : null;
@@ -382,7 +386,7 @@ export function createGpkgLayer({ app, setStatus, getFlipUp, getGeoref, adoptFra
     let vertexBudget = MAX_VERTICES;
 
     for (const table of drawable) {
-      const source = buildSource(table.name, table.epsg, table.polylines, table.points);
+      const source = buildSource(table.name, table.epsg, table.polylines, table.points, table.pointAttributes);
       const keptLines = Math.min(source.count, vertexBudget);
       if (keptLines < source.count) {
         truncated = true;
@@ -395,6 +399,7 @@ export function createGpkgLayer({ app, setStatus, getFlipUp, getGeoref, adoptFra
         truncated = true;
         source.pointRel = source.pointRel.subarray(0, keptPoints * 3);
         source.pointCount = keptPoints;
+        source.pointAttributes = source.pointAttributes.slice(0, keptPoints);
       }
       vertexBudget -= keptPoints * SPHERE_VERTICES;
       const parts = [];
@@ -464,8 +469,13 @@ export function createGpkgLayer({ app, setStatus, getFlipUp, getGeoref, adoptFra
       for (const layer of layers.values()) {
         for (const child of layer.children) {
           if (!child.root?.enabled || !child.pivotPositions) continue;
-          for (const positions of child.pivotPositions) {
-            sources.push({ label: "vecteur", positions, entity: child.root });
+          for (const [index, positions] of child.pivotPositions.entries()) {
+            sources.push({
+              label: "vecteur",
+              positions,
+              entity: child.root,
+              attributes: child.pivotAttributes?.[index] ?? null,
+            });
           }
         }
       }

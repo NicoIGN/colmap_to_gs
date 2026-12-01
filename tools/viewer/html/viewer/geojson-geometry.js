@@ -36,17 +36,25 @@ function collectGeometry(geometry, out, points) {
 }
 
 // Tables équivalentes à celles du GeoPackage : une seule couche nommée d'après le fichier.
+// pointAttributes[i] : propriétés de l'entité qui a fourni le point i (tableau parallèle à points).
 export function readGeojsonLayers(text, name) {
   const geojson = JSON.parse(text);
   const epsg = epsgOf(geojson);
   const polylines = [];
   const points = [];
+  const pointAttributes = [];
+  const collect = (feature) => {
+    const before = points.length / 3;
+    collectGeometry(feature.geometry, polylines, points);
+    const properties = feature.properties ?? {};
+    for (let i = before; i < points.length / 3; i++) pointAttributes.push(properties);
+  };
   if (geojson.type === "FeatureCollection") {
-    for (const feature of geojson.features ?? []) collectGeometry(feature.geometry, polylines, points);
+    for (const feature of geojson.features ?? []) collect(feature);
   } else if (geojson.type === "Feature") {
-    collectGeometry(geojson.geometry, polylines, points);
+    collect(geojson);
   } else {
-    collectGeometry(geojson, polylines, points);
+    collect({ geometry: geojson });
   }
-  return [{ name, epsg, polylines, points }];
+  return [{ name, epsg, polylines, points, pointAttributes }];
 }

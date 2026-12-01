@@ -22,6 +22,7 @@ import { createLayerManager } from "./viewer/layers.js";
 import { createGpsLayer } from "./viewer/gps-layer.js";
 import { createLidarLayer } from "./viewer/lidar-layer.js";
 import { findPivotAtPixel, findVertexAtPixel } from "./viewer/pivot.js";
+import { createFeaturePanel } from "./viewer/feature-panel.js";
 import { setOverlayOcclusion } from "./viewer/overlay-depth.js";
 import { createGpkgLayer, DEFAULT_WIRE_COLOR } from "./viewer/gpkg-layer.js";
 import { createCityJsonLayer } from "./viewer/cityjson-layer.js";
@@ -1217,6 +1218,50 @@ async function selectPivotAtPixel(clientX, clientY) {
   return true;
 }
 
+const FEATURE_HOVER_DELAY_MS = 500;
+const FEATURE_HOVER_RADIUS_PX = 8;
+
+// Attributs affichés après un survol immobile de FEATURE_HOVER_DELAY_MS sur un point vectoriel.
+const featurePanel = createFeaturePanel(container);
+let featureTimer = null;
+let featureEvent = null;
+
+function hideFeaturePanel() {
+  clearTimeout(featureTimer);
+  featureTimer = null;
+  featurePanel.hide();
+}
+
+canvas.addEventListener("pointermove", (event) => {
+  hideFeaturePanel();
+  if (event.buttons) return;
+  featureEvent = { clientX: event.clientX, clientY: event.clientY };
+  featureTimer = setTimeout(() => {
+    featureTimer = null;
+    if (!cameraEntity) return;
+    const rect = canvas.getBoundingClientRect();
+    const px = featureEvent.clientX - rect.left;
+    const py = featureEvent.clientY - rect.top;
+    const hit = findVertexAtPixel({
+      sources: collectPivotSources().filter((source) => source.attributes),
+      camera: {
+        matrix: cameraEntity.getWorldTransform().data,
+        fov: cameraEntity.camera.fov,
+        horizontalFov: cameraEntity.camera.horizontalFov,
+      },
+      px,
+      py,
+      width: rect.width,
+      height: rect.height,
+      radiusPx: FEATURE_HOVER_RADIUS_PX,
+    });
+    if (!hit?.attributes) return;
+    const containerRect = container.getBoundingClientRect();
+    featurePanel.show(hit.attributes, featureEvent.clientX - containerRect.left, featureEvent.clientY - containerRect.top);
+  }, FEATURE_HOVER_DELAY_MS);
+});
+canvas.addEventListener("pointerleave", hideFeaturePanel);
+
 function collectPivotSources() {
   const layers = [lidarLayer, colmapLayer, gpkgLayer, cityLayer];
   return layers.flatMap((layer) =>
@@ -1224,6 +1269,7 @@ function collectPivotSources() {
       label: source.label,
       positions: source.positions,
       matrix: source.entity.getWorldTransform().data,
+      attributes: source.attributes,
     }))
   );
 }

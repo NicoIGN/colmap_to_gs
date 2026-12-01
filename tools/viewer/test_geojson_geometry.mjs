@@ -2,6 +2,20 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readGeojsonLayers } from "./html/viewer/geojson-geometry.js";
 
+test("chaque point garde les propriétés de son entité", () => {
+  const text = JSON.stringify({
+    type: "FeatureCollection",
+    features: [
+      { type: "Feature", properties: { nom: "A" }, geometry: { type: "MultiPoint", coordinates: [[0, 0], [1, 1]] } },
+      { type: "Feature", properties: { nom: "B" }, geometry: { type: "LineString", coordinates: [[0, 0], [1, 2]] } },
+      { type: "Feature", properties: { nom: "C" }, geometry: { type: "Point", coordinates: [5, 5] } },
+    ],
+  });
+  const [layer] = readGeojsonLayers(text, "t.geojson");
+  assert.equal(layer.points.length / 3, 3);
+  assert.deepEqual(layer.pointAttributes, [{ nom: "A" }, { nom: "A" }, { nom: "C" }]);
+});
+
 test("une FeatureCollection donne une couche WGS84 avec lignes et contours", () => {
   const text = JSON.stringify({
     type: "FeatureCollection",
