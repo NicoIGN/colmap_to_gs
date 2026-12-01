@@ -102,11 +102,24 @@ class GeorefPositionsTest(unittest.TestCase):
         np.testing.assert_allclose(centers, target, atol=1e-6)
         self.assertEqual(json.loads((output / "georef_stats.json").read_text())["alignment"], "vertical")
 
-    def test_inconsistent_positions_are_rejected(self):
+    def test_outlier_image_is_reported_without_blocking(self):
         sparse, output = self.root / "sparse", self.root / "georef"
         write_sparse(sparse, self.local)
         bad = self.target.copy()
         bad[0] += [200, 0, 0]
+        with contextlib.redirect_stdout(io.StringIO()):
+            run(sparse, output, self.write_positions(bad), 2154, 20.0, mode="align")
+        stats = json.loads((output / "georef_stats.json").read_text())
+        self.assertEqual(stats["outlier_images"], ["p0.jpg"])
+        self.assertEqual(stats["inlier_count"], len(self.local) - 1)
+        kept = pycolmap.Reconstruction(str(output))
+        self.assertEqual(sorted(image.name for image in kept.images.values()), ["p1.jpg", "p2.jpg", "p3.jpg", "p4.jpg"])
+
+    def test_too_few_inliers_are_rejected(self):
+        sparse, output = self.root / "sparse", self.root / "georef"
+        write_sparse(sparse, self.local)
+        bad = self.target.copy()
+        bad[:3] += [200, 0, 0]
         with self.assertRaisesRegex(ValueError, "Recalage incohérent"):
             run(sparse, output, self.write_positions(bad), 2154, 20.0)
         self.assertFalse((output / "georef_stats.json").exists())

@@ -60,6 +60,12 @@ MIN_SPREAD_RATIO = 0.05
 MAX_METHOD_GAP_RATIO = 0.05
 # Translation maximale (m) du sparse par rapport aux positions d'entrée, en mode check.
 MAX_SHIFT_M = 0.5
+# Consensus minimal (images sous --max-error) pour accepter le recalage : au moins MIN_INLIERS et
+# MIN_INLIER_RATIO des images. Un échantillon de 3 positions définit toujours une similitude exacte,
+# d'où un minimum supérieur à 3.
+MIN_INLIERS = 4
+MIN_INLIER_RATIO = 0.5
+RANSAC_ITERATIONS = 200
 
 
 def method_gap(local, free_sim, vertical_sim):
@@ -67,6 +73,22 @@ def method_gap(local, free_sim, vertical_sim):
     gap = float(np.max(np.linalg.norm(apply_sim(local, free_sim) - apply_sim(local, vertical_sim), axis=1)))
     tilt = math.degrees(math.acos(min(1.0, max(-1.0, float(free_sim[1][2, 2])))))
     return gap, tilt
+
+
+def ransac_inliers(local, target, fit, threshold):
+    """Plus grand consensus (erreur ≤ threshold) obtenu depuis des échantillons de 3 positions."""
+    rng = np.random.default_rng(0)
+    best = np.zeros(len(local), dtype=bool)
+    for _ in range(RANSAC_ITERATIONS):
+        pick = rng.choice(len(local), 3, replace=False)
+        try:
+            sim = fit(local[pick], target[pick])
+        except (ValueError, np.linalg.LinAlgError):
+            continue
+        mask = np.linalg.norm(apply_sim(local, sim) - target, axis=1) <= threshold
+        if mask.sum() > best.sum():
+            best = mask
+    return best
 
 
 def fit_vertical_sim(local, target):
@@ -118,31 +140,40 @@ def run(sparse, output, positions_path, epsg, max_error, mode="check"):
         raise ValueError("Positions confondues : recalage impossible.")
     if spread[1] < MIN_SPREAD_RATIO * spread[0] or spread[2] < MIN_SPREAD_RATIO * spread[0]:
         alignment = "vertical"
-        sim = fit_vertical_sim(local, target)
+        fit = fit_vertical_sim
     else:
         alignment = "sim3"
         for points in (local, target):
             singular = np.linalg.svd(points - points.mean(axis=0), compute_uv=False)
             if singular[0] <= 0 or singular[1] < singular[0] * 1e-6:
                 raise ValueError("Trajectoire des positions ou du SfM quasi rectiligne : recalage ambigu.")
-        sim = robust_sim3(local, target)
+        fit = robust_sim3
+    consensus = ransac_inliers(local, target, fit, max_error)
+    if int(consensus.sum()) < max(MIN_INLIERS, MIN_INLIER_RATIO * len(names)):
+        raise ValueError(f"Recalage incohérent : {int(consensus.sum())} image(s) sous {max_error} m "
+                         f"sur {len(names)} (minimum {max(MIN_INLIERS, MIN_INLIER_RATIO * len(names)):.0f} requises).")
+    sim = fit(local[consensus], target[consensus])
     report_check = {}
     if alignment == "sim3":
-        gap, tilt = method_gap(local, sim, fit_vertical_sim(local, target))
+        gap, tilt = method_gap(local[consensus], sim, fit_vertical_sim(local[consensus], target[consensus]))
         gap_ratio = float(gap / spread[0])
         report_check = {"method_gap_m": gap, "method_gap_ratio": gap_ratio, "vertical_tilt_deg": tilt,
                         "method_gap_alert": bool(gap_ratio > MAX_METHOD_GAP_RATIO)}
     residuals = np.linalg.norm(apply_sim(local, sim) - target, axis=1)
-    rmse = float(np.sqrt(np.mean(residuals ** 2)))
-    maximum = float(residuals.max())
-    if not math.isfinite(rmse) or maximum > max_error:
-        raise ValueError(f"Recalage incohérent : erreur maximale {maximum:.2f} m (> {max_error} m).")
+    inliers = residuals <= max_error
+    outliers = [name for name, ok in zip(names, inliers) if not ok]
+    rmse = float(np.sqrt(np.mean(residuals[inliers] ** 2)))
+    maximum = float(residuals[inliers].max())
     shift = float(np.linalg.norm(sim[2]))
     if mode == "check" and shift >= MAX_SHIFT_M:
         raise ValueError(f"SfM décalé de {shift:.2f} m par rapport aux positions (≥ {MAX_SHIFT_M} m) : "
                          "passer GEOREF_POSITIONS_MODE=align pour recaler.")
     if mode == "align":
         model.transform(pycolmap.Sim3d(sim[0], pycolmap.Rotation3d(sim[1]), sim[2]))
+        discarded = [image for image in model.images.values()
+                     if image.has_pose and match_position(image.name, positions) in outliers]
+        for image in discarded:
+            model.deregister_frame(image.frame_id)
     if output is None:
         print(f"[GPS] Contrôle positions : décalage {shift:.2f} m, RMS {rmse:.2f} m.", flush=True)
         return
@@ -153,11 +184,15 @@ def run(sparse, output, positions_path, epsg, max_error, mode="check"):
            "origin_lat_lon_height": list(origin), "origin_projected": projection_reference(list(origin), epsg),
            "altitude_georeferenced": True}
     report = {"status": "georeferenced", "mode": mode, "alignment": alignment,
-              "position_count": len(names), "rmse_m": rmse, "max_error_m": maximum, "shift_m": shift,
+              "position_count": len(names), "inlier_count": int(inliers.sum()), "outlier_images": outliers,
+              "rmse_m": rmse, "max_error_m": maximum, "shift_m": shift,
               "output_reference": ref, **report_check}
     (output / "georef_stats.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
-    print(f"[GPS] Recalage positions ({alignment}) : {len(names)} images, RMS {rmse:.2f} m ; repère ENU local.",
-          flush=True)
+    print(f"[GPS] Recalage positions ({alignment}) : {int(inliers.sum())}/{len(names)} inliers, "
+          f"RMS {rmse:.2f} m ; repère ENU local.", flush=True)
+    if outliers:
+        print(f"[GPS][ALERTE] {len(outliers)} image(s) au-delà de {max_error} m, exclues du contrôle : "
+              f"{', '.join(outliers[:5])}{' ...' if len(outliers) > 5 else ''}", flush=True)
     if report_check.get("method_gap_alert"):
         print(f"[GPS][ALERTE] Recalage libre et recalage à verticale imposée divergent : écart "
               f"{report_check['method_gap_m']:.2f} m ({report_check['method_gap_ratio'] * 100:.1f} % de l'étalement), "
@@ -171,7 +206,8 @@ def main():
     parser.add_argument("--output", type=Path, help="Sortie géoréférencée ; absente en contrôle seul")
     parser.add_argument("--positions", type=Path, required=True)
     parser.add_argument("--epsg", type=int, default=2154)
-    parser.add_argument("--max-error", type=float, default=20.0, help="Erreur maximale admise (mètres)")
+    parser.add_argument("--max-error", type=float, default=20.0,
+                        help="Erreur admise par image (mètres) : au-delà, l'image est un outlier signalé")
     parser.add_argument("--mode", choices=("check", "align"), default="check",
                         help="check : refuse un SfM décalé de plus de 0,5 m, sortie inchangée ; "
                              "align : recale le SfM sur les positions")
