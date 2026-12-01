@@ -453,6 +453,10 @@ prepare_blocks() {
   elif [[ -f "$SFM_DIR/sfm_mask_policy.json" ]]; then
     die "Ce SfM utilise des masques : conserver SFM_MASKS=on ou choisir un nouveau workspace."
   fi
+  if [[ -n "${IMAGE_MASK:-}" ]]; then
+    count_masks() { find -L "$1" -type f 2>/dev/null | wc -l; }
+    echo "[masques] IMAGE_MASK pris en compte : $IMAGE_MASK ; SfM : $(count_masks "$OUTPUT_DIR/feature_masks") masque(s), entraînement : $(count_masks "$OUTPUT_DIR/train_masks") masque(s)"
+  fi
   if [[ "$COLMAP_METHOD" == hloc ]]; then
     local hloc_raw="$SFM_DIR/hloc/sparse/0"
     check_hloc_policy prepare
