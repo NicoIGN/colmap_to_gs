@@ -210,7 +210,7 @@ def main():
     parser.add_argument("--output", type=Path, help="Sortie géoréférencée ; absente en contrôle seul")
     parser.add_argument("--positions", type=Path, required=True)
     parser.add_argument("--crs", dest="epsg", type=epsg_code, default=2154)
-    parser.add_argument("--max-error", type=float, default=20.0,
+    parser.add_argument("--max-error", type=float, default=5.0,
                         help="Erreur admise par image (mètres) : au-delà, l'image est un outlier signalé")
     parser.add_argument("--mode", choices=("check", "align"), default="check",
                         help="check : refuse un SfM décalé de plus de 0,5 m, sortie inchangée ; "

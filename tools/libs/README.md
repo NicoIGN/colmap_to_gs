@@ -244,7 +244,7 @@ GEOREF_POSITIONS_MODE="check"
 
 Si `GEOREF_GPX_FILE` est absent ou vide et que `SFM_SP_METRIC_POSITIONS` existe,
 le mode `positions` est utilisé (recalage sur les positions métriques, sans GPX).
-Le recalage est estimé par consensus : les images dont l'erreur dépasse `--max-error` (20 m) sont
+Le recalage est estimé par consensus : les images dont l'erreur dépasse `--max-error` (5 m) sont
 signalées ; en `align`, elles sont retirées du sparse écrit. Il faut au moins 4 images et 50 % des images en consensus.
 Sinon, les coordonnées EXIF GPS sont utilisées automatiquement lorsqu'au moins deux
 images en possèdent ; fiona et pyproj ne sont alors pas nécessaires.
