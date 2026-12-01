@@ -135,7 +135,7 @@ const POINT_RADIUS_DEFAULT = 0.25 / 3;
 export const DEFAULT_POINT_SIZE = 2;
 
 // Emprise et positions relatives au centre, en float64 puis float32 (comme le LiDAR).
-function buildSource(name, epsg, polylines, points, pointAttributes = []) {
+function buildSource(name, epsg, polylines, points, pointAttributes = [], enu = false) {
   const segments = polylinesToSegments(polylines);
   const vertexCount = segments.length / 3;
   const pointCount = points.length / 3;
@@ -158,7 +158,7 @@ function buildSource(name, epsg, polylines, points, pointAttributes = []) {
   for (let i = 0; i < points.length; i++) pointRel[i] = points[i] - centre[i % 3];
   const span = hasData ? Math.max(...min.map((v, axis) => max[axis] - v)) : 0;
   const radius = span > 0 ? span * POINT_RADIUS_RATIO : POINT_RADIUS_DEFAULT;
-  return { name, epsg, centre, rel, count: vertexCount, pointRel, pointCount, radius, pointAttributes };
+  return { name, epsg, enu, centre, rel, count: vertexCount, pointRel, pointCount, radius, pointAttributes };
 }
 
 // Une sphère centrée sur chaque point, en coordonnées monde (même transformation que les lignes).
@@ -386,7 +386,7 @@ export function createGpkgLayer({ app, setStatus, getFlipUp, getGeoref, adoptFra
     let vertexBudget = MAX_VERTICES;
 
     for (const table of drawable) {
-      const source = buildSource(table.name, table.epsg, table.polylines, table.points, table.pointAttributes);
+      const source = buildSource(table.name, table.epsg, table.polylines, table.points, table.pointAttributes, table.enu);
       const keptLines = Math.min(source.count, vertexBudget);
       if (keptLines < source.count) {
         truncated = true;

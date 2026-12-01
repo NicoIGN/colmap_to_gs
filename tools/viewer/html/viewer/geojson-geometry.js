@@ -40,6 +40,8 @@ function collectGeometry(geometry, out, points) {
 export function readGeojsonLayers(text, name) {
   const geojson = JSON.parse(text);
   const epsg = epsgOf(geojson);
+  // Repère ENU local (positions_to_geojson --crs ENU / --gauge) : coordonnées en mètres autour de l'origine du géoréférencement.
+  const enu = geojson.crs?.properties?.name === "local_ENU";
   const polylines = [];
   const points = [];
   const pointAttributes = [];
@@ -56,5 +58,5 @@ export function readGeojsonLayers(text, name) {
   } else {
     collect({ geometry: geojson });
   }
-  return [{ name, epsg, polylines, points, pointAttributes }];
+  return [{ name, epsg: enu ? null : epsg, enu, polylines, points, pointAttributes }];
 }

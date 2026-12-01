@@ -1,7 +1,7 @@
 import * as pc from "playcanvas";
 import { colmapBounds, makePointMesh, setMeshHighlight } from "./colmap.js";
 import { classColor, decodePointRecord, parseLasHeader } from "./las-header.js";
-import { createProjectedFrame, layerPlacement } from "./georef.js";
+import { createEnuFrame, createProjectedFrame, layerPlacement } from "./georef.js";
 
 export const LAZ_PERF_URL = "https://cdn.jsdelivr.net/npm/laz-perf@0.0.7/lib/web/laz-perf.js";
 export const MAX_DISPLAY_POINTS = 2_000_000;
@@ -190,6 +190,17 @@ export function frameFor(source, georef, adoptFrame) {
 export function placementFor(source, view) {
   if (!view) {
     return { mode: "local", note: "Aucun géoréférencement : nuage centré à l’origine." };
+  }
+  if (source.enu) {
+    if (!view.originGeographic) {
+      return { mode: "local", note: "ENU sans origine géographique de la vue : nuage centré à l’origine." };
+    }
+    // Coordonnées ENU locales → repère de la vue ; les points restent relatifs au centre (rel + centre).
+    const toView = layerPlacement(view, createEnuFrame(view.epsg, view.originGeographic));
+    const centre = source.centre;
+    const origin = toView.origin.map((value, axis) =>
+      value + toView.linear[axis].reduce((sum, coefficient, k) => sum + coefficient * centre[k], 0));
+    return { mode: "georef", note: "Repère ENU local (origine du géoréférencement).", origin, linear: toView.linear };
   }
   if (!source.epsg) {
     return { mode: "local", note: "CRS absent du LAZ : nuage centré à l’origine." };

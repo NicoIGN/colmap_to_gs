@@ -16,6 +16,18 @@ test("chaque point garde les propriétés de son entité", () => {
   assert.deepEqual(layer.pointAttributes, [{ nom: "A" }, { nom: "A" }, { nom: "C" }]);
 });
 
+test("un GeoJSON en repère local_ENU garde ses coordonnées en mètres (pas de CRS)", () => {
+  const text = JSON.stringify({
+    type: "FeatureCollection",
+    crs: { type: "name", properties: { name: "local_ENU" } },
+    features: [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [73.3, 111.2, 1] } }],
+  });
+  const [layer] = readGeojsonLayers(text, "enu.geojson");
+  assert.equal(layer.enu, true);
+  assert.equal(layer.epsg, null);
+  assert.deepEqual(layer.points, [73.3, 111.2, 1]);
+});
+
 test("une FeatureCollection donne une couche WGS84 avec lignes et contours", () => {
   const text = JSON.stringify({
     type: "FeatureCollection",
