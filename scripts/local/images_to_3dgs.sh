@@ -250,7 +250,9 @@ prepare() {
     "$PYTHON_BIN" "$repo_root/tools/sfm/colmap_split_blocks.py" \
       --input "$sparse" --output "$blocks" --num-blocks "$SPLIT_NUM_BLOCKS" \
       --overlap-max-fraction "$SPLIT_OVERLAP_MAX_FRACTION" --export-binary
+    blocks_record_split_source "$blocks" "$sparse"
   fi
+  blocks_check_split_source "$blocks" "$sparse"
   "$PYTHON_BIN" - "$blocks/manifest.json" "$SPLIT_NUM_BLOCKS" <<'PY'
 import json, sys
 from pathlib import Path

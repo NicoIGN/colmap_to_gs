@@ -534,6 +534,7 @@ prepare_blocks() {
   fi
   pipeline_report_phase "découpage COLMAP"
   if [[ -s "$BLOCKS_DIR/manifest.json" ]]; then
+    blocks_check_split_source "$BLOCKS_DIR" "$split_input"
     block_count="$("$PYTHON_BIN" - "$BLOCKS_DIR/manifest.json" <<'PY'
 import json
 import sys
@@ -566,6 +567,7 @@ PY
       --export-binary \
       --overlap-max-fraction "$SPLIT_OVERLAP_MAX_FRACTION"
     [[ -s "$BLOCKS_DIR/manifest.json" ]] || die "Le découpeur n'a pas produit manifest.json."
+    blocks_record_split_source "$BLOCKS_DIR" "$split_input"
   fi
 }
 if [[ "$mode" != block ]]; then
