@@ -175,11 +175,24 @@ def iter_positions(input_file):
                 yield line_number, line, exc
 
 
+def read_gauge_origin(gauge_path):
+    """Origine (lat, lon, alt) du repère ENU d'un gauge.txt, même lecture que splat_metadata.load_gauge_reference."""
+    values = {}
+    for raw in Path(gauge_path).read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if line and not line.startswith("#"):
+            key, _, value = line.partition(" ")
+            values[key] = value.strip()
+    if not {"origin_lat", "origin_lon"} <= values.keys():
+        raise ValueError(f"origin_lat / origin_lon absents de {gauge_path}")
+    return float(values["origin_lat"]), float(values["origin_lon"]), float(values.get("origin_alt", 0))
+
+
 def convert(input_file, output_file, target_crs="EPSG:2154", fmt="geojson",
-            images_dir=None, image_url_prefix=None, image_max_size=800, enu_origin=None):
-    enu = target_crs.upper() == "ENU"
+            images_dir=None, image_url_prefix=None, image_max_size=800, enu_origin=None, gauge=None):
+    enu = target_crs.upper() == "ENU" or gauge is not None
     if enu:
-        origin = enu_origin or read_header_origin(Path(input_file))
+        origin = enu_origin or (read_gauge_origin(gauge) if gauge else None) or read_header_origin(Path(input_file))
         if origin is None:
             print("[ERREUR] --crs ENU nécessite l'origine du repère COLMAP (--enu-origin, ou en-tête du fichier).",
                   file=sys.stderr)
@@ -277,8 +290,11 @@ def main():
     parser.add_argument("-o", "--output", default=None, help="Fichier GeoJSON de sortie")
     parser.add_argument("--crs", default="EPSG:2154",
                         help="CRS cible pour GeoJSON (défaut : Lambert-93) ; ENU = coordonnées locales Est/Nord/Haut")
+    parser.add_argument("--gauge", default=None,
+                        help="gauge.txt du SfM géoréférencé : origine du repère ; active la sortie ENU "
+                             "(même repère que le sparse COLMAP)")
     parser.add_argument("--enu-origin", type=parse_enu_origin, default=None,
-                        help="--crs ENU : origine lat,lon,hauteur du repère COLMAP (gauge.txt) ; "
+                        help="--crs ENU : origine lat,lon,hauteur du repère COLMAP ; "
                              "prioritaire sur l'en-tête du fichier, requise sinon")
     parser.add_argument("--format", choices=["geojson", "kml", "kmz"], default="geojson",
                         help="Format de sortie (kml/kmz : WGS84, importable dans Google Maps / Earth)")
@@ -289,6 +305,10 @@ def main():
     parser.add_argument("--image-max-size", type=int, default=800,
                         help="kmz : côté max des images embarquées en px (0 = copie d'origine)")
     args = parser.parse_args()
+    if args.gauge and args.crs.upper() not in ("EPSG:2154", "ENU"):
+        parser.error("--gauge exporte dans le repère ENU : ne pas combiner avec --crs")
+    if args.gauge and args.format != "geojson":
+        parser.error("--gauge nécessite --format geojson")
     if args.images_dir and args.format == "geojson":
         parser.error("--images-dir nécessite --format kml ou kmz")
     if args.image_url_prefix and args.format != "kml":
@@ -296,7 +316,7 @@ def main():
 
     output = args.output or str(Path(args.input).with_suffix(f".{args.format}"))
     sys.exit(convert(args.input, output, args.crs, args.format, args.images_dir,
-                     args.image_url_prefix, args.image_max_size, args.enu_origin))
+                     args.image_url_prefix, args.image_max_size, args.enu_origin, args.gauge))
 
 
 if __name__ == "__main__":
