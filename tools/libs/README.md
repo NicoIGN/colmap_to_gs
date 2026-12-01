@@ -240,6 +240,8 @@ GEOREF_CRS="EPSG:2154"
 GEOREF_ALLOW_UNCERTAIN="false"
 # Avec SFM_SP_METRIC_POSITIONS : check (défaut) refuse un SfM décalé de plus de 0,5 m ; align recale.
 GEOREF_POSITIONS_MODE="check"
+# Erreur maximale admise par image (m) : au-delà, image signalée comme outlier (retirée en align).
+GEOREF_POSITIONS_MAX_ERROR="5"
 ```
 
 Si `GEOREF_GPX_FILE` est absent ou vide et que `SFM_SP_METRIC_POSITIONS` existe,

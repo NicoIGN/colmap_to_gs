@@ -140,6 +140,7 @@ load_config() {
   GEOREF_CRS="${GEOREF_CRS:-EPSG:2154}"
   GEOREF_ALLOW_UNCERTAIN="${GEOREF_ALLOW_UNCERTAIN:-false}"
   GEOREF_POSITIONS_MODE="${GEOREF_POSITIONS_MODE:-check}"
+  GEOREF_POSITIONS_MAX_ERROR="${GEOREF_POSITIONS_MAX_ERROR:-5}"
   SFM_MASKS="${SFM_MASKS:-on}"
   TRAIN_MASKS="${TRAIN_MASKS:-on}"
   SFM_MASKS_DIR="${SFM_MASKS_DIR:-}"
@@ -288,6 +289,8 @@ load_config() {
   fi
   config_choice GEOREF_ALLOW_UNCERTAIN "$GEOREF_ALLOW_UNCERTAIN" 'true|false'
   config_choice GEOREF_POSITIONS_MODE "$GEOREF_POSITIONS_MODE" 'check|align'
+  awk -v x="$GEOREF_POSITIONS_MAX_ERROR" 'BEGIN { exit !(x ~ /^[0-9]+([.][0-9]+)?$/ && x + 0 > 0) }' ||
+    config_error "GEOREF_POSITIONS_MAX_ERROR='$GEOREF_POSITIONS_MAX_ERROR' doit être un nombre strictement positif (mètres)."
   config_choice GEOREF_FROM_EXIF "$GEOREF_FROM_EXIF" 'true|false'
   config_crs GEOREF_CRS "$GEOREF_CRS"
   if [[ -n "$GEOREF_GPX_FILE" ]]; then

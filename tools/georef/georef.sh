@@ -58,7 +58,8 @@ georef_run() {
       ;;
     positions)
       "$PYTHON_BIN" "$repo_root/tools/georef/georef_positions.py" --sparse "$input" --output "$output" \
-        --positions "$SFM_SP_METRIC_POSITIONS" --crs "$GEOREF_CRS" --mode "$GEOREF_POSITIONS_MODE"
+        --positions "$SFM_SP_METRIC_POSITIONS" --crs "$GEOREF_CRS" --mode "$GEOREF_POSITIONS_MODE" \
+        --max-error "$GEOREF_POSITIONS_MAX_ERROR"
       "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$output"
       ;;
   esac
@@ -79,7 +80,8 @@ georef_check() {
       ;;
     positions)
       "$PYTHON_BIN" "$repo_root/tools/georef/georef_positions.py" --sparse "$input" \
-        --positions "$SFM_SP_METRIC_POSITIONS" --crs "$GEOREF_CRS" --mode check
+        --positions "$SFM_SP_METRIC_POSITIONS" --crs "$GEOREF_CRS" --mode check \
+        --max-error "$GEOREF_POSITIONS_MAX_ERROR"
       ;;
   esac
 }
