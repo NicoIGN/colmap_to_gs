@@ -1196,9 +1196,8 @@ if "--wait" in args:
         self.assertNotIn("root.jpg.sha256", result.stdout + result.stderr)
         Image.new("L", (2, 2), 0).save(mask)
         result = self.run_pipeline("--phase", "merge")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("settings.SFM_MASKS_external_mask_stamps.root.jpg.sha256",
-                      result.stdout + result.stderr)
+        self.assertNotIn("Images ou paramètres SfM/masques/GPX modifiés", result.stdout + result.stderr)
+        self.assertIn("Splat brut absent", result.stdout + result.stderr)
 
     def test_external_masks_are_reused_for_new_sfm_workspace(self):
         self.append('SFM_MASKS_LABELS="sky"\nTRAIN_MASKS_LABELS="sky"')
@@ -1255,13 +1254,13 @@ if "--wait" in args:
         self.assertEqual(len(generated), 1)
         self.assertTrue((self.output / "feature_masks/masks.json").exists())
 
-    def test_training_policy_change_refuses_reuse_with_independent_sfm(self):
+    def test_training_policy_change_does_not_block_merge(self):
         self.append('SFM_MASKS_LABELS=sky')
         self.assert_ok(self.run_pipeline("--phase", "prepare"))
         self.append('TRAIN_MASKS_CONFIDENCE=0.8')
         result = self.run_pipeline("--phase", "merge")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("choisir un nouvel OUTPUT_DIR", result.stdout + result.stderr)
+        self.assertNotIn("Images ou paramètres SfM/masques/GPX modifiés", result.stdout + result.stderr)
+        self.assertIn("Splat brut absent", result.stdout + result.stderr)
 
     def test_missing_block_prevents_fusion(self):
         self.assert_ok(self.run_pipeline("--phase", "prepare"))
