@@ -18,7 +18,7 @@ class SfmRecoveryTest(unittest.TestCase):
             ("truncated", 139, False, 139),
             ("empty", 139, False, 139),
             ("valid", 139, True, 139),
-            ("valid", 3, False, 3),
+            ("valid", 3, False, 0),
             ("valid", 4, False, 4),
         ):
             with self.subTest(kind=kind, status=status, previous=previous):
@@ -56,9 +56,11 @@ class SfmRecoveryTest(unittest.TestCase):
                         capture_output=True, text=True, timeout=30,
                     )
                     self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
-                    if expected == 0:
+                    if expected == 0 and status == 139:
                         self.assertIn("Poursuite avec ce modèle", result.stderr)
                         self.assertIn("1 caméras, 1 images, 1 points", result.stdout)
+                    elif expected == 0:
+                        self.assertIn("Modèle(s) partiel(s) écrit(s) (code 3)", result.stderr)
 
     def test_panoramax_360_dataset_uses_equirectangular_and_refuses_opencv_override(self):
         for extra, expected in (([], "equirectangular"), (["--camera-model", "opencv"], None)):
