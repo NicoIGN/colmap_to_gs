@@ -1,8 +1,8 @@
 diff --git a/src/sfm/Pipeline.cpp b/src/sfm/Pipeline.cpp
-index 6233878..87b3f20 100644
+index a8ed33b4..7a9c85d5 100644
 --- a/src/sfm/Pipeline.cpp
 +++ b/src/sfm/Pipeline.cpp
-@@ -562,7 +562,8 @@ MetricGpsEvidence metricGpsEvidence(const SfmConfig& cfg, const SensorCaptures&
+@@ -476,7 +476,8 @@ MetricGpsEvidence metricGpsEvidence(const SfmConfig& cfg, const SensorCaptures&
              continue;
          if (exifPrefixCovers(cfg.exif_gps_off, relativeTo(it->path(), imagedir).generic_string()))
              continue;
@@ -12,7 +12,7 @@ index 6233878..87b3f20 100644
          if (!x.has_gps) continue;
          e.exif_fixes++;
          e.exif_no_alt += !x.has_alt;
-@@ -1405,7 +1406,9 @@ std::unique_ptr<ExifGpsPriors> makeExifGpsPriors(const SfmConfig& cfg, const std
+@@ -1294,7 +1295,9 @@ std::unique_ptr<ExifGpsPriors> makeExifGpsPriors(const SfmConfig& cfg, const std
      for (size_t i = 0; i < db.images.size(); i++) {
          auto it = stem2name.find(db.images[i].name);
          if (it == stem2name.end() || exifPrefixCovers(cfg.exif_gps_off, it->second)) continue;
@@ -24,7 +24,7 @@ index 6233878..87b3f20 100644
          // As the metric gauge reads it: a fix with no altitude sits at sea level.
          fixes[i] = Geodetic{e.lat_deg, e.lon_deg, e.alt_m};
 diff --git a/src/sfm/core/Exif.h b/src/sfm/core/Exif.h
-index 9eda554..bb01e9c 100644
+index 9eda5544..d5c576c7 100644
 --- a/src/sfm/core/Exif.h
 +++ b/src/sfm/core/Exif.h
 @@ -27,8 +27,12 @@
@@ -40,14 +40,12 @@ index 9eda554..bb01e9c 100644
  #include <string>
  #include <vector>
  
-@@ -382,6 +386,117 @@ inline ExifData readTiffFileExif(const std::string& path) {
+@@ -382,6 +386,115 @@ inline ExifData readTiffFileExif(const std::string& path) {
      return out;
  }
  
-+// GPS from an XMP sidecar next to the image: `photo.jpg.xmp`, else `photo.xmp`.
-+// Reads the exif: properties (ISO 16684-1, as attributes or elements). Coordinates
-+// are `DDD,MM.mmmK` (K = hemisphere) or signed decimal degrees; GPSAltitudeRef 1
-+// means below sea level. Returns false, leaving `out` alone, when no usable fix.
++// GPS from `photo.jpg.xmp` or `photo.xmp`: exif: properties, `DDD,MM.mmmK` or
++// signed decimal degrees. GPSAltitudeRef 1 is below sea level; false leaves `out`.
 +namespace detail {
 +
 +inline bool xmpProperty(const std::string& xmp, const std::string& name, std::string& out) {
