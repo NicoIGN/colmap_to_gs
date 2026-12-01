@@ -26,3 +26,14 @@ export TRAIN_MASKS_DILATE="0"
   --dilate-fraction "$TRAIN_MASKS_DILATE" \
   --device "$TRAIN_MASKS_DEVICE" \
   --verbose
+
+
+python detect_vehicle_mask.py \
+    /data/panoramiques/ \
+    --output /data/vehicle_masks/ \
+    --scale 0.25 \
+    --threshold 12 \
+    --min-images 50 \
+    --check-every 10 \
+    --patience 3 \
+    --convergence 0.005
