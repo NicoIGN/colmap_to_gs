@@ -37,7 +37,7 @@ from xml.sax.saxutils import escape
 from pyproj import CRS, Transformer
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sfm" / "spirula"))
-from gps_to_metric_positions import read_header_origin
+from gps_to_metric_positions import read_header_origin, to_enu
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 _TO_ECEF = Transformer.from_crs("EPSG:4326", "EPSG:4978", always_xy=True)
@@ -176,9 +176,19 @@ def iter_positions(input_file):
 
 
 def convert(input_file, output_file, target_crs="EPSG:2154", fmt="geojson",
-            images_dir=None, image_url_prefix=None, image_max_size=800):
-    crs = CRS.from_user_input(target_crs)
-    transformer = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
+            images_dir=None, image_url_prefix=None, image_max_size=800, enu_origin=None):
+    enu = target_crs.upper() == "ENU"
+    if enu:
+        origin = enu_origin or read_header_origin(Path(input_file))
+        if origin is None:
+            print("[ERREUR] --crs ENU nécessite l'origine du repère COLMAP (--enu-origin, ou en-tête du fichier).",
+                  file=sys.stderr)
+            return 1
+        crs = None
+        transformer = None
+    else:
+        crs = CRS.from_user_input(target_crs)
+        transformer = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
 
     features = []
     skipped = 0
@@ -188,7 +198,12 @@ def convert(input_file, output_file, target_crs="EPSG:2154", fmt="geojson",
             skipped += 1
             continue
         index, latitude, longitude, altitude, extra = parsed
-        x, y = transformer.transform(longitude, latitude)
+        if enu:
+            x, y, z = to_enu(latitude, longitude, altitude, origin)
+            coordinates = [x, y, z]
+        else:
+            x, y = transformer.transform(longitude, latitude)
+            coordinates = [x, y, altitude]
         properties = {
             "index": index,
             "latitude": latitude,
@@ -200,7 +215,7 @@ def convert(input_file, output_file, target_crs="EPSG:2154", fmt="geojson",
             properties["image"] = index
         features.append({
             "type": "Feature",
-            "geometry": {"type": "Point", "coordinates": [x, y, altitude]},
+            "geometry": {"type": "Point", "coordinates": coordinates},
             "properties": properties,
         })
 
@@ -213,12 +228,18 @@ def convert(input_file, output_file, target_crs="EPSG:2154", fmt="geojson",
         return write_kml(features, Path(output_file), Path(input_file).stem, fmt,
                          Path(images_dir) if images_dir else None, image_url_prefix, image_max_size)
 
+    if enu:
+        crs_member = {"type": "name", "properties": {"name": "local_ENU"}}
+    else:
+        crs_member = {"type": "name", "properties": {"name": f"urn:ogc:def:crs:{crs.to_authority()[0]}::{crs.to_authority()[1]}"}}
     geojson = {
         "type": "FeatureCollection",
         "name": Path(input_file).stem,
-        "crs": {"type": "name", "properties": {"name": f"urn:ogc:def:crs:{crs.to_authority()[0]}::{crs.to_authority()[1]}"}},
+        "crs": crs_member,
         "features": features,
     }
+    if enu:
+        geojson["enu_origin_lat_lon_height"] = list(origin)
 
     output_path = Path(output_file)
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -229,18 +250,36 @@ def convert(input_file, output_file, target_crs="EPSG:2154", fmt="geojson",
     ys = [ft["geometry"]["coordinates"][1] for ft in features]
     alts = [ft["properties"]["altitude"] for ft in features]
     print(f"[OK] {len(features)} positions converties ({skipped} ignorées)")
-    print(f"[OK] Emprise {crs.to_string()} : X [{min(xs):.2f}, {max(xs):.2f}] "
-          f"Y [{min(ys):.2f}, {max(ys):.2f}]")
+    if enu:
+        print(f"[OK] Origine ENU (lat, lon, h) : {origin[0]:.9f}, {origin[1]:.9f}, {origin[2]:.3f}")
+        print(f"[OK] Emprise ENU (m) : E [{min(xs):.2f}, {max(xs):.2f}] N [{min(ys):.2f}, {max(ys):.2f}]")
+    else:
+        print(f"[OK] Emprise {crs.to_string()} : X [{min(xs):.2f}, {max(xs):.2f}] "
+              f"Y [{min(ys):.2f}, {max(ys):.2f}]")
     print(f"[OK] Altitude WGS84 : [{min(alts):.2f}, {max(alts):.2f}] m")
     print(f"[OK] Fichier créé : {output_path}")
     return 0
+
+
+def parse_enu_origin(value):
+    try:
+        lat, lon, height = (float(v) for v in value.split(","))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("attendu lat,lon,hauteur") from exc
+    if not -90 <= lat <= 90 or not -180 <= lon <= 180:
+        raise argparse.ArgumentTypeError("coordonnées WGS84 hors bornes")
+    return lat, lon, height
 
 
 def main():
     parser = argparse.ArgumentParser(description="Conversion GPS WGS84 vers GeoJSON projeté")
     parser.add_argument("input", help="Fichier de positions")
     parser.add_argument("-o", "--output", default=None, help="Fichier GeoJSON de sortie")
-    parser.add_argument("--crs", default="EPSG:2154", help="CRS cible pour GeoJSON (défaut : Lambert-93)")
+    parser.add_argument("--crs", default="EPSG:2154",
+                        help="CRS cible pour GeoJSON (défaut : Lambert-93) ; ENU = coordonnées locales Est/Nord/Haut")
+    parser.add_argument("--enu-origin", type=parse_enu_origin, default=None,
+                        help="--crs ENU : origine lat,lon,hauteur du repère COLMAP (gauge.txt) ; "
+                             "prioritaire sur l'en-tête du fichier, requise sinon")
     parser.add_argument("--format", choices=["geojson", "kml", "kmz"], default="geojson",
                         help="Format de sortie (kml/kmz : WGS84, importable dans Google Maps / Earth)")
     parser.add_argument("--images-dir", help="kml/kmz : dossier des images ; image = fichier dont le nom "
@@ -257,7 +296,7 @@ def main():
 
     output = args.output or str(Path(args.input).with_suffix(f".{args.format}"))
     sys.exit(convert(args.input, output, args.crs, args.format, args.images_dir,
-                     args.image_url_prefix, args.image_max_size))
+                     args.image_url_prefix, args.image_max_size, args.enu_origin))
 
 
 if __name__ == "__main__":

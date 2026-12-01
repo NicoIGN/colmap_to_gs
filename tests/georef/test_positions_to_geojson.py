@@ -27,6 +27,20 @@ class PositionsToGeojsonTest(unittest.TestCase):
             self.assertEqual(feature["properties"]["index"], feature["properties"]["image"])
             self.assertEqual(feature["properties"]["extra"], [821.3229, 181.9728, 5.3316])
 
+    def test_enu_output_is_relative_to_given_origin(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "positions.txt"
+            target = root / "positions.geojson"
+            source.write_text("1 48.878568493 2.340006728 48.907\n", encoding="utf-8")
+            result = subprocess.run([sys.executable, str(SCRIPT), str(source), "--crs", "ENU",
+                                     "--enu-origin", "48.878568493,2.340006728,48.907", "-o", str(target)],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            geojson = json.loads(target.read_text(encoding="utf-8"))
+            self.assertEqual(geojson["crs"]["properties"]["name"], "local_ENU")
+            self.assertEqual(geojson["features"][0]["geometry"]["coordinates"], [0.0, 0.0, 0.0])
+
     def test_numeric_index_does_not_invent_image_name(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
