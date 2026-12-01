@@ -129,8 +129,8 @@ function subdivideIcosahedron(vertices, faces) {
 const SPHERE = subdivideIcosahedron(ICO_VERTICES, ICO_FACES);
 const SPHERE_VERTICES = SPHERE.vertices.length;
 // Rayon des sphères en proportion de l'emprise de la couche (unités des données).
-const POINT_RADIUS_RATIO = 0.002;
-const POINT_RADIUS_DEFAULT = 0.25;
+const POINT_RADIUS_RATIO = 0.002 / 3;
+const POINT_RADIUS_DEFAULT = 0.25 / 3;
 // Valeur par défaut du curseur « Taille des points » ; les sphères grossissent ou rétrécissent proportionnellement.
 export const DEFAULT_POINT_SIZE = 2;
 
