@@ -25,6 +25,7 @@ import { findPivotAtPixel, findVertexAtPixel } from "./viewer/pivot.js";
 import { createFeaturePanel } from "./viewer/feature-panel.js";
 import { setOverlayOcclusion } from "./viewer/overlay-depth.js";
 import { createGpkgLayer, DEFAULT_WIRE_COLOR } from "./viewer/gpkg-layer.js";
+import { createEnuFrame, layerPlacement } from "./viewer/georef.js";
 import { createCityJsonLayer } from "./viewer/cityjson-layer.js";
 import { isCityJsonText } from "./viewer/cityjson-geometry.js";
 
@@ -1262,6 +1263,20 @@ canvas.addEventListener("pointermove", (event) => {
 });
 canvas.addEventListener("pointerleave", hideFeaturePanel);
 
+// Le sparse COLMAP géoréférencé est en ENU ; sa pose dans le repère de la vue suit la même transformation que le LAZ.
+let colmapPlacementView = undefined;
+let colmapPlacement = null;
+function currentColmapPlacement() {
+  const view = sceneTools?.getGeoref() ?? null;
+  if (view !== colmapPlacementView) {
+    colmapPlacementView = view;
+    colmapPlacement = view?.originGeographic
+      ? layerPlacement(view, createEnuFrame(view.epsg, view.originGeographic))
+      : null;
+  }
+  return colmapPlacement;
+}
+
 function collectPivotSources() {
   const layers = [lidarLayer, colmapLayer, gpkgLayer, cityLayer];
   return layers.flatMap((layer) =>
@@ -2048,6 +2063,7 @@ async function initialize() {
       colmapLayer = createColmapLayer({
         app,
         setStatus,
+        getRootPlacement: currentColmapPlacement,
         getSceneRadius: () => sceneRadius,
         getFlipUp: () => $("flipUp").checked,
         getViewerPosition: () => camera.position.toArray(),
@@ -2125,6 +2141,7 @@ async function initialize() {
         sceneTools?.frame(dt);
         lidarLayer?.refreshPlacement();
         gpkgLayer?.refreshPlacement();
+        colmapLayer?.refreshPlacement();
         cityLayer?.refreshPlacement();
         colmapLayer?.frame();
 

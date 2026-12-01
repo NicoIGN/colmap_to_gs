@@ -77,6 +77,7 @@ Sans `numpy`, `scipy`, `plyfile`, `cv2`, `PIL`, `tqdm`, `pyproj` : les suites et
 - Tests Node (pas `unittest`) : `cd tools/viewer && node --test test_*.mjs`.
 - Prérequis : `georef.js` importe `proj4` sans `package.json`. Installer `proj4` hors dépôt (`npm i --prefix /tmp/proj4mod proj4`), puis lier `tools/viewer/node_modules` vers `/tmp/proj4mod/node_modules` et supprimer le lien après les tests.
 - Syntaxe seule : `node --check html/viewer/colmap.js`.
+- Sparse COLMAP géoréférencé (ENU local) : posé dans le repère de la vue par `layerPlacement` + `createEnuFrame` (`app.js`, `colmap.js` `applyRootPlacement`), comme le LAZ. Ne pas le poser en identité : la grille Lambert-93 diverge de l'ENU (convergence ~0,48° à Paris, ~8 mm par mètre de l'origine GPX).
 - Caméras COLMAP : le modèle `17` (`EQUIRECTANGULAR`, 2 paramètres `width, height`) est écrit par `tools/sfm/colmap_split_blocks.py` et lu par `html/viewer/colmap.js`. Garder les deux synchronisés.
 - Les tests ne vérifient pas le rendu réel. Pour une modif visuelle, lancer le viewer dans un navigateur avant de conclure.
 

@@ -15,17 +15,22 @@ class TestEntity {
   removeChild(child) { child.parent = null; }
   addComponent() {}
   setLocalEulerAngles() {}
+  setLocalPosition() {}
+  setLocalRotation() {}
+  setLocalScale() {}
   findComponents() { return []; }
   destroy() {}
 }
 globalThis.testPlayCanvas = {
   Entity: TestEntity,
+  Mat4: class { set() { return this; } },
+  Quat: class { setFromMat4() { return this; } },
   Layer: class { constructor({ name }) { this.name = name; this.id = 1; } },
   ShaderMaterial: class { setParameter() {} update() {} destroy() {} },
   Mesh: class { setPositions() {} setColors() {} update() {} destroy() {} },
   MeshInstance: class {},
 };
-const { cameraFrustumDepth, colmapPointPixels, thickenLineSegments, colmapBounds, createColmapLayer, equirectToCubeAtlas, coversViewCenter, rayFrustumEntry, rayHitsFarFace, rayBoxHit, alignCubeToView, panoramaSphere, panoramaCube } = await import(
+const { cameraFrustumDepth, colmapPointPixels, thickenLineSegments, colmapBounds, createColmapLayer, rootPlacementParts, equirectToCubeAtlas, coversViewCenter, rayFrustumEntry, rayHitsFarFace, rayBoxHit, alignCubeToView, panoramaSphere, panoramaCube } = await import(
   `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`
 );
 delete globalThis.testPlayCanvas;
@@ -315,4 +320,19 @@ test("a click ray hits a panorama marker box only when it crosses it", () => {
   assert.equal(rayBoxHit([0, 0, 10], 2, [0, 0, 0], [0, 0, 1]), true);
   assert.equal(rayBoxHit([0, 0, 10], 2, [3, 0, 0], [0, 0, 1]), false);
   assert.equal(rayBoxHit([0, 0, 10], 2, [0, 0, 0], [0, 0, -1]), false);
+});
+
+test("the COLMAP ENU sparse is posed with the same linear map as the LAZ (rotation of the local frame)", () => {
+  const theta = 0.00836;
+  const linear = [[Math.cos(theta), Math.sin(theta), 0], [-Math.sin(theta), Math.cos(theta), 0], [0, 0, 1]];
+  const placement = { origin: [10, 20, 0], linear };
+  const { origin, scale, columns } = rootPlacementParts(placement);
+  assert.deepEqual(origin, [10, 20, 0]);
+  assert.ok(Math.abs(scale - 1) < 1e-12);
+  // Un point ENU (E, N) = (300, -500) : la pose doit donner origin + linear·p.
+  const p = [300, -500, 0];
+  const mapped = [0, 1, 2].map((r) => origin[r] + columns[0][r] * scale * p[0] + columns[1][r] * scale * p[1] + columns[2][r] * scale * p[2]);
+  const expected = [0, 1, 2].map((r) => origin[r] + linear[r][0] * p[0] + linear[r][1] * p[1] + linear[r][2] * p[2]);
+  mapped.forEach((v, r) => assert.ok(Math.abs(v - expected[r]) < 1e-9, `axe ${r} : ${v} ≠ ${expected[r]}`));
+  assert.deepEqual(rootPlacementParts(null).origin, [0, 0, 0]);
 });

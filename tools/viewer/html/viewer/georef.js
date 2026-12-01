@@ -368,6 +368,21 @@ export function parseGeoref(json) {
 }
 
 /**
+ * Repère ENU local (sparse COLMAP géoréférencé) tangent à l’origine géographique `originGeographic` {lat, lon, h}.
+ */
+export function createEnuFrame(epsg, originGeographic) {
+  return parseGeoref({
+    output_reference: {
+      type: "local_ENU",
+      units: "m",
+      axes: ["East", "North", "Up"],
+      origin_lat_lon_height: [originGeographic.lat, originGeographic.lon, originGeographic.h],
+      origin_projected: { epsg },
+    },
+  });
+}
+
+/**
  * Repère propre d’une couche projetée (LiDAR, vecteurs) : son origine est `origin` [x, y, h]
  * dans le CRS `epsg`, et ses coordonnées locales sont relatives à cette origine.
  */

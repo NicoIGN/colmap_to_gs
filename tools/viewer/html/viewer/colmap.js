@@ -968,6 +968,16 @@ function buildCameraAxes(images, cameras) {
   return out;
 }
 
+// Origine, échelle et colonnes de rotation unitaires de la pose `placement` = { origin, linear } (layerPlacement).
+// Une pose sans placement reste l'identité : le sparse garde ses coordonnées locales.
+export function rootPlacementParts(placement) {
+  const origin = placement?.origin ?? [0, 0, 0];
+  const linear = placement?.linear ?? [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  const scale = Math.hypot(linear[0][0], linear[1][0], linear[2][0]);
+  const columns = [0, 1, 2].map((c) => [linear[0][c] / scale, linear[1][c] / scale, linear[2][c] / scale]);
+  return { origin, scale, columns };
+}
+
 export function createColmapLayer({
   app,
   setStatus,
@@ -982,6 +992,7 @@ export function createColmapLayer({
   registerGroup,
   onBoundsChanged,
   onGauge,
+  getRootPlacement,
 }) {
   const sceneColmapInfo = document.getElementById("sceneColmapInfo");
   const input = document.getElementById("colmapFolderInput");
@@ -1152,6 +1163,25 @@ export function createColmapLayer({
     destroyMeshEntity(model.cubeFrameEntity, model.cubeFrameResource);
     if (model.rootEntity.parent) model.rootEntity.parent.removeChild(model.rootEntity);
     model.rootEntity.destroy();
+    model.placementEntity.destroy();
+  }
+
+  // Pose du sparse (ENU) dans le repère de la vue : origine + rotation/échelle, portées par le nœud parent.
+  function applyRootPlacement(model, placement) {
+    const { origin, scale, columns } = rootPlacementParts(placement);
+    const rotation = new pc.Mat4().set([...columns[0], 0, ...columns[1], 0, ...columns[2], 0, 0, 0, 0, 1]);
+    model.placementEntity.setLocalPosition(origin[0], origin[1], origin[2]);
+    model.placementEntity.setLocalRotation(new pc.Quat().setFromMat4(rotation));
+    model.placementEntity.setLocalScale(scale, scale, scale);
+    model.appliedPlacement = placement;
+  }
+
+  function refreshPlacement() {
+    if (disposed) return;
+    const placement = getRootPlacement?.() ?? null;
+    for (const model of models.values()) {
+      if (model.appliedPlacement !== placement) applyRootPlacement(model, placement);
+    }
   }
 
   function destroySlot(slot) {
@@ -1944,7 +1974,11 @@ export function createColmapLayer({
       imagesMatched: imageIndex ? images.filter((image) => findImageFile(imageIndex, image.name)).length : 0,
       slots: [],
     };
-    app.root.addChild(rootEntity);
+    const placementEntity = new pc.Entity(`COLMAP repère ${candidate.dir || id}`);
+    app.root.addChild(placementEntity);
+    placementEntity.addChild(rootEntity);
+    model.placementEntity = placementEntity;
+    applyRootPlacement(model, getRootPlacement?.() ?? null);
     try {
       model.pointsResource = makePointMesh(
         app, points.positions, points.colors, Number(pointSize?.value ?? 2), { onTop: true }
@@ -2120,6 +2154,7 @@ export function createColmapLayer({
 
   return {
     loadFromFileList,
+    refreshPlacement,
     setImageFiles,
     frame,
     clear,
