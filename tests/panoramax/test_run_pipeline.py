@@ -306,7 +306,7 @@ class PanoramaxPipelineTest(unittest.TestCase):
             self.assertEqual(mask_env["SFM_MASKS_DIR"], "/external/sfm_masks")
             sfm_calls = [json.loads(line) for line in (root / "bin/sfm-args.jsonl").read_text().splitlines()]
             extract_args = last_call("extract")
-            self.assertEqual(extract_args[extract_args.index("--feature-masks") + 1],
+            self.assertEqual(extract_args[extract_args.index("--masks") + 1],
                              str(dataset.parent / "feature_masks"))
             result = execute("train-block", "0")
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

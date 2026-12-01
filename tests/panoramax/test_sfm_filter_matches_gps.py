@@ -205,7 +205,7 @@ elif stage == "map":
             commands = [cmd for cmd in commands if cmd[1] != "devices"]
             self.assertEqual([cmd[1] for cmd in commands], ["extract", "match", "map"])
             self.assertNotIn("--sensor-pairs", commands[1])
-            self.assertEqual(commands[0][commands[0].index("--feature-masks") + 1], str(masks))
+            self.assertEqual(commands[0][commands[0].index("--masks") + 1], str(masks))
             self.assertEqual(commands[1][commands[1].index("--max-error") + 1], "2")
             self.assertEqual(commands[1][commands[1].index("--min-inliers") + 1], "30")
             for flag, value in (("--max-error", "2"), ("--min-tri-angle", "3"),

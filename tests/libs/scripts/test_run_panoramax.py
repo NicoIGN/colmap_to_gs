@@ -55,7 +55,7 @@ class BlockPipelineTest(unittest.TestCase):
             commands = [json.loads(line) for line in log.read_text().splitlines()]
             self.assertFalse(any(command[0] == "masks" for command in commands))
             sfm = next(command for command in commands if command[:2] == ["spirula", "sfm"])
-            self.assertIn("--feature-masks", sfm)
+            self.assertIn("--masks", sfm)
             train = next(command for command in commands if command[:2] == ["spirula", "train"])
             self.assertEqual(train[train.index("--load-masks") + 1], "1")
             self.assertEqual(train[train.index("--apply-loss-for-mask") + 1], "0")
@@ -643,7 +643,7 @@ class BlockPipelineTest(unittest.TestCase):
             self.assertIn("--reuse-features", sfm)
             self.assertEqual(sfm[sfm.index("--matcher") + 1], "lightglue")
             features = data / "feature_masks"
-            self.assertEqual(sfm[sfm.index("--feature-masks") + 1], str(features))
+            self.assertEqual(sfm[sfm.index("--masks") + 1], str(features))
             self.assertTrue(features.is_symlink())
             self.assertEqual(features.resolve(), data / "train_masks")
             block = execute("--block", "0")

@@ -486,7 +486,7 @@ PY
     --aliked-max-features "${gps_aliked_max_features:-2048}"
   )
   [[ -z "$gps_threads" ]] || extract_cmd+=(--decode-threads "$gps_threads")
-  [[ -z "$gps_feature_masks" ]] || extract_cmd+=(--feature-masks "$gps_feature_masks")
+  [[ -z "$gps_feature_masks" ]] || extract_cmd+=(--masks "$gps_feature_masks")
   match_cmd=(
     "$spirula_bin" sfm match "$features_dir" --output "$original"
     --pairs "$gps_pairs" --prefilter-neighbors "${gps_prefilter_neighbors:-16}"
@@ -555,7 +555,10 @@ cmd=(
 
 for ((i = 0; i < ${#option_names[@]}; i++)); do
   if [[ -n "${option_values[$i]}" && "$driver_only_options" != *" ${option_names[$i]} "* ]]; then
-    cmd+=("--${option_names[$i]}" "${option_values[$i]}")
+    # Spirula nomme les masques de points `--masks` ; --feature-masks est refusé.
+    flag="${option_names[$i]}"
+    [[ "$flag" != feature-masks ]] || flag=masks
+    cmd+=("--$flag" "${option_values[$i]}")
   fi
 done
 

@@ -26,7 +26,7 @@ class ImagesPipelineTest(unittest.TestCase):
         commands = self.commands()
         self.assertFalse(any(command[0] == "generate_masks.py" for command in commands))
         sfm = next(command for command in commands if command[:2] == ["spirula", "sfm"])
-        self.assertIn("--feature-masks", sfm)
+        self.assertIn("--masks", sfm)
         train = next(command for command in commands if command[:2] == ["spirula", "train"])
         self.assertEqual(train[train.index("--load-masks") + 1], "1")
         with Image.open(self.output / "train_masks/root.jpg.png") as mask:
@@ -245,15 +245,15 @@ if args[0] == "sfm":
     split_pass = args[2].endswith("sfm_cameras/images")
     if split_pass:
         if os.environ["SFM_MASKS"] == "on" or os.environ.get("IMAGE_MASK"):
-            assert get("--feature-masks").endswith("sfm_cameras/masks")
-            assert Path(get("--feature-masks"), "cam_01/h01/photo.jpg.png").is_file()
+            assert get("--masks").endswith("sfm_cameras/masks")
+            assert Path(get("--masks"), "cam_01/h01/photo.jpg.png").is_file()
     elif os.environ["SFM_MASKS"] == "on" or os.environ.get("IMAGE_MASK"):
         if os.environ.get("PIPELINE_RESUME") == "true":
-            assert Path(get("--feature-masks"), "root.jpg.png").is_file()
+            assert Path(get("--masks"), "root.jpg.png").is_file()
         else:
-            assert Path(get("--feature-masks"), "masks.json").is_file()
+            assert Path(get("--masks"), "masks.json").is_file()
     else:
-        assert "--feature-masks" not in args
+        assert "--masks" not in args
     import struct
     def write_model(sparse, names):
         sparse.mkdir(parents=True, exist_ok=True)
@@ -1166,7 +1166,7 @@ if "--wait" in args:
                 self.assertTrue((output / "feature_masks/masks.json").exists())
                 self.assertTrue((output / "train_masks/masks.json").exists())
                 sfm = next(cmd for cmd in commands if cmd[:2] == ["spirula", "sfm"])
-                self.assertEqual(sfm[sfm.index("--feature-masks") + 1], str(output / "feature_masks"))
+                self.assertEqual(sfm[sfm.index("--masks") + 1], str(output / "feature_masks"))
                 self.assertTrue((output / "scene.splat").is_file())
 
     def test_identical_prefixed_policies_share_one_generation(self):
@@ -1218,7 +1218,7 @@ if "--wait" in args:
         self.assertFalse((new_output / "train_masks").is_symlink())
         self.assertTrue(any((new_output / "train_masks").iterdir()))
         sfm = next(command for command in commands if command[:2] == ["spirula", "sfm"])
-        self.assertEqual(sfm[sfm.index("--feature-masks") + 1], str(new_output / "feature_masks"))
+        self.assertEqual(sfm[sfm.index("--masks") + 1], str(new_output / "feature_masks"))
         self.assertTrue((new_output / "feature_masks").is_symlink())
         self.assertEqual(sfm[sfm.index("--threads") + 1], "8")
 
