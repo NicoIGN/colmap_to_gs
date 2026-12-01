@@ -463,19 +463,13 @@ if [[ -d "${REPO_DIR}/.git" ]]; then
 
     log "Mise à jour du dépôt Spirula"
 
-    # Sauvegarde des modifications locales avant la mise à jour.
-    # Le répertoire de compilation est exclu : ses artefacts doivent survivre à --update.
-    if [[ -n "$(git -C "${REPO_DIR}" status --porcelain -- . ":(exclude)${BUILD_DIR}")" ]]; then
-        log "Modifications locales détectées : mise en stash"
-        stash_msg="avant mise à jour Spirula ${TIMESTAMP}"
-        # Git renvoie 1 quand le pathspec croise le dossier de build ignoré, même après avoir sauvegardé :
-        # le succès se vérifie donc sur la liste des stash.
-        git -C "${REPO_DIR}" stash push -u -m "${stash_msg}" -- . ":(exclude)${BUILD_DIR}" || true
-        stash_list="$(git -C "${REPO_DIR}" stash list)"
-        grep -Fq "${stash_msg}" <<<"${stash_list}" ||
-            die "Mise en stash échouée : modifications locales non sauvegardées dans ${REPO_DIR}."
+    # Modifications locales suivies (hors dossier de build) : remises à zéro, sans sauvegarde.
+    local_changes="$(git -C "${REPO_DIR}" status --porcelain --untracked-files=no -- . ":(exclude)${BUILD_DIR}")"
+    if [[ -n "${local_changes}" ]]; then
+        log "Modifications locales écartées (reset --hard) : $(tr '\n' ' ' <<<"${local_changes}")"
+        git -C "${REPO_DIR}" reset --hard -q
     else
-        log "Branche propre : aucun stash nécessaire"
+        log "Branche propre : aucune modification locale"
     fi
 
     patches_revert
