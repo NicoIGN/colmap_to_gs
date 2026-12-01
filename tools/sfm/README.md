@@ -138,6 +138,14 @@ valide un `gauge.txt` existant et vérifie sa cohérence avec l'en-tête du fich
 Le comportement réel de Spirula Studio sur ce `gauge.txt` n'a pas été vérifié ici (binaire absent).
 Les tests `MetricPositionsFormatTest` de `spirula/test_sfm_spirula.py` contrôlent ce format.
 
+**Mode `prior` (défaut, `SFM_SP_POSITIONS_MODE`).** Le backend Spirula écrit un sidecar XMP
+`<image>.xmp` à côté de chaque image lue (`spirula/positions_to_xmp.py`) : `exif:GPSLatitude`,
+`GPSLongitude`, `GPSAltitude`, `GPSAltitudeRef`. Spirula utilise alors ces positions comme a priori
+GPS pendant l'ajustement (`--metric-gps` = `SFM_SP_POSITIONS_GPS`, `horizontal` par défaut, ou `full`),
+sans `--sensor-pairs`. Ce mode demande le binaire patché (`install/spirula/patch/0002-read-xmp-sidecar-gps.patch`) :
+relancer `install/spirula/install_spirula.sh --clean`. Le géoréférencement final lit toujours le fichier.
+`SFM_SP_POSITIONS_MODE=gauge` rétablit `--metric-positions` (repère de sortie seul, sans a priori).
+
 **Géoréférencement après SfM (mode `positions`).** Après la production du sparse, quel que
 soit le backend (COLMAP, HLOC, Spirula…), la phase `georef`
 ([`tools/georef`](../georef/)) recale le sparse sur ce fichier si `GEOREF_GPX_FILE` est vide

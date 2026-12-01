@@ -51,7 +51,7 @@ if [[ -n "${SFM_SP_PAIR_MAX_DISTANCE:-}" ]]; then
     --metadata-dir "${SFM_SP_METADATA_DIR:?SFM_SP_METADATA_DIR requis avec SFM_SP_PAIR_MAX_DISTANCE}")
 fi
 positions_args=()
-if [[ -n "$SFM_SP_METRIC_POSITIONS" ]]; then
+if [[ -n "$SFM_SP_METRIC_POSITIONS" && "${SFM_SP_POSITIONS_MODE:-prior}" == gauge ]]; then
   positions_args=(--metric-positions "$SFM_SP_METRIC_POSITIONS")
   echo "[COLMAP] Spirula, positions métriques : $SFM_SP_METRIC_POSITIONS (GPS EXIF ignoré)."
 elif [[ -z "$GEOREF_GPX_FILE" && -f "$OUTPUT_DIR/inputs.json" ]]; then
@@ -68,6 +68,15 @@ reuse_matches="${SFM_SP_REUSE_MATCHES:-$reuse_matches}"
 reuse_features_args=()
 [[ -z "${SFM_SP_REUSE_FEATURES:-}" ]] || reuse_features_args=(--reuse-features "$SFM_SP_REUSE_FEATURES")
 source_dir="${SFM_RECONSTRUCT_SOURCE:-$SFM_BACKEND_IMAGES}"
+if [[ -n "$SFM_SP_METRIC_POSITIONS" && "${SFM_SP_POSITIONS_MODE:-prior}" == prior ]]; then
+  # Sidecars à côté des images lues par Spirula ; ils remplacent --metric-positions pour le BA.
+  "$PYTHON_BIN" "$repo_root/tools/sfm/spirula/positions_to_xmp.py" \
+    --positions "$SFM_SP_METRIC_POSITIONS" --images-dir "$source_dir" ||
+    die "Sidecars XMP impossibles depuis $SFM_SP_METRIC_POSITIONS."
+  metric_gps="${SFM_SP_POSITIONS_GPS:-horizontal}"
+  sensor_args=(--no-sensor-pairs)
+  echo "[COLMAP] Spirula, positions GPS en sidecars XMP (--metric-gps $metric_gps) : $SFM_SP_METRIC_POSITIONS."
+fi
 images_dir_args=()
 [[ -z "${SFM_SP_IMAGES_DIR:-}" ]] || images_dir_args=(--images-dir "$SFM_SP_IMAGES_DIR")
 sequence_args=(--data-type individual --sequence=)

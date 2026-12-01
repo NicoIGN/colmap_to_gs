@@ -123,6 +123,10 @@ validate_spirula_photometric_config() {
     [[ "$sfm_backend" == spirula ]] ||
       config_error "SFM_SP_METRIC_POSITIONS est propre au SfM Spirula."
     [[ -f "$value" ]] || config_error "SFM_SP_METRIC_POSITIONS introuvable : $value"
+    [[ "${SFM_SP_POSITIONS_MODE:-prior}" == prior || "${SFM_SP_POSITIONS_MODE:-}" == gauge ]] ||
+      config_error "SFM_SP_POSITIONS_MODE doit valoir prior ou gauge."
+    [[ "${SFM_SP_POSITIONS_GPS:-horizontal}" == horizontal || "${SFM_SP_POSITIONS_GPS:-}" == full ]] ||
+      config_error "SFM_SP_POSITIONS_GPS doit valoir horizontal ou full."
   fi
 }
 
