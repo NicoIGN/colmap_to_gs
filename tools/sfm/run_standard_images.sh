@@ -52,6 +52,10 @@ prepare() {
     begin_stage "masques SfM / entraînement"
     "$PYTHON_BIN" "$script_dir/../masks/masks.py"
   fi
+  if [[ -n "${IMAGE_MASK:-}" ]]; then
+    count_masks() { find -L "$1" -type f 2>/dev/null | wc -l; }
+    echo "[masques] IMAGE_MASK pris en compte : $IMAGE_MASK ; SfM : $(count_masks "$OUTPUT_DIR/feature_masks") masque(s), entraînement : $(count_masks "$OUTPUT_DIR/train_masks") masque(s)"
+  fi
   bash "$repo_root/tools/sfm/sfm_run.sh" --sfm-dir "$sfm" --images-dir "$selected"
   if [[ "$COLMAP_USE_MVS" == true ]]; then
     begin_stage "densification MVS"
