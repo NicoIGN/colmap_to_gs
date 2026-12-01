@@ -221,6 +221,7 @@ PHASE_STAGES = {
     "prepare": None,
     "mask-setup": frozenset({"masks_sfm", "masks_train"}),
     "train": frozenset({"masks_train", "masks_sfm", "filter", "sfm"}),
+    "merge": frozenset({"filter", "sfm"}),
 }
 
 

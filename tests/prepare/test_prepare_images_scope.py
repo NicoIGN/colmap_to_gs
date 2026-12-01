@@ -50,6 +50,13 @@ class PhaseScopedSignatureTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("choisir un nouvel OUTPUT_DIR", result.stdout + result.stderr)
 
+    def test_mask_change_does_not_block_merge_check(self):
+        changed = {"IMAGE_MASK": str(self.source.parent / "mask.png")}
+        Image.new("L", (8, 8), 255).save(changed["IMAGE_MASK"])
+        self.assertNotEqual(self.run_script("--check", "--phase", "train", **changed).returncode, 0)
+        result = self.run_script("--check", "--phase", "merge", **changed)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_inactive_backend_parameters_are_ignored(self):
         result = self.run_script("--phase", "prepare", SFM_NS_CAMERA_TYPE="fisheye")
         self.assertEqual(result.returncode, 0, result.stderr)

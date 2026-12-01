@@ -302,7 +302,7 @@ PY
     exit 0
   fi
   set_stage "vérification du workspace"
-  "$PYTHON_BIN" "$repo_root/tools/prepare/prepare_images.py" --check --phase train
+  "$PYTHON_BIN" "$repo_root/tools/prepare/prepare_images.py" --check --phase "$([[ "$phase" == merge ]] && echo merge || echo train)"
   "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$OUTPUT_DIR" --partition check
   georef_check "$sfm_model"
   select_sparse
