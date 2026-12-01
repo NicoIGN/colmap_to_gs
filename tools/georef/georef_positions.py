@@ -46,7 +46,9 @@ def read_positions(path):
 
 
 def match_position(image_name, positions):
-    """Associe un nom du sparse (éventuellement dans un sous-dossier de faces) à une position."""
+    """Associe un nom du sparse à une position : chemin complet d'abord, puis nom de base (ou stem)."""
+    if image_name in positions:
+        return image_name
     base = image_name.rsplit("/", 1)[-1]
     for candidate in (base, Path(base).stem):
         if candidate in positions:

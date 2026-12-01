@@ -48,6 +48,27 @@ class GeorefPositionsTest(unittest.TestCase):
         path.write_text("\n".join(lines) + "\n")
         return path
 
+    def test_same_basename_in_subfolders_matches_full_path(self):
+        sparse, output = self.root / "sparse", self.root / "georef"
+        names = ["pano_a/face_0.jpg", "pano_b/face_0.jpg", "pano_c/face_0.jpg", "pano_d/face_0.jpg", "pano_e/face_0.jpg"]
+        camera = pycolmap.Camera(model="PINHOLE", width=16, height=16, params=[8, 8, 8, 8], camera_id=1)
+        model = pycolmap.Reconstruction()
+        model.add_camera_with_trivial_rig(camera)
+        for index, (name, center) in enumerate(zip(names, self.local)):
+            image = pycolmap.Image(name=name, camera_id=1, image_id=index + 1, keypoints=np.array([[8., 8.]]))
+            model.add_image_with_trivial_frame(image, pycolmap.Rigid3d(pycolmap.Rotation3d(np.eye(3)), -center))
+        sparse.mkdir()
+        model.write(str(sparse))
+        path = self.root / "positions.txt"
+        path.write_text("# origin_lat 48.0\n# origin_lon 2.0\n# origin_alt 100\n" +
+                        "".join(f"{n} {x} {y} {z}\n" for n, (x, y, z) in zip(names, self.target)))
+        with contextlib.redirect_stdout(io.StringIO()):
+            run(sparse, output, path, 2154, 20.0, mode="align")
+        aligned = pycolmap.Reconstruction(str(output))
+        centers = {image.name: image.projection_center() for image in aligned.images.values()}
+        for name, target in zip(names, self.target):
+            np.testing.assert_allclose(centers[name], target, atol=1e-6)
+
     def test_sparse_is_aligned_on_positions_and_gauge_is_written(self):
         sparse, output = self.root / "sparse", self.root / "georef"
         write_sparse(sparse, self.local)
