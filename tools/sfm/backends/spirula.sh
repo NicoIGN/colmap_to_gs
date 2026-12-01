@@ -79,9 +79,9 @@ if [[ -n "$SFM_SP_METRIC_POSITIONS" && "${SFM_SP_POSITIONS_MODE:-prior}" == prio
 fi
 images_dir_args=()
 [[ -z "${SFM_SP_IMAGES_DIR:-}" ]] || images_dir_args=(--images-dir "$SFM_SP_IMAGES_DIR")
-sequence_args=(--data-type individual --sequence=)
+sequence_args=(--sequence=)
 if [[ "$SFM_SP_PAIRS" == sequential ]]; then
-  sequence_args=(--data-type video --sequence .)
+  sequence_args=(--sequence .)
 fi
 mask_args=()
 [[ -z "$SFM_BACKEND_MASK_DIR" ]] || mask_args=(--feature-masks "$SFM_BACKEND_MASK_DIR")

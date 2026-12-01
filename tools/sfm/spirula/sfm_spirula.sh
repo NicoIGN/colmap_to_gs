@@ -34,7 +34,8 @@ option_names=(
   max-distance metadata-dir
 )
 # Options du driver, absentes de `sfm auto` : seul le filtrage GPS les utilise.
-driver_only_options=" max-distance metadata-dir "
+# data-type est traduit en --sequence / --camera-mode avant l'appel (Spirula l'a retiré).
+driver_only_options=" data-type max-distance metadata-dir "
 option_values=()
 
 usage() {
@@ -537,6 +538,13 @@ PY
   printf '[SFM GPS] Reconstruction filtrée terminée : %s\n' "$sparse/0"
   exit 0
 fi
+
+case "$(gps_option data-type)" in
+  video) ;;
+  individual) set_option sequence "" ;;
+  internet) set_option sequence ""; set_option camera-mode image ;;
+  *) die "--data-type invalide : $(gps_option data-type) ; valeurs : video, individual, internet" ;;
+esac
 
 # Spirula valide les types numériques, les valeurs autorisées et les
 # compatibilités entre options. Le wrapper ne duplique pas son parseur.

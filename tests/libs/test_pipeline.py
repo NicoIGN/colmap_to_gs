@@ -226,11 +226,10 @@ with open(os.environ["TEST_EVENTS"], "a") as log:
     log.write(json.dumps(["spirula", *args]) + "\n")
 if args[0] == "sfm":
     if get("--pairs") == "sequential":
-        assert get("--data-type") == "video"
         assert get("--sequence") == "."
     else:
-        assert get("--data-type") == "individual"
         assert "--sequence" not in args
+    assert "--data-type" not in args
     assert get("--camera-mode") == "folder"
     assert get("--metric-gps") in ("none", "horizontal", "full")
     assert ("--sensor-pairs" in args) == (get("--metric-gps") != "none")
@@ -983,8 +982,8 @@ if "--wait" in args:
         self.assert_ok(self.run_pipeline("--phase", "prepare"))
         run = self.sfm_runs()[0]
         self.assertEqual(run[run.index("--pairs") + 1], "sequential")
-        self.assertEqual(run[run.index("--data-type") + 1], "video")
         self.assertEqual(run[run.index("--sequence") + 1], ".")
+        self.assertNotIn("--data-type", run)
 
     def test_sequential_pairing_rejects_camera_split_before_work(self):
         self.append("SFM_SP_PAIRS=sequential\nSFM_CAMERA_SPLIT=true")
