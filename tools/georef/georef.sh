@@ -58,7 +58,7 @@ georef_run() {
       ;;
     positions)
       "$PYTHON_BIN" "$repo_root/tools/georef/georef_positions.py" --sparse "$input" --output "$output" \
-        --positions "$SFM_SP_METRIC_POSITIONS" --epsg "$GEOREF_EPSG"
+        --positions "$SFM_SP_METRIC_POSITIONS" --epsg "$GEOREF_EPSG" --mode "$GEOREF_POSITIONS_MODE"
       "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$output"
       ;;
   esac
@@ -78,8 +78,8 @@ georef_check() {
       "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" "${args[@]}"
       ;;
     positions)
-      "$PYTHON_BIN" "$repo_root/tools/georef/georef_positions.py" --sparse "$input" --output "$OUTPUT_DIR/georef/0" \
-        --positions "$SFM_SP_METRIC_POSITIONS" --epsg "$GEOREF_EPSG" --check
+      "$PYTHON_BIN" "$repo_root/tools/georef/georef_positions.py" --sparse "$input" \
+        --positions "$SFM_SP_METRIC_POSITIONS" --epsg "$GEOREF_EPSG" --mode check
       ;;
   esac
 }

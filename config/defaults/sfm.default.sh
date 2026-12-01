@@ -134,6 +134,9 @@ GEOREF_VIEW_PREFIX=""
 # EPSG de l'origine projetée dans le rapport, PAS celui des coordonnées splat.
 # Les splats restent en ENU local, pas en grandes coordonnées Lambert-93.
 GEOREF_EPSG="2154"
+# Géoréférencement par positions (SFM_SP_METRIC_POSITIONS) : check (défaut) refuse un SfM décalé
+# de plus de 0,5 m ; align recale le SfM sur les positions. Peut venir de l'environnement.
+GEOREF_POSITIONS_MODE="${GEOREF_POSITIONS_MODE:-check}"
 # false : bloquer si ambigu ou erreur normalisée > 0.08.
 # true : continuer APRÈS contrôle visuel des rapports et acceptation explicite.
 # Toute solution reste approximative et doit être contrôlée sur la trace.

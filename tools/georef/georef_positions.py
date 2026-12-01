@@ -58,6 +58,8 @@ MIN_SPREAD_RATIO = 0.05
 # Écart maximal (relatif à l'étalement principal) entre le recalage libre et le recalage à verticale
 # imposée. Au-delà, la verticale du SfM n'est pas celle de l'ENU ou le recalage libre est instable.
 MAX_METHOD_GAP_RATIO = 0.05
+# Translation maximale (m) du sparse par rapport aux positions d'entrée, en mode check.
+MAX_SHIFT_M = 0.5
 
 
 def method_gap(local, free_sim, vertical_sim):
@@ -85,11 +87,11 @@ def fit_vertical_sim(local, target):
     return scale, rotation, np.append(translation_xy, translation_z)
 
 
-def run(sparse, output, positions_path, epsg, max_error):
+def run(sparse, output, positions_path, epsg, max_error, mode="check"):
     origin = read_header_origin(positions_path)
     if origin is None:
         raise ValueError(f"En-tête origin_lat/origin_lon/origin_alt absent : {positions_path}")
-    if (output / "georef_stats.json").is_file():
+    if output is not None and (output / "georef_stats.json").is_file():
         print(f"[GPS] Géoréférencement existant réutilisé : {output}", flush=True)
         return
     positions = read_positions(positions_path)
@@ -135,16 +137,24 @@ def run(sparse, output, positions_path, epsg, max_error):
     maximum = float(residuals.max())
     if not math.isfinite(rmse) or maximum > max_error:
         raise ValueError(f"Recalage incohérent : erreur maximale {maximum:.2f} m (> {max_error} m).")
-    model.transform(pycolmap.Sim3d(sim[0], pycolmap.Rotation3d(sim[1]), sim[2]))
+    shift = float(np.linalg.norm(sim[2]))
+    if mode == "check" and shift >= MAX_SHIFT_M:
+        raise ValueError(f"SfM décalé de {shift:.2f} m par rapport aux positions (≥ {MAX_SHIFT_M} m) : "
+                         "passer GEOREF_POSITIONS_MODE=align pour recaler.")
+    if mode == "align":
+        model.transform(pycolmap.Sim3d(sim[0], pycolmap.Rotation3d(sim[1]), sim[2]))
+    if output is None:
+        print(f"[GPS] Contrôle positions : décalage {shift:.2f} m, RMS {rmse:.2f} m.", flush=True)
+        return
     output.mkdir(parents=True, exist_ok=True)
     model.write(str(output))
     write_gauge(output / "gauge.txt", origin)
     ref = {"type": "local_ENU", "units": "meters", "axes": ["East", "North", "Up"],
            "origin_lat_lon_height": list(origin), "origin_projected": projection_reference(list(origin), epsg),
            "altitude_georeferenced": True}
-    report = {"status": "georeferenced", "mode": "positions", "alignment": alignment,
-              "position_count": len(names), "rmse_m": rmse, "max_error_m": maximum, "output_reference": ref,
-              **report_check}
+    report = {"status": "georeferenced", "mode": mode, "alignment": alignment,
+              "position_count": len(names), "rmse_m": rmse, "max_error_m": maximum, "shift_m": shift,
+              "output_reference": ref, **report_check}
     (output / "georef_stats.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     print(f"[GPS] Recalage positions ({alignment}) : {len(names)} images, RMS {rmse:.2f} m ; repère ENU local.",
           flush=True)
@@ -158,19 +168,18 @@ def run(sparse, output, positions_path, epsg, max_error):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sparse", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--output", type=Path, help="Sortie géoréférencée ; absente en contrôle seul")
     parser.add_argument("--positions", type=Path, required=True)
     parser.add_argument("--epsg", type=int, default=2154)
     parser.add_argument("--max-error", type=float, default=20.0, help="Erreur maximale admise (mètres)")
-    parser.add_argument("--check", action="store_true", help="Vérifier le géoréférencement existant")
+    parser.add_argument("--mode", choices=("check", "align"), default="check",
+                        help="check : refuse un SfM décalé de plus de 0,5 m, sortie inchangée ; "
+                             "align : recale le SfM sur les positions")
     args = parser.parse_args()
-    if args.check:
-        stats = args.output / "georef_stats.json"
-        if not stats.is_file() or json.loads(stats.read_text()).get("status") != "georeferenced":
-            sys.exit("[ERREUR] Géoréférencement par positions absent : lancer la préparation.")
-        return
+    if args.mode == "align" and args.output is None:
+        sys.exit("[ERREUR] --output requis en mode align.")
     try:
-        run(args.sparse, args.output, args.positions, args.epsg, args.max_error)
+        run(args.sparse, args.output, args.positions, args.epsg, args.max_error, args.mode)
     except (OSError, ValueError, KeyError, TypeError) as error:
         sys.exit(f"[ERREUR] Géoréférencement par positions : {error}")
 

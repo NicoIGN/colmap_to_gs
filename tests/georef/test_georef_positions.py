@@ -52,12 +52,24 @@ class GeorefPositionsTest(unittest.TestCase):
         sparse, output = self.root / "sparse", self.root / "georef"
         write_sparse(sparse, self.local)
         positions = self.write_positions(self.target)
-        run(sparse, output, positions, 2154, 20.0)
+        run(sparse, output, positions, 2154, 20.0, mode="align")
         aligned = pycolmap.Reconstruction(str(output))
         centers = np.array([aligned.images[i + 1].projection_center() for i in range(len(self.local))])
         np.testing.assert_allclose(centers, self.target, atol=1e-6)
         self.assertEqual(check_gauge(output / "gauge.txt", self.origin), [])
         self.assertFalse(json.loads((output / "georef_stats.json").read_text())["method_gap_alert"])
+
+    def test_check_accepts_sfm_on_positions_without_writing(self):
+        sparse = self.root / "sparse"
+        write_sparse(sparse, self.target)
+        run(sparse, None, self.write_positions(self.target), 2154, 20.0)
+
+    def test_check_rejects_sfm_shifted_by_more_than_50_cm(self):
+        sparse, output = self.root / "sparse", self.root / "georef"
+        write_sparse(sparse, self.target + [1.0, 0.0, 0.0])
+        with self.assertRaisesRegex(ValueError, "décalé de 1.00 m"):
+            run(sparse, output, self.write_positions(self.target), 2154, 20.0)
+        self.assertFalse(output.exists())
 
     def test_tilted_sfm_triggers_method_gap_alert(self):
         sparse, output = self.root / "sparse", self.root / "georef"
@@ -69,7 +81,7 @@ class GeorefPositionsTest(unittest.TestCase):
         write_sparse(sparse, local)
         positions = self.write_positions(target)
         with contextlib.redirect_stdout(io.StringIO()) as printed:
-            run(sparse, output, positions, 2154, 100.0)
+            run(sparse, output, positions, 2154, 100.0, mode="align")
         stats = json.loads((output / "georef_stats.json").read_text())
         self.assertEqual(stats["alignment"], "sim3")
         self.assertTrue(stats["method_gap_alert"])
@@ -84,7 +96,7 @@ class GeorefPositionsTest(unittest.TestCase):
         rotation = np.array([[np.cos(yaw), -np.sin(yaw), 0], [np.sin(yaw), np.cos(yaw), 0], [0, 0, 1]])
         local = (target - offset) @ rotation / scale
         write_sparse(sparse, local)
-        run(sparse, output, self.write_positions(target), 2154, 20.0)
+        run(sparse, output, self.write_positions(target), 2154, 20.0, mode="align")
         aligned = pycolmap.Reconstruction(str(output))
         centers = np.array([aligned.images[i + 1].projection_center() for i in range(len(local))])
         np.testing.assert_allclose(centers, target, atol=1e-6)

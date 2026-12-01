@@ -238,6 +238,8 @@ GEOREF_GPX_FILE="/chemin/absolu/parcours.gpx"
 GEOREF_VIEW_PREFIX="h00_y0"  # vide : sélection automatique du dossier
 GEOREF_EPSG="2154"
 GEOREF_ALLOW_UNCERTAIN="false"
+# Avec SFM_SP_METRIC_POSITIONS : check (défaut) refuse un SfM décalé de plus de 0,5 m ; align recale.
+GEOREF_POSITIONS_MODE="check"
 ```
 
 Si `GEOREF_GPX_FILE` est absent ou vide et que `SFM_SP_METRIC_POSITIONS` existe,
