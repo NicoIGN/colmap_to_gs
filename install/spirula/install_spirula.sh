@@ -479,6 +479,9 @@ if [[ -d "${REPO_DIR}/.git" ]]; then
     fi
 
     patches_revert
+    leftovers="$(git -C "${REPO_DIR}" status --porcelain --untracked-files=no -- . ":(exclude)${BUILD_DIR}")"
+    [[ -z "${leftovers}" ]] ||
+        die "Modifications suivies encore présentes dans ${REPO_DIR} (avant checkout) : $(tr '\n' ' ' <<<"${leftovers}")"
     REPO_HEAD_BEFORE_PULL="$(git -C "${REPO_DIR}" rev-parse HEAD)"
     checkout_spirula_version
 
