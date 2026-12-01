@@ -454,6 +454,7 @@ def prepare(check=False, phase="prepare"):
             path.relative_to(selected_dir).as_posix()
             for path in selected_dir.rglob("*")
             if not path.is_dir()
+            and path.suffix.lower() != ".xmp"  # sidecars GPS, réécrits à chaque run
             and path.relative_to(selected_dir).as_posix() not in expected
         ]
         if unexpected:

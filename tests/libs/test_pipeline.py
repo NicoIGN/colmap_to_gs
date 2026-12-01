@@ -1012,6 +1012,13 @@ if "--wait" in args:
         self.assertIn("Images inattendues", result.stdout + result.stderr)
         self.assertFalse((self.output / "inputs.json").exists())
 
+    def test_resume_accepts_gps_xmp_sidecars(self):
+        self.interrupted_workspace()
+        (self.output / "images/root.jpg.xmp").write_text("<x:xmpmeta/>")
+        self.append("PIPELINE_RESUME=true")
+        result = self.run_pipeline("--phase", "prepare")
+        self.assertNotIn("Images inattendues", result.stdout + result.stderr)
+
     def test_resume_migrates_additive_signature_before_downstream_steps(self):
         self.interrupted_workspace()
         self.append("PIPELINE_RESUME=true")
