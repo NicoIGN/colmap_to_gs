@@ -451,7 +451,12 @@ if [[ -d "${REPO_DIR}/.git" ]]; then
     # Le répertoire de compilation est exclu : ses artefacts doivent survivre à --update.
     if [[ -n "$(git -C "${REPO_DIR}" status --porcelain -- . ":(exclude)${BUILD_DIR}")" ]]; then
         log "Modifications locales détectées : mise en stash"
-        git -C "${REPO_DIR}" stash push -u -m "avant mise à jour Spirula ${TIMESTAMP}" -- . ":(exclude)${BUILD_DIR}"
+        stash_msg="avant mise à jour Spirula ${TIMESTAMP}"
+        # Git renvoie 1 quand le pathspec croise le dossier de build ignoré, même après avoir sauvegardé :
+        # le succès se vérifie donc sur la liste des stash.
+        git -C "${REPO_DIR}" stash push -u -m "${stash_msg}" -- . ":(exclude)${BUILD_DIR}" || true
+        git -C "${REPO_DIR}" stash list | grep -Fq "${stash_msg}" ||
+            die "Mise en stash échouée : modifications locales non sauvegardées dans ${REPO_DIR}."
     else
         log "Branche propre : aucun stash nécessaire"
     fi
