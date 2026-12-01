@@ -11,6 +11,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
 SPIRULA_URL="https://github.com/harry7557558/spirula-studio.git"
+# Version figée de Spirula : tag (ou branche) du dépôt amont, extrait par l'installateur.
+SPIRULA_GIT_BRANCH="${SPIRULA_GIT_BRANCH:-v2026.11.27}"
 REPO_DIR="${SPIRULA_REPO_DIR:-$(dirname "${PROJECT_ROOT}")/spirula-studio}"
 
 SAM3_MODEL_URL="https://huggingface.co/PABannier/sam3.cpp/resolve/main/sam3-q4_0.ggml"
@@ -443,6 +445,20 @@ patches_revert() {
 
 REPO_HEAD_BEFORE_PULL=""
 
+# Positionne le dépôt sur SPIRULA_GIT_BRANCH : une branche suit son origine, un tag ou un commit se détache.
+checkout_spirula_version() {
+    git -C "${REPO_DIR}" fetch --tags --prune origin
+    if git -C "${REPO_DIR}" rev-parse --verify -q "refs/remotes/origin/${SPIRULA_GIT_BRANCH}" >/dev/null; then
+        log "Version Spirula (branche) : ${SPIRULA_GIT_BRANCH}"
+        git -C "${REPO_DIR}" checkout -q -B "${SPIRULA_GIT_BRANCH}" "origin/${SPIRULA_GIT_BRANCH}"
+    else
+        git -C "${REPO_DIR}" rev-parse --verify -q "refs/tags/${SPIRULA_GIT_BRANCH}" >/dev/null ||
+            die "Version Spirula introuvable : ${SPIRULA_GIT_BRANCH} (ni branche ni tag)."
+        log "Version Spirula (tag) : ${SPIRULA_GIT_BRANCH}"
+        git -C "${REPO_DIR}" checkout -q --detach "refs/tags/${SPIRULA_GIT_BRANCH}"
+    fi
+}
+
 if [[ -d "${REPO_DIR}/.git" ]]; then
 
     log "Mise à jour du dépôt Spirula"
@@ -464,7 +480,7 @@ if [[ -d "${REPO_DIR}/.git" ]]; then
 
     patches_revert
     REPO_HEAD_BEFORE_PULL="$(git -C "${REPO_DIR}" rev-parse HEAD)"
-    git -C "${REPO_DIR}" pull --ff-only
+    checkout_spirula_version
 
 else
 
@@ -475,6 +491,7 @@ else
     log "Clonage de Spirula"
 
     git clone "${SPIRULA_URL}" "${REPO_DIR}"
+    checkout_spirula_version
 
 fi
 
