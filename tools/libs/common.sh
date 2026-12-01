@@ -137,7 +137,7 @@ load_config() {
     die "BBOX exige un géoréférencement : activer GEOREF_FROM_EXIF ou fournir des positions métriques ou un GPX."
   fi
   GEOREF_VIEW_PREFIX="${GEOREF_VIEW_PREFIX:-}"
-  GEOREF_EPSG="${GEOREF_EPSG:-2154}"
+  GEOREF_CRS="${GEOREF_CRS:-EPSG:2154}"
   GEOREF_ALLOW_UNCERTAIN="${GEOREF_ALLOW_UNCERTAIN:-false}"
   GEOREF_POSITIONS_MODE="${GEOREF_POSITIONS_MODE:-check}"
   SFM_MASKS="${SFM_MASKS:-on}"
@@ -289,7 +289,7 @@ load_config() {
   config_choice GEOREF_ALLOW_UNCERTAIN "$GEOREF_ALLOW_UNCERTAIN" 'true|false'
   config_choice GEOREF_POSITIONS_MODE "$GEOREF_POSITIONS_MODE" 'check|align'
   config_choice GEOREF_FROM_EXIF "$GEOREF_FROM_EXIF" 'true|false'
-  config_positive_integer GEOREF_EPSG "$GEOREF_EPSG"
+  config_crs GEOREF_CRS "$GEOREF_CRS"
   if [[ -n "$GEOREF_GPX_FILE" ]]; then
     [[ "$GEOREF_GPX_FILE" == /* && -f "$GEOREF_GPX_FILE" ]] ||
       config_error "GEOREF_GPX_FILE doit être un fichier GPX existant, chemin absolu."

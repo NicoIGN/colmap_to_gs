@@ -79,7 +79,7 @@ def main():
                 "--gpx", os.environ["GEOREF_GPX_FILE"],
                 "--sparse-dir", str(output / "sfm/sparse"),
                 "--output-dir", str(root),
-                "--epsg", os.environ["GEOREF_EPSG"],
+      "--crs", os.environ["GEOREF_CRS"],
             ]
             if os.environ["GEOREF_VIEW_PREFIX"]:
                 command += ["--view-prefix", os.environ["GEOREF_VIEW_PREFIX"]]

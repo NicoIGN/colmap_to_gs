@@ -6,6 +6,15 @@ config_error() {
   config_errors=$((config_errors + 1))
 }
 
+# 2154, epsg:2154 ou EPSG:2154 -> EPSG:2154 (sans majuscule : bash 3.2 de macOS).
+normalize_crs() {
+  local value
+  value="$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')"
+  value="${value#EPSG:}"
+  [[ "$value" =~ ^[1-9][0-9]*$ ]] || return 1
+  printf 'EPSG:%s\n' "$value"
+}
+
 # Charge les défauts partagés par phase (config/defaults), puis le différentiel du pipeline.
 # À appeler avant de sourcer la configuration utilisateur, qui a le dernier mot.
 load_pipeline_defaults() {
@@ -30,9 +39,16 @@ config_positive_integer() {
     config_error "$1='$2' doit être un entier strictement positif."
 }
 
+config_crs() {
+  local normalized
+  normalized="$(normalize_crs "$2")" ||
+    config_error "$1='$2' doit être un code EPSG (ex. 2154, epsg:2154 ou EPSG:2154)."
+  printf -v "$1" '%s' "$normalized"
+}
+
 validate_bbox_config() {
   local value="${BBOX:-}"
-  config_positive_integer BBOX_CRS "${BBOX_CRS:-2154}"
+  config_crs GEOREF_CRS "${GEOREF_CRS:-EPSG:2154}"
   [[ "${BBOX_MARGIN:-0}" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
     awk -v x="${BBOX_MARGIN:-0}" 'BEGIN { exit !(x >= 0 && (x == 0 || x / 2 < x)) }' ||
     config_error "BBOX_MARGIN doit être un nombre fini positif ou nul."
@@ -149,7 +165,8 @@ reject_legacy_config() {
     COLMAP_BIN:SFM_COLMAP_BIN COLMAP_USE_GPU:SFM_COLMAP_USE_GPU \
     COLMAP_MATCHING:SFM_COLMAP_MATCHING \
     BBOX_LAMBERT93:BBOX PANORAMAX_BBOX_LAMBERT93:BBOX \
-    PANORAMAX_BBOX:BBOX PANORAMAX_BBOX_EPSG:BBOX_CRS GRID_CRS:BBOX_CRS \
+    PANORAMAX_BBOX:BBOX PANORAMAX_BBOX_EPSG:GEOREF_CRS GRID_CRS:GEOREF_CRS BBOX_CRS:GEOREF_CRS \
+    GEOREF_EPSG:GEOREF_CRS \
     NUM_BLOCKS:SPLIT_NUM_BLOCKS OVERLAP_MAX_FRACTION:SPLIT_OVERLAP_MAX_FRACTION \
     NUM_ITER:TRAIN_NUM_ITER CAP_MAX:TRAIN_SP_CAP_MAX SPLATS_PER_IMAGE:TRAIN_SP_SPLATS_PER_IMAGE \
     GROWTH_FACTOR:TRAIN_SP_GROWTH_FACTOR REFINE_STOP_ITER:TRAIN_SP_REFINE_STOP_ITER \

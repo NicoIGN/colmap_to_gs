@@ -11,7 +11,10 @@ import pycolmap
 from pyproj import Transformer
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "libs" / "python"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "georef"))
+from crs import epsg_code  # noqa: E402
+from georef_colmap_from_gpx import enu_rotation, geodetic_to_ecef  # noqa: E402
 
 
 def read_gauge_origin(path):
@@ -70,7 +73,7 @@ def main():
     parser.add_argument("--sparse", required=True, type=Path, help="Dossier sparse COLMAP (images.bin ou .txt).")
     parser.add_argument("--geojson", required=True, type=Path, help="positions.geojson du téléchargement.")
     parser.add_argument("--gauge", required=True, type=Path, help="gauge.txt du sparse.")
-    parser.add_argument("--epsg", type=int, default=2154, help="CRS du GeoJSON (défaut : 2154).")
+    parser.add_argument("--crs", dest="epsg", type=epsg_code, default=2154, help="CRS du GeoJSON (défaut : EPSG:2154).")
     args = parser.parse_args()
 
     origin = read_gauge_origin(args.gauge)

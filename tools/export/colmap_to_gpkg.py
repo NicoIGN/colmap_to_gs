@@ -6,8 +6,12 @@ import math
 import os
 import struct
 from pathlib import Path
+import sys
 
 from osgeo import gdal, ogr, osr
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "libs" / "python"))
+from crs import epsg_code  # noqa: E402
 
 gdal.UseExceptions()
 ogr.UseExceptions()
@@ -165,9 +169,10 @@ def main():
     )
     parser.add_argument("output", type=Path, help="GeoPackage de sortie")
     parser.add_argument(
-        "--epsg",
-        type=int,
-        help="CRS des coordonnées existantes ; aucune reprojection",
+        "--crs",
+        dest="epsg",
+        type=epsg_code,
+        help="CRS des coordonnées existantes (ex. EPSG:2154) ; aucune reprojection",
     )
     args = parser.parse_args()
 

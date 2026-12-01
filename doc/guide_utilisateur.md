@@ -76,7 +76,7 @@ Pour limiter les images à une emprise sans grille, ajouter à la configuration 
 
 ```bash
 BBOX="651900,6863950,652000,6864000"
-BBOX_CRS="2154"
+GEOREF_CRS="EPSG:2154"
 BBOX_MARGIN="30"
 ```
 
@@ -164,10 +164,10 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
 **Commun**
 - `SFM_IMAGES_DIR` : dossier source des photos (`--images` peut le remplacer).
 - `OUTPUT_DIR` : workspace de sortie, distinct et extérieur au dossier d'images. Changer d'images ou de paramètres SfM impose un nouveau workspace.
-- `BBOX` : hors grille, emprise `xmin,ymin,xmax,ymax` dans `BBOX_CRS`. Obligatoire pour Panoramax ; optionnelle pour images, où elle sélectionne les positions des images sans découper le résultat.
-- `BBOX_CRS` : code EPSG de `BBOX` ou `GRID_BBOX` (défaut `2154`).
+- `BBOX` : hors grille, emprise `xmin,ymin,xmax,ymax` dans `GEOREF_CRS`. Obligatoire pour Panoramax ; optionnelle pour images, où elle sélectionne les positions des images sans découper le résultat.
+- `GEOREF_CRS` : CRS commun à `BBOX`, `GRID_BBOX` et au géoréférencement. Accepte `2154`, `epsg:2154` ou `EPSG:2154` (insensible à la casse) ; normalisé en `EPSG:2154` (défaut).
 - `BBOX_MARGIN` : marge autour de `BBOX` pour la sélection des images hors grille, dans les unités du CRS (défaut `0`). Les images sans position sont ignorées avec un avertissement ; une sélection vide échoue. Positions métriques `SFM_SP_METRIC_POSITIONS` si fournies, sinon EXIF GPS. Le géoréférencement doit réussir.
-- Les anciens noms `PANORAMAX_BBOX`, `PANORAMAX_BBOX_EPSG` et `GRID_CRS` sont refusés ; utiliser respectivement `BBOX`, `BBOX_CRS` et `BBOX_CRS`.
+- Les anciens noms `PANORAMAX_BBOX`, `PANORAMAX_BBOX_EPSG`, `GRID_CRS`, `BBOX_CRS` et `GEOREF_EPSG` sont refusés ; utiliser respectivement `BBOX`, `GEOREF_CRS`, `GEOREF_CRS` et `GEOREF_CRS`.
 - `SPIRULA_BIN` : chemin de l'exécutable Spirula.
 - `NUM_CPUS` : threads du SfM, des masques, de l'entraînement et de la fusion.
 - `NUM_GPUS` : nombre de GPU, un par bloc actif.
@@ -193,7 +193,7 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
 - `SFM_SP_PAIR_MAX_DISTANCE` : distance GPS maximale entre paires d'images, en mètres (vide = désactivé).
 - `SFM_SP_METRIC_POSITIONS` : fichier de positions en mètres, qui remplace les GPS EXIF pour le SfM et sert ensuite de source au géoréférencement (mode `positions`, quel que soit le backend).
 - `GEOREF_GPX_FILE` : trace GPX pour géoréférencer le modèle (prioritaire sur les positions et les GPS EXIF).
-- `GEOREF_EPSG` : EPSG de l'origine projetée dans le rapport (`2154` par défaut).
+- `GEOREF_CRS` : CRS commun, défini avec `BBOX` ci-dessus (`EPSG:2154` par défaut). Il exprime aussi l'origine projetée du rapport.
 
 **Masques**
 - `SFM_MASKS` et `TRAIN_MASKS` : `on` ou `off`, pour le SfM et l'entraînement.
@@ -247,9 +247,9 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
 - `EXPORT_SPLAT_NAME` : nom du fichier `.splat` exporté.
 
 **Grid** (`--grid`)
-- `GRID_BBOX` : emprise globale obligatoire `xmin,ymin,xmax,ymax` dans le CRS `BBOX_CRS` (ex. `"651000,6864000,652000,6865000"`). En mode Panoramax, l'emprise de chaque dalle est calculée automatiquement.
+- `GRID_BBOX` : emprise globale obligatoire `xmin,ymin,xmax,ymax` dans le CRS `GEOREF_CRS` (ex. `"651000,6864000,652000,6865000"`). En mode Panoramax, l'emprise de chaque dalle est calculée automatiquement.
 - `BBOX` est interdit en mode grille, même vide : seule `GRID_BBOX` définit l'emprise.
-- `BBOX_CRS` : CRS de `GRID_BBOX` et des dalles, en mètres (défaut `2154`).
+- `GEOREF_CRS` : CRS de `GRID_BBOX` et des dalles, en mètres (défaut `EPSG:2154`).
 - Les paramètres `PANORAMAX_*` sont réservés au pipeline Panoramax et sont refusés dans une configuration images, avec ou sans grille.
 - `GRID_TILE_SIZE` : taille d'une dalle, en mètres (ex. `"200"`).
 - `GRID_OVERLAP` : recouvrement entre dalles voisines, en mètres (défaut `0`).
@@ -257,8 +257,8 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
 - `GRID_POSITIONS` : positions WGS84 externes, mode images, optionnel, lignes `nom_image lat lon [alt]`. Prioritaires sur les GPS EXIF ; sans fichier, chaque image doit avoir un GPS EXIF.
 - `GRID_OUTPUT_DIR` : sortie du mode GRID ; vide = `$OUTPUT_DIR/grid`.
 - `tiles.geojson` contient les emprises en longitude/latitude WGS84 (EPSG:4326),
-  avec leur CRS déclaré ; `epsg_native` indique le CRS d'origine `BBOX_CRS`.
-- `tiles_grid_crs.geojson` contient les mêmes emprises dans `BBOX_CRS`
+  avec leur CRS déclaré ; `epsg_native` indique le CRS d'origine `GEOREF_CRS`.
+- `tiles_grid_crs.geojson` contient les mêmes emprises dans `GEOREF_CRS`
   (Lambert-93 / EPSG:2154 par défaut).
 - Chaque dalle exportée possède dans `GRID_OUTPUT_DIR/splats/` un rapport
   `<dalle>.pipeline_report.json` avec les durées du pipeline et de ses sous-modèles.

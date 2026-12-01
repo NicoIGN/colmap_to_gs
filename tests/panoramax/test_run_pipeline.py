@@ -109,7 +109,7 @@ def write_harness(root, extra_config=""):
     config.write_text(
         f'OUTPUT_DIR="{output}"\n'
         'BBOX="651000,6861000,652000,6862000"\n'
-        'BBOX_CRS="4326"\n'
+        'GEOREF_CRS="4326"\n'
         'PANORAMAX_API_URL="https://example.test/api"\n'
         'PANORAMAX_QUALITY="hd"\n'
         'PANORAMAX_IMAGE_MAX="5"\n'

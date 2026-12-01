@@ -81,7 +81,7 @@ validate_config || exit 1
 : "${TRAIN_NUM_ITER:?TRAIN_NUM_ITER doit être défini dans la configuration}"
 
 PANORAMAX_API_URL="${PANORAMAX_API_URL:-https://explore.panoramax.fr/api}"
-BBOX_CRS="${BBOX_CRS:-2154}"
+GEOREF_CRS="${GEOREF_CRS:-EPSG:2154}"
 PANORAMAX_QUALITY="${PANORAMAX_QUALITY:-hd}"
 PANORAMAX_DATETIME="${PANORAMAX_DATETIME:-}"
 PANORAMAX_IMAGE_MAX="${PANORAMAX_IMAGE_MAX:-}"
@@ -205,7 +205,7 @@ prepare_images() {
   local bbox_args request_status=0 archive download_status=0
   if [[ -e "$DATASET_DIR/request.json" ]]; then
     "$PYTHON_BIN" - \
-    "$DATASET_DIR/request.json" "$BBOX" "$BBOX_CRS" "$PANORAMAX_API_URL" \
+    "$DATASET_DIR/request.json" "$BBOX" "$GEOREF_CRS" "$PANORAMAX_API_URL" \
     "$PANORAMAX_DATETIME" "$PANORAMAX_QUALITY" "$PANORAMAX_IMAGE_MAX" "$PANORAMAX_PICTURE_TYPE" \
     "$PANORAMAX_PROVIDER" "$PANORAMAX_FILTERS" <<'PY' || request_status=$?
 import json
@@ -229,7 +229,7 @@ with open(path, encoding="utf-8") as stream:
     previous = json.load(stream)
 expected = {
     "bbox": [float(value) for value in bbox.split(",")],
-    "bbox_epsg": int(bbox_epsg),
+    "bbox_epsg": int(bbox_epsg.rsplit(":", 1)[-1]),
     "api_url": api_url,
     "datetime": datetime or None,
     "quality": quality,
@@ -278,7 +278,7 @@ PY
     die "$DATASET_DIR contient des photos sans request.json ; choisir un OUTPUT_DIR neuf."
   fi
 
-  bbox_args=(--bbox "$BBOX" --crs "EPSG:$BBOX_CRS" \
+  bbox_args=(--bbox "$BBOX" --crs "$GEOREF_CRS" \
     --output-dir "$DATASET_DIR" \
     --api-url "$PANORAMAX_API_URL" --quality "$PANORAMAX_QUALITY")
   [[ -z "$PANORAMAX_DATETIME" ]] || bbox_args+=(--datetime "$PANORAMAX_DATETIME")
@@ -391,7 +391,7 @@ if [[ "$phase" != merge ]]; then
   HLOC_PAIRS="${HLOC_PAIRS:-retrieval}" \
   HLOC_RETRIEVAL="${HLOC_RETRIEVAL:-netvlad}" \
   HLOC_NUM_NEIGHBORS="${HLOC_NUM_NEIGHBORS:-20}" \
-  GEOREF_EPSG="$BBOX_CRS" \
+  GEOREF_CRS="$GEOREF_CRS" \
   SPIRULA_BIN="$SPIRULA_BIN" \
   PYTHON_BIN="$PYTHON_BIN" \
   TRAIN_NUM_ITER="$TRAIN_NUM_ITER" \
@@ -494,7 +494,7 @@ for ((index = 0; index < SPLIT_NUM_BLOCKS; index++)); do
 done
 "$PYTHON_BIN" - "$GEOREF_DIR/georeference.json" "$FINAL_SPLAT" \
   "$EXPORT_SPLAT_NAME" "$SPLIT_NUM_BLOCKS" "$TRAIN_NUM_ITER" \
-  "$BBOX_CRS" <<'PY'
+  "$GEOREF_CRS" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -506,7 +506,7 @@ data = {
     "coordinate_frame": "Spirula SfM metric frame aligned from Panoramax EXIF GPS",
     "crs": "local ENU; not projected EPSG coordinates",
     "source_gps": "Panoramax image metadata and JPEG EXIF; WGS84 longitude/latitude and EXIF altitude",
-    "source_bbox_crs": f"EPSG:{bbox_epsg}",
+    "source_bbox_crs": bbox_epsg,
     "references": {
         "request": "request.json",
         "download_summary": "summary.json",

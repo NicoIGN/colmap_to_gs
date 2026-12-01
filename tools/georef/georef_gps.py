@@ -18,6 +18,8 @@ from georef_colmap_from_gpx import (apply_sim, enu_rotation, geodetic_to_ecef,
                                     projection_reference, robust_sim3)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "prepare"))
 from prepare_images import _gps_coordinate
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "libs" / "python"))
+from crs import epsg_code  # noqa: E402
 
 
 class InsufficientGeometryError(ValueError):
@@ -251,7 +253,7 @@ def main():
     parser.add_argument("--images", type=Path, help="Dossier des images, requis sans --projection.")
     parser.add_argument("--sparse", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--epsg", type=int, default=2154)
+    parser.add_argument("--crs", dest="epsg", type=epsg_code, default=2154)
     parser.add_argument("--metadata", type=Path)
     parser.add_argument("--allow-missing", action="store_true")
     parser.add_argument("--check", action="store_true")

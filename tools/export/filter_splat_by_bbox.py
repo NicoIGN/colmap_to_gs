@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from tools.libs.python.splat_metadata import build_metadata, load_gauge_reference  # noqa: E402
+from tools.libs.python.crs import epsg_code  # noqa: E402
 from tools.export.filter_splats import SPLAT_DTYPE, write_records  # noqa: E402
 
 
@@ -58,7 +59,7 @@ def load_georef(path, epsg_override):
     projected = ref.get("origin_projected") or {}
     epsg = epsg_override or projected.get("epsg")
     if not epsg:
-        raise ValueError(f"{path.name} : EPSG du CRS projeté absent (utiliser --epsg)")
+        raise ValueError(f"{path.name} : EPSG du CRS projeté absent (utiliser --crs)")
     if ref.get("type") not in ("local_ENU", "projected"):
         raise ValueError(f"{path.name} : type de référence non géré : {ref.get('type')}")
     return stats, ref, int(epsg)
@@ -226,8 +227,8 @@ def main():
                         help="Format de l'entrée et de la sortie (défaut : splat)")
     parser.add_argument("--georef", required=True, type=Path,
                         help="gauge.txt ou metadata.json du même repère que les splats")
-    parser.add_argument("--epsg", type=int,
-                        help="CRS projeté ; défaut : celui du géoréférencement (2154 pour gauge.txt)")
+    parser.add_argument("--crs", dest="epsg", type=epsg_code,
+                        help="CRS projeté ; défaut : celui du géoréférencement (EPSG:2154 pour gauge.txt)")
     parser.add_argument("--bbox", help="xmin,ymin,xmax,ymax dans le CRS projeté")
     parser.add_argument("--zmin", type=float, help="Altitude minimale du support (CRS projeté)")
     parser.add_argument("--zmax", type=float, help="Altitude maximale du support (CRS projeté)")

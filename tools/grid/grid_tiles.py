@@ -7,7 +7,7 @@ splat clippé sur `core` est exporté. Les dalles adjacentes se recouvrent de GR
 
 Sous-commandes :
   plan            manifest.json : dalles, emprises core et compute ; tiles.geojson : emprises core
-                  dans --out-crs (défaut 4326) ; tiles_grid_crs.geojson : emprises dans --in-crs
+                  dans --out-crs (défaut 4326) ; tiles_grid_crs.geojson : emprises dans --crs
   select-images   liens symboliques des images dont la position (fichier --positions, sinon GPS EXIF) est dans l'emprise compute
 """
 
@@ -23,6 +23,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "georef"))
 from georef_gps import image_gps  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sfm" / "spirula"))
 from gps_to_metric_positions import read_header_origin, to_enu  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "libs" / "python"))
+from crs import epsg_code  # noqa: E402
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".JPG", ".JPEG"}
 
@@ -313,7 +315,7 @@ def main():
 
     plan = sub.add_parser("plan", help="Écrire le manifest des dalles")
     plan.add_argument("--bbox", required=True)
-    plan.add_argument("--in-crs", dest="epsg", type=int, required=True, help="EPSG de la bbox et des dalles")
+    plan.add_argument("--crs", dest="epsg", type=epsg_code, required=True, help="CRS de la bbox et des dalles (ex. EPSG:2154)")
     plan.add_argument("--tile-size", type=float, required=True)
     plan.add_argument("--overlap", type=float, required=True)
     plan.add_argument("--margin", type=float, required=True)

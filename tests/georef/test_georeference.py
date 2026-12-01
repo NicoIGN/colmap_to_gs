@@ -62,7 +62,7 @@ class RealGpxGeoreferenceTest(unittest.TestCase):
                 struct.pack("<QdddBBBdQ", 1, *point, 255, 0, 0, 0.1, 0))
             env = dict(os.environ, OUTPUT_DIR=str(root), PYTHON_BIN=sys.executable,
                        GEOREF_GPX_FILE=str(track), GEOREF_VIEW_PREFIX="h00",
-                       GEOREF_EPSG="2154", GEOREF_ALLOW_UNCERTAIN="true",
+                       GEOREF_CRS="epsg:2154", GEOREF_ALLOW_UNCERTAIN="true",
                        EXPORT_SPLAT_NAME="scene.splat", PYTHONDONTWRITEBYTECODE="1")
 
             def execute(phase):

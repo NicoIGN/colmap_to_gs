@@ -19,6 +19,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from georef_colmap_from_gpx import apply_sim, projection_reference, robust_sim3
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sfm" / "spirula"))
 from gps_to_metric_positions import read_header_origin, write_gauge
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "libs" / "python"))
+from crs import epsg_code  # noqa: E402
 
 
 def read_positions(path):
@@ -205,7 +207,7 @@ def main():
     parser.add_argument("--sparse", type=Path, required=True)
     parser.add_argument("--output", type=Path, help="Sortie géoréférencée ; absente en contrôle seul")
     parser.add_argument("--positions", type=Path, required=True)
-    parser.add_argument("--epsg", type=int, default=2154)
+    parser.add_argument("--crs", dest="epsg", type=epsg_code, default=2154)
     parser.add_argument("--max-error", type=float, default=20.0,
                         help="Erreur admise par image (mètres) : au-delà, l'image est un outlier signalé")
     parser.add_argument("--mode", choices=("check", "align"), default="check",

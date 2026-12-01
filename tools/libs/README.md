@@ -236,7 +236,7 @@ renseigner `GEOREF_GPX_FILE` dans le fichier de configuration :
 ```bash
 GEOREF_GPX_FILE="/chemin/absolu/parcours.gpx"
 GEOREF_VIEW_PREFIX="h00_y0"  # vide : sélection automatique du dossier
-GEOREF_EPSG="2154"
+GEOREF_CRS="EPSG:2154"
 GEOREF_ALLOW_UNCERTAIN="false"
 # Avec SFM_SP_METRIC_POSITIONS : check (défaut) refuse un SfM décalé de plus de 0,5 m ; align recale.
 GEOREF_POSITIONS_MODE="check"
@@ -261,7 +261,7 @@ Le recalage précède le découpage et l'entraînement. Le modèle brut
 `sfm/sparse/0` est conservé ; `georef/0` devient la source commune du découpage
 et du recadrage bbox. Le résultat est en **ENU local métrique**
 (Est, Nord, Haut), dont l'origine WGS84 est dans les rapports.
-`GEOREF_EPSG` définit seulement la référence projetée de cette origine.
+`GEOREF_CRS` définit seulement la référence projetée de cette origine.
 Les altitudes GPX sont utilisées sans correction géoïde.
 
 Sorties complémentaires : `georef/source.gpx`, `georef/georef_summary.json`,

@@ -161,7 +161,7 @@ workspaces compatibles restent réutilisables.
 
 Les positions d'origine sont conservées dans `sfm/sparse/0/gps_positions.json`.
 Le modèle est recalé en ENU local métrique, et l'origine est décrite dans le
-CRS `BBOX_CRS` (2154 par défaut). Le recalage exige au moins trois
+CRS `GEOREF_CRS` (`EPSG:2154` par défaut). Le recalage exige au moins trois
 positions reconstruites et une trajectoire non rectiligne. Sans altitudes
 complètes, seul le plan horizontal est ancré : l'altitude locale est arbitraire
 et la verticale suppose les panoramas redressés. Contrôler les résidus dans

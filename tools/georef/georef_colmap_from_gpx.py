@@ -40,6 +40,7 @@ import math
 import re
 import shutil
 import struct
+import sys
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -49,6 +50,8 @@ from scipy.ndimage import median_filter
 from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 from tqdm import tqdm
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "libs" / "python"))
+from crs import epsg_code  # noqa: E402
 
 
 IMAGE_HEADER = struct.Struct("<I7dI")
@@ -1490,12 +1493,13 @@ def main():
         help="Exporter georef_trajectories.gpkg pour contrôle QGIS (désactivé par défaut).",
     )
     parser.add_argument(
-        "--epsg",
-        type=int,
+        "--crs",
+        dest="epsg",
+        type=epsg_code,
         default=2154,
         help=(
-            "EPSG projeté utilisé pour exprimer l'origine du repère local "
-            "(défaut: 2154, Lambert-93)."
+            "CRS projeté utilisé pour exprimer l'origine du repère local "
+            "(défaut: EPSG:2154, Lambert-93)."
         ),
     )
 

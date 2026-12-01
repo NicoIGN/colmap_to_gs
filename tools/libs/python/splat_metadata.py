@@ -95,7 +95,8 @@ def main():
     parser.add_argument("--stats", type=Path, default=None,
                         help="georef_stats.json ; sinon gauge.txt du même dossier ; absents : pas de géoréférencement")
     args = parser.parse_args()
-    epsg = int(os.environ.get("GEOREF_EPSG", "2154"))
+    from crs import epsg_code  # noqa: E402  (script : tools/libs/python est le dossier courant)
+    epsg = epsg_code(os.environ.get("GEOREF_CRS", "EPSG:2154"))
     metadata = build_metadata(args.splat, args.pipeline, load_reference(args.stats, epsg))
     output = args.splat.with_name(f"{args.splat.stem}.metadata.json")
     output.write_text(json.dumps(metadata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

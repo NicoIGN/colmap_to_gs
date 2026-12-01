@@ -61,7 +61,7 @@ grid_run() {
     *) die "Source GRID inconnue : $grid_source" ;;
   esac
   [[ -n "${GRID_BBOX:-}" ]] || die "GRID_BBOX est requis (xmin,ymin,xmax,ymax)."
-  is_positive_integer "$BBOX_CRS" || die "BBOX_CRS doit être un code EPSG numérique."
+  GEOREF_CRS="$(normalize_crs "$GEOREF_CRS")" || die "GEOREF_CRS doit être un code EPSG (ex. EPSG:2154)."
   [[ -n "${OUTPUT_DIR:-}" ]] || die "OUTPUT_DIR est requis."
   if [[ "$slurm" == true ]]; then
     [[ -n "${SLURM_PARTITION:-}" ]] || die "--slurm : SLURM_PARTITION est vide ; le renseigner dans la configuration."
@@ -79,7 +79,7 @@ grid_run() {
   local splat_dir="$GRID_OUTPUT_DIR/splats" manifest="$GRID_OUTPUT_DIR/manifest.json"
   mkdir -p "$work_dir" "$log_dir" "$splat_dir"
 
-  python3 "$grid_py" plan --bbox "$GRID_BBOX" --in-crs "$BBOX_CRS" --tile-size "$GRID_TILE_SIZE" \
+  python3 "$grid_py" plan --bbox "$GRID_BBOX" --crs "$GEOREF_CRS" --tile-size "$GRID_TILE_SIZE" \
     --overlap "$GRID_OVERLAP" --margin "$GRID_MARGIN" --output "$manifest"
   local tile_lines=()
   mapfile -t tile_lines < <(python3 "$grid_py" tiles --manifest "$manifest")
@@ -137,7 +137,7 @@ grid_run() {
     fi
     if [[ "$grid_source" == panoramax ]]; then
       panoramax_lines="BBOX=\"$cx0,$cy0,$cx1,$cy1\"
-BBOX_CRS=\"$BBOX_CRS\""
+GEOREF_CRS=\"$GEOREF_CRS\""
     fi
     cat > "$tile_conf" <<EOF
 # Généré par grid_run.sh : configuration utilisateur puis surcharges de la dalle.
@@ -160,7 +160,7 @@ EOF
 
     python3 "$repo_root/tools/export/filter_splat_by_bbox.py" \
       --input "$run_dir/$id.splat" --output "$splat_out" --format splat \
-      --georef "$run_dir/$id.metadata.json" --epsg "$BBOX_CRS" \
+      --georef "$run_dir/$id.metadata.json" --crs "$GEOREF_CRS" \
       --bbox "$x0,$y0,$x1,$y1" --overwrite || return 1
     "${PYTHON_BIN:-python3}" "$repo_root/tools/libs/python/pipeline_report.py" merge-grid \
       --workspace "$tile_dir" --output "$splat_dir/$id.pipeline_report.json" || return 1

@@ -23,6 +23,8 @@ from pathlib import Path
 
 from pyproj import Transformer
 from tqdm import tqdm
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "libs" / "python"))
+from crs import normalize_crs  # noqa: E402
 
 WGS84_A = 6378137.0
 WGS84_E2 = (1.0 / 298.257223563) * (2.0 - 1.0 / 298.257223563)
@@ -221,7 +223,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--images-dir", type=Path, help="Dossier contenant les images")
     parser.add_argument("--output", type=Path, help="Fichier de sortie")
     parser.add_argument("--bbox", type=parse_bbox, help="Emprise xmin,ymin,xmax,ymax dans --crs")
-    parser.add_argument("--crs", default="EPSG:2154", help="CRS de --bbox (défaut : Lambert-93)")
+    parser.add_argument("--crs", type=normalize_crs, default="EPSG:2154", help="CRS de --bbox (défaut : Lambert-93)")
     parser.add_argument("--links-dir", type=Path, help="Dossier de liens symboliques vers les images retenues")
     parser.add_argument("--gauge", type=Path, help="Écrire aussi gauge.txt (origine du .pos)")
     parser.add_argument("--check-gauge", type=Path,

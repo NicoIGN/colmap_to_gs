@@ -7,9 +7,13 @@ import math
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 from PIL import Image
 from pyproj import CRS, Transformer
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "libs" / "python"))
+from crs import normalize_crs  # noqa: E402
 
 
 def read_metadata(path):
@@ -71,9 +75,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path, help="Image JPEG, PNG ou TIFF.")
     parser.add_argument(
-        "--epsg",
-        default="2154",
-        help="EPSG cible : 2154 ou EPSG:2154 (défaut : Lambert-93).",
+        "--crs",
+        type=normalize_crs,
+        default="EPSG:2154",
+        help="CRS cible : 2154, epsg:2154 ou EPSG:2154 (défaut : Lambert-93).",
     )
     args = parser.parse_args()
 
@@ -83,9 +88,7 @@ def main():
         parser.error("ExifTool introuvable dans le PATH.")
 
     try:
-        target = CRS.from_user_input(
-            args.epsg if ":" in args.epsg else f"EPSG:{args.epsg}"
-        )
+        target = CRS.from_user_input(args.crs)
         # Conversion horizontale uniquement : pas de hauteur inventée.
         if (
             not (target.is_projected or target.is_geographic)

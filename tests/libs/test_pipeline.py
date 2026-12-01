@@ -177,7 +177,7 @@ elif name == "georef_colmap_from_gpx.py":
     output = Path(get("--output-dir"))
     assert get("--sparse-dir").endswith("/sfm/sparse")
     assert get("--view-prefix") == "h00"
-    assert get("--epsg") == "2154"
+    assert get("--crs") == "EPSG:2154"
     source = Path(get("--sparse-dir")) / "0"
     model = output / "0"
     model.mkdir(parents=True)

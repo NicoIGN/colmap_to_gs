@@ -50,7 +50,7 @@ georef_run() {
       "$PYTHON_BIN" "$repo_root/tools/georef/georeference.py" prepare
       ;;
     exif)
-      local args=(--sparse "$input" --output "$output" --epsg "$GEOREF_EPSG"
+      local args=(--sparse "$input" --output "$output" --crs "$GEOREF_CRS"
                   --images "$OUTPUT_DIR/images" --allow-missing)
       [[ ! -f "$OUTPUT_DIR/projection.json" ]] || args+=(--projection "$OUTPUT_DIR/projection.json")
       "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" "${args[@]}"
@@ -58,7 +58,7 @@ georef_run() {
       ;;
     positions)
       "$PYTHON_BIN" "$repo_root/tools/georef/georef_positions.py" --sparse "$input" --output "$output" \
-        --positions "$SFM_SP_METRIC_POSITIONS" --epsg "$GEOREF_EPSG" --mode "$GEOREF_POSITIONS_MODE"
+        --positions "$SFM_SP_METRIC_POSITIONS" --crs "$GEOREF_CRS" --mode "$GEOREF_POSITIONS_MODE"
       "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$output"
       ;;
   esac
@@ -72,14 +72,14 @@ georef_check() {
   case "$georef_mode" in
     gpx) "$PYTHON_BIN" "$repo_root/tools/georef/georeference.py" check ;;
     exif)
-      args=(--sparse "$input" --output "$OUTPUT_DIR/georef/0" --epsg "$GEOREF_EPSG"
+      args=(--sparse "$input" --output "$OUTPUT_DIR/georef/0" --crs "$GEOREF_CRS"
             --images "$OUTPUT_DIR/images" --allow-missing --check)
       [[ ! -f "$OUTPUT_DIR/projection.json" ]] || args+=(--projection "$OUTPUT_DIR/projection.json")
       "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" "${args[@]}"
       ;;
     positions)
       "$PYTHON_BIN" "$repo_root/tools/georef/georef_positions.py" --sparse "$input" \
-        --positions "$SFM_SP_METRIC_POSITIONS" --epsg "$GEOREF_EPSG" --mode check
+        --positions "$SFM_SP_METRIC_POSITIONS" --crs "$GEOREF_CRS" --mode check
       ;;
   esac
 }

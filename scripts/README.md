@@ -175,7 +175,7 @@ Panoramax et leurs métadonnées, reconstruit la scène, puis entraîne et expor
 un `.splat`. La préparation nécessite un accès réseau à Panoramax.
 
 Créer `config-panoramax.sh` dans `DATA_ROOT`. Une configuration minimale suffit : l'emprise
-Lambert-93 (`BBOX_CRS` vaut `2154` par défaut) et le dossier de sortie ; les autres
+Lambert-93 (`GEOREF_CRS` vaut `EPSG:2154` par défaut) et le dossier de sortie ; les autres
 paramètres prennent leurs valeurs par défaut.
 
 ```bash
@@ -206,7 +206,7 @@ SFM_ALIKED_MAX_FEATURES="2048"
 ```
 
 - `OUTPUT_DIR` : dossier de sortie (photos, SfM, blocs et `.splat`).
-- `BBOX` : emprise en Lambert-93 (`BBOX_CRS="2154"` par défaut).
+- `BBOX` : emprise en Lambert-93 (`GEOREF_CRS="EPSG:2154"` par défaut).
 - `PANORAMAX_PICTURE_TYPE="360"` : ne garde que les photos équirectangulaires. Avec Spirula,
   `SFM_CAMERA_MODEL` passe automatiquement à `equirectangular`.
 - `PANORAMAX_FILTERS` : ne garde que les photos dont `geovisio:producer` vaut `gaelle.gabriel@paris.fr`.

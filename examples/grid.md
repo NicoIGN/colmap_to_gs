@@ -11,7 +11,7 @@ Contraintes vérifiées avant calcul :
 
 - `SPLIT_NUM_BLOCKS=1` : un bloc par modèle COLMAP de chaque dalle ; une dalle peut contenir plusieurs modèles représentatifs.
 - `NUM_CPUS x NUM_GPUS < 64`.
-- `BBOX` est interdit, même vide : utiliser `GRID_BBOX` avec `BBOX_CRS`.
+- `BBOX` est interdit, même vide : utiliser `GRID_BBOX` avec `GEOREF_CRS`.
 - Images : les paramètres `PANORAMAX_*` sont interdits. La sélection utilise `GRID_POSITIONS`
   (WGS84, lignes `nom_image lat lon [alt]`) s'il est fourni, sinon `SFM_SP_METRIC_POSITIONS`
   s'il est fourni, sinon les GPS EXIF. Avec `GRID_POSITIONS` ou les EXIF, une image sans
@@ -26,7 +26,7 @@ Configuration (uniquement les surcharges) :
 cat > "$DATA_ROOT/config-grid.sh" <<'EOF'
 #!/usr/bin/env bash
 GRID_BBOX="651000,6861000,653000,6863000"
-BBOX_CRS="2154"
+GEOREF_CRS="EPSG:2154"
 GRID_TILE_SIZE="500"
 GRID_OVERLAP="20"
 GRID_MARGIN="30"

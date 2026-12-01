@@ -15,6 +15,8 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "masks"))
 from masks import policies
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "libs" / "python"))
+from crs import epsg_code, normalize_crs  # noqa: E402
 
 
 EXTENSIONS = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp", ".bmp"}
@@ -319,7 +321,7 @@ def prepare(check=False, phase="prepare"):
     bbox = os.environ.get("BBOX", "")
     if bbox:
         print("[BBOX] Sélection des images avant lecture de leur contenu...", flush=True)
-        images = filter_bbox(images, bbox, os.environ.get("BBOX_CRS", "2154"),
+        images = filter_bbox(images, bbox, epsg_code(os.environ.get("GEOREF_CRS", "EPSG:2154")),
                              os.environ.get("BBOX_MARGIN", "0"),
                              os.environ.get("SFM_SP_METRIC_POSITIONS", ""))
     print(f"[images] Calcul des empreintes : 0/{len(images)}", flush=True)
@@ -363,7 +365,7 @@ def prepare(check=False, phase="prepare"):
     record = {"source": str(source), "images": images, "settings": settings}
     if bbox:
         record["bbox_selection"] = {
-            "bbox": bbox, "crs": os.environ.get("BBOX_CRS", "2154"),
+            "bbox": bbox, "crs": normalize_crs(os.environ.get("GEOREF_CRS", "EPSG:2154")),
             "margin": os.environ.get("BBOX_MARGIN", "0"),
         }
         metric = os.environ.get("SFM_SP_METRIC_POSITIONS", "")
@@ -396,7 +398,7 @@ def prepare(check=False, phase="prepare"):
             "gpx": str(gpx),
             "sha256": hashlib.sha256(gpx.read_bytes()).hexdigest(),
             "view_prefix": os.environ["GEOREF_VIEW_PREFIX"],
-            "epsg": os.environ["GEOREF_EPSG"],
+            "epsg": normalize_crs(os.environ["GEOREF_CRS"]),
         }
     marker = output / "inputs.json"
     resume = os.environ.get("PIPELINE_RESUME") == "true"

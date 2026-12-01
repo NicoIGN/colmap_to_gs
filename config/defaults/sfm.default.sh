@@ -131,9 +131,10 @@ GEOREF_GPX_FILE=""
 # Images ordonnées par _fXXXXX (ex. paris9_f002160.jpg), sans FPS ni horodatage.
 # Nécessite >= 6 indices de frame distincts dans une trajectoire exploitable.
 GEOREF_VIEW_PREFIX=""
-# EPSG de l'origine projetée dans le rapport, PAS celui des coordonnées splat.
+# CRS commun à BBOX, GRID_BBOX et au géoréférencement : 2154, epsg:2154 ou EPSG:2154 (normalisé en EPSG:2154).
+# Origine projetée dans le rapport, PAS celui des coordonnées splat.
 # Les splats restent en ENU local, pas en grandes coordonnées Lambert-93.
-GEOREF_EPSG="2154"
+GEOREF_CRS="EPSG:2154"
 # Géoréférencement par positions (SFM_SP_METRIC_POSITIONS) : check (défaut) refuse un SfM décalé
 # de plus de 0,5 m ; align recale le SfM sur les positions. Peut venir de l'environnement.
 GEOREF_POSITIONS_MODE="${GEOREF_POSITIONS_MODE:-check}"

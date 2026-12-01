@@ -206,9 +206,11 @@ class DownloadTest(unittest.TestCase):
             with self.assertRaises(download.argparse.ArgumentTypeError):
                 download.parse_bbox(value)
 
-    def test_crs_accepts_only_epsg_prefix(self):
+    def test_crs_accepts_bare_and_epsg_prefixed_codes(self):
         self.assertEqual(download.parse_crs("EPSG:2154"), 2154)
-        for value in ("2154", "EPSG:", "EPSG:0", "proj:2154"):
+        self.assertEqual(download.parse_crs("epsg:2154"), 2154)
+        self.assertEqual(download.parse_crs("2154"), 2154)
+        for value in ("EPSG:", "EPSG:0", "proj:2154"):
             with self.assertRaises(download.argparse.ArgumentTypeError):
                 download.parse_crs(value)
 

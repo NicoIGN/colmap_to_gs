@@ -231,7 +231,7 @@ class GridConfigTest(unittest.TestCase):
     def test_images_grid_accepts_shared_bbox_crs(self):
         result, root = self.run_grid(
             "images",
-            'GRID_BBOX="450000,5400000,450100,5400100"\nBBOX_CRS=32631\n'
+            'GRID_BBOX="450000,5400000,450100,5400100"\nGEOREF_CRS=32631\n'
             'SFM_IMAGES_DIR="$(dirname -- "${BASH_SOURCE[0]}")/images"\n',
             "--plan-only", prepare=lambda path: (path / "images").mkdir(),
         )
@@ -246,7 +246,7 @@ class GridConfigTest(unittest.TestCase):
             "--plan-only",
         )
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("utiliser BBOX_CRS", result.stderr)
+        self.assertIn("utiliser GEOREF_CRS", result.stderr)
         self.assertFalse((root / "output").exists())
 
     def test_panoramax_grid_requires_grid_bbox(self):
@@ -275,7 +275,7 @@ class GridConfigTest(unittest.TestCase):
     def test_grid_native_geojson_uses_configured_crs(self):
         result, root = self.run_grid(
             "panoramax",
-            'BBOX_CRS=32631\nGRID_BBOX="450000,5400000,450100,5400100"\n',
+            'GEOREF_CRS="epsg:32631"\nGRID_BBOX="450000,5400000,450100,5400100"\n',
             "--plan-only",
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -287,7 +287,7 @@ class GridConfigTest(unittest.TestCase):
     def test_panoramax_tile_uses_grid_crs_for_download_bbox(self):
         result, root = self.run_grid(
             "panoramax",
-            'BBOX_CRS=32631\nGRID_BBOX="450000,5400000,450100,5400100"\n'
+            'GEOREF_CRS=32631\nGRID_BBOX="450000,5400000,450100,5400100"\n'
             'PANORAMAX_QUALITY=invalid\n',
             "--tile", "0",
         )
@@ -296,7 +296,7 @@ class GridConfigTest(unittest.TestCase):
         self.assertIn("PANORAMAX_QUALITY", (tile / "tile.log").read_text())
         config = (tile / "tile.conf").read_text()
         self.assertIn('BBOX="450000.0,5400000.0,450100.0,5400100.0"', config)
-        self.assertIn('BBOX_CRS="32631"', config)
+        self.assertIn('GEOREF_CRS="EPSG:32631"', config)
 
 
 if __name__ == "__main__":

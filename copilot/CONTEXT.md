@@ -62,9 +62,9 @@ Sans `numpy`, `scipy`, `plyfile`, `cv2`, `PIL`, `tqdm`, `pyproj` : les suites et
 - Vérification : `python -c "import pyproj; print(pyproj.__version__)"` dans `~/.venvs/colmap_to_gs`.
 
 ## Mode grille (`--grid`)
-- Variables `GRID_*` dans `config/defaults/grid.default.sh` : `GRID_BBOX` (requis, `xmin,ymin,xmax,ymax` dans `BBOX_CRS`), `GRID_TILE_SIZE`, `GRID_OVERLAP` (0), `GRID_MARGIN` (0, seul le résultat dans la dalle est exporté), `GRID_POSITIONS` (mode images, prioritaire sur les GPS EXIF), `GRID_OUTPUT_DIR` (vide = `$OUTPUT_DIR/grid`). `BBOX_CRS` (2154) est commun à la grille et au mode sans grille.
+- Variables `GRID_*` dans `config/defaults/grid.default.sh` : `GRID_BBOX` (requis, `xmin,ymin,xmax,ymax` dans `GEOREF_CRS`), `GRID_TILE_SIZE`, `GRID_OVERLAP` (0), `GRID_MARGIN` (0, seul le résultat dans la dalle est exporté), `GRID_POSITIONS` (mode images, prioritaire sur les GPS EXIF), `GRID_OUTPUT_DIR` (vide = `$OUTPUT_DIR/grid`). `GEOREF_CRS` (`EPSG:2154`) est commun à la grille et au mode sans grille.
 - Les paramètres `PANORAMAX_*` sont refusés par le pipeline images. Hors grille, `BBOX` sélectionne les images géolocalisées, avec une marge `BBOX_MARGIN` optionnelle. En grille, `BBOX` est interdit dans la configuration utilisateur ; les dalles Panoramax reçoivent leur propre `BBOX`.
-- `tiles.geojson` indique explicitement le CRS de ses géométries : EPSG:4326 par défaut (longitude, latitude), distinct de `epsg_native` (`BBOX_CRS`) ; `--out-crs` permet un autre CRS de sortie via `grid_tiles.py`. `tiles_grid_crs.geojson` contient les mêmes dalles dans `BBOX_CRS`.
+- `tiles.geojson` indique explicitement le CRS de ses géométries : EPSG:4326 par défaut (longitude, latitude), distinct de `epsg_native` (`GEOREF_CRS`) ; `--out-crs` permet un autre CRS de sortie via `grid_tiles.py`. `tiles_grid_crs.geojson` contient les mêmes dalles dans `GEOREF_CRS`.
 - Grille : `BBOX` est refusé pour les deux pipelines même s'il est vide ; `GRID_BBOX` est requis. Panoramax refuse aussi `GRID_POSITIONS` et calcule `BBOX` par tuile dans `grid_run.sh`.
 - Images : `--grid --merge-only` reprend uniquement la fusion, les métadonnées et la découpe des splats existants, sans entraînement (local ou Slurm ; incompatible avec `--redo`). La fusion multi-modèles écrit les métadonnées du parent à partir du premier modèle, après vérification du repère commun.
 - Chaque dalle publie `splats/<dalle>.pipeline_report.json` : consolidation des rapports du pipeline et des sous-modèles, avant nettoyage, sans doublons d'exécution. Sur une dalle déjà exportée, récupérer aussi les rapports archivés par nettoyage, sans recalcul.
@@ -139,6 +139,7 @@ python -m unittest discover -s tests/masks -p 'test_*.py'       # masques
 Le bash 3.2 de macOS échoue sur `"${arr[@]}"` quand `arr` est vide (`unbound variable`). Utiliser `${arr[@]+"${arr[@]}"}`. Cas présents : `videos_to_3dgs.sh`, `tools/sfm/backends/*.sh`.
 
 ## Conventions
+- CRS : un seul paramètre `GEOREF_CRS`, normalisé en `EPSG:<code>` (`normalize_crs` dans `tools/libs/scripts/pipeline_config.sh`, `tools/libs/python/crs.py`). Entrée acceptée : `2154`, `epsg:2154`, `EPSG:2154`. Les scripts reçoivent `--crs` (même formats) ; les JSON de sortie gardent `epsg` entier.
 - Commits : message en anglais, trailer `Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>`.
 - Terminologie : écrire CRS (et non SCR) dans le code, la doc et les messages.
 - Commentaires de code : seulement si nécessaires. Messages utilisateur et logs en français.

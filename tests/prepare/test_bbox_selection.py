@@ -29,7 +29,7 @@ class BboxSelectionTest(unittest.TestCase):
             env = dict(os.environ, SFM_IMAGES_DIR=str(source), OUTPUT_DIR=str(output),
                        SFM_IMAGES_RECURSIVE="false", SFM_MASKS="off", TRAIN_MASKS="off",
                        COLMAP_METHOD="spirula", SFM_SP_METRIC_POSITIONS=str(metric),
-                       BBOX=f"{x-10},{y-10},{x+10},{y+10}", BBOX_CRS="2154",
+                       BBOX=f"{x-10},{y-10},{x+10},{y+10}", GEOREF_CRS="EPSG:2154",
                        BBOX_MARGIN="0", PIPELINE_RESUME="true")
             script = Path(__file__).resolve().parents[2] / "tools/prepare/prepare_images.py"
             first = subprocess.run([sys.executable, str(script)], env=env, capture_output=True, text=True)

@@ -22,6 +22,9 @@ from urllib.request import Request, urlopen
 from pyproj import Transformer
 from pyproj.exceptions import ProjError
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "libs" / "python"))
+from crs import epsg_code  # noqa: E402
+
 from dataset_layout import (
     exif_of, jpeg_size, picture_type_matches, picture_type_of, resolved_picture_type,
 )
@@ -152,10 +155,10 @@ def parse_bbox(text):
 
 
 def parse_crs(text):
-    match = re.fullmatch(r"EPSG:(\d+)", text.strip(), flags=re.IGNORECASE)
-    if not match or int(match.group(1)) < 1:
-        raise argparse.ArgumentTypeError("Utiliser un code du type EPSG:2154.")
-    return int(match.group(1))
+    try:
+        return epsg_code(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("Utiliser un code du type EPSG:2154 ou 2154.") from exc
 
 
 def parse_positive_int(text):

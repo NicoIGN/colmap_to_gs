@@ -16,7 +16,7 @@ PYTHON_BIN="${PYTHON_BIN:-python3}"
 COLMAP_METHOD="${COLMAP_METHOD:-spirula}"
 HLOC_CAMERA_MODEL="${HLOC_CAMERA_MODEL:-OPENCV}"
 SFM_EQUIRECTANGULAR_VIEW_SIZE="${SFM_EQUIRECTANGULAR_VIEW_SIZE:-1024}"
-GEOREF_EPSG="${GEOREF_EPSG:-2154}"
+GEOREF_CRS="${GEOREF_CRS:-EPSG:2154}"
 TRAIN_BACKEND="${TRAIN_BACKEND:-spirula}"
 TRAIN_NUM_ITER="${TRAIN_NUM_ITER:-30000}"
 SPLIT_NUM_BLOCKS="${SPLIT_NUM_BLOCKS:-1}"
@@ -475,7 +475,7 @@ prepare_blocks() {
     fi
     "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" \
       --projection "$SFM_DIR/projection.json" --sparse "$hloc_raw" \
-      --output "$RAW_SPARSE_DIR" --epsg "$GEOREF_EPSG" --metadata "$DIR/metadata"
+      --output "$RAW_SPARSE_DIR" --crs "$GEOREF_CRS" --metadata "$DIR/metadata"
   elif [[ -f "$SFM_DIR/.gps_filter_done" && -z "$SFM_SP_PAIR_MAX_DISTANCE" ]]; then
     die "Ce SfM a été filtré par GPS ; conserver SFM_SP_PAIR_MAX_DISTANCE ou déplacer $SFM_DIR en sauvegarde pour désactiver le filtre."
   elif [[ -z "$SFM_SP_PAIR_MAX_DISTANCE" && -s "$RAW_SPARSE_DIR/cameras.bin" &&
@@ -589,7 +589,7 @@ if [[ "$mode" == block ]]; then
     check_hloc_policy check
     "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" \
       --projection "$SFM_DIR/projection.json" --sparse "$SFM_DIR/hloc/sparse/0" \
-      --output "$RAW_SPARSE_DIR" --epsg "$GEOREF_EPSG" --metadata "$DIR/metadata" --check
+      --output "$RAW_SPARSE_DIR" --crs "$GEOREF_CRS" --metadata "$DIR/metadata" --check
   fi
   if [[ "$SFM_MASKS" == on || -n "$IMAGE_MASK" ]]; then
     mask_projection_args=()
