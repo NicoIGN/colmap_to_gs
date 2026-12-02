@@ -618,6 +618,11 @@ for name in rigs frames; do
   fi
 done
 
+# Repère du géoréférencement : sans lui, le bloc entraîné n'est pas recalable dans une vue géoréférencée.
+if [[ -f "$sparse_dir/gauge.txt" ]]; then
+  cp "$sparse_dir/gauge.txt" "$output_dir/sparse/0/gauge.txt"
+fi
+
 if [[ -f "$sparse_dir/image_membership.json" ]]; then
   cp "$sparse_dir/image_membership.json" "$output_dir/image_membership.json"
 fi
