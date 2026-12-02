@@ -4,9 +4,9 @@
 Sol (conservateur) :
 - échantillons : par cellule de SAMPLE_CELL m, le Z le plus bas des points, seulement si la cellule compte au moins
   SAMPLE_MIN_POINTS points et si ce Z n'est pas à plus de SAMPLE_OUTLIER_M sous la médiane de la cellule ;
-- surface : polynôme de degré 2 (plan si moins de 6 échantillons) ajusté par moindres carrés (GROUND_MODEL=poly2),
-  ou moyenne à noyau gaussien (GROUND_MODEL=gaussian, BANDWIDTH m). Elle peut dépasser [Zmin, Zmax] des échantillons :
-  les points posés au-delà de OVERSHOOT_TOLERANCE_M sont écartés.
+- surface : polynôme de degré 2 (plan si moins de 6 échantillons) ajusté par moindres carrés (SFM_GROUND_SURFACE_MODEL=poly2),
+  ou moyenne à noyau gaussien (SFM_GROUND_SURFACE_MODEL=gaussian, BANDWIDTH m). Elle peut dépasser [Zmin, Zmax] des
+  échantillons : les points posés au-delà de SFM_GROUND_OVERSHOOT_TOLERANCE_M sont écartés.
   Elle ne se prolonge jamais hors de l'enveloppe convexe des échantillons en XY (triangulation de Delaunay).
 
 Densification : dans l'enveloppe convexe, les cellules de CELL_FILL m contenant moins de MIN_BAND_POINTS points dans
@@ -34,8 +34,6 @@ SAMPLE_MIN_POINTS = 3
 SAMPLE_OUTLIER_M = 1.0
 BANDWIDTH = 5.0
 NEIGHBORS = 16
-GROUND_MODEL = "poly2"  # poly2 : polynôme de degré 2 (plan si peu d'échantillons) ; gaussian : moyenne à noyau
-OVERSHOOT_TOLERANCE_M = 0.02  # dépassement toléré des points posés au-delà de [Zmin, Zmax] des échantillons
 BAND_MIN = 0.3
 BAND_MAX = 4.0
 CELL_FILL = 2.0
@@ -114,8 +112,8 @@ class PolynomialGroundSurface(GroundSurface):
         return np.where(inside, z, np.nan)
 
 
-def make_surface(samples):
-    if GROUND_MODEL == "gaussian":
+def make_surface(samples, model="poly2"):
+    if model == "gaussian":
         return GroundSurface(samples)
     return PolynomialGroundSurface(samples)
 
@@ -137,7 +135,7 @@ def observations(model, point):
     return seen
 
 
-def synthetic_points(xyz, surface, density, rng):
+def synthetic_points(xyz, surface, density, rng, overshoot_tolerance=0.02):
     """Points posés sur la surface dans l'enveloppe convexe, là où la bande au-dessus est vide."""
     existing_ground = surface.height(xyz[:, :2])
     band = (xyz[:, 2] - existing_ground >= BAND_MIN) & (xyz[:, 2] - existing_ground <= BAND_MAX)
@@ -156,7 +154,7 @@ def synthetic_points(xyz, surface, density, rng):
     xy = xy[surface.hull.find_simplex(xy) >= 0]
     z = surface.height(xy)
     # Une surface peut dépasser l'intervalle Z des échantillons : on écarte les points au-delà de la tolérance.
-    keep = np.isfinite(z) & (z >= surface.zmin - OVERSHOOT_TOLERANCE_M) & (z <= surface.zmax + OVERSHOOT_TOLERANCE_M)
+    keep = np.isfinite(z) & (z >= surface.zmin - overshoot_tolerance) & (z <= surface.zmax + overshoot_tolerance)
     xy, z = xy[keep], z[keep]
     return np.column_stack([xy, z]), len(targets)
 
@@ -167,6 +165,10 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--density", type=float, required=True, help="Points synthétiques par m² (SFM_GROUND_DENSITY)")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--surface-model", choices=("poly2", "gaussian"), default="poly2",
+                        help="Surface du sol (SFM_GROUND_SURFACE_MODEL)")
+    parser.add_argument("--overshoot-tolerance", type=float, default=0.02,
+                        help="Dépassement toléré (m) au-delà de Zmin/Zmax des échantillons (SFM_GROUND_OVERSHOOT_TOLERANCE_M)")
     args = parser.parse_args()
 
     model = pycolmap.Reconstruction(str(args.input))
@@ -178,11 +180,12 @@ def main():
     if samples is None or len(samples) < 3:
         raise SystemExit("[ERREUR] Pas assez d'échantillons de sol fiables : enrichissement annulé.")
     try:
-        surface = make_surface(samples)
+        surface = make_surface(samples, args.surface_model)
     except QhullError:
         raise SystemExit("[ERREUR] Échantillons de sol colinéaires : enrichissement annulé.")
 
-    added, targets = synthetic_points(xyz, surface, args.density, np.random.default_rng(args.seed))
+    added, targets = synthetic_points(xyz, surface, args.density, np.random.default_rng(args.seed),
+                                      args.overshoot_tolerance)
 
     created = skipped = 0
     for row in added:
