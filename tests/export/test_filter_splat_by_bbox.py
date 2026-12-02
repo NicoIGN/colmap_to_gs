@@ -75,6 +75,18 @@ class FilterSplatByBboxTest(unittest.TestCase):
         self.assertEqual(report["removed"], 1)
         self.assertEqual(len(kept), 2)
 
+    def test_empty_clip_writes_no_splat_or_metadata(self):
+        x0, y0 = ORIGIN_XY
+        bbox = f"{x0 + 100},{y0 + 100},{x0 + 110},{y0 + 110}"
+        source = self.dir / "in.splat"
+        splat_records([([0.0, 0.0, 0.0], [0.01] * 3)]).tofile(source)
+        output = self.dir / "out.splat"
+        report = tool.filter_file(args_for(input=source, output=output, georef=self.georef, bbox=bbox))
+        self.assertEqual(report["kept"], 0)
+        self.assertFalse(report["written"])
+        self.assertFalse((self.dir / "out.splat").exists())
+        self.assertFalse((self.dir / "out.metadata.json").exists())
+
     def test_z_range_alone_removes_splats_above_zmax(self):
         report, kept = self.run_splat(
             [([0.0, 0.0, 0.0], [0.01] * 3), ([0.0, 0.0, 10.0], [0.01] * 3)],

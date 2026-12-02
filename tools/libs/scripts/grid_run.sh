@@ -148,7 +148,7 @@ grid_run() {
       return 0
     fi
     if [[ "$grid_source" == images && "$merge_only" != true && -z "$(ls -A "$tile_dir/images" 2>/dev/null)" ]]; then
-      echo "[WARN] $id : aucune image dans l'emprise de calcul, dalle ignorée"
+      echo "[WARN] $id : aucune image dans la dalle (ou seulement dans la marge), dalle non calculée"
       return 0
     fi
 
@@ -185,6 +185,10 @@ EOF
       --input "$run_dir/$id.splat" --output "$splat_out" --format splat \
       --georef "$run_dir/$id.metadata.json" --crs "$GEOREF_CRS" \
       --bbox "$x0,$y0,$x1,$y1" --overwrite || return 1
+    if [[ ! -f "$splat_out" ]]; then
+      echo "[SKIP] $id : aucun splat dans la dalle après découpage, rien exporté"
+      return 0
+    fi
     "${PYTHON_BIN:-python3}" "$repo_root/tools/libs/python/pipeline_report.py" merge-grid \
       --workspace "$tile_dir" --output "$splat_dir/$id.pipeline_report.json" || return 1
     cleanup_pipeline_artifacts "$tile_dir" "$splat_out" true || return 1

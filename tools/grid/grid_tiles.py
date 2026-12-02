@@ -169,6 +169,19 @@ def select_images(images_dir, epsg, tiles, positions=None, verbose=False, points
     return selection
 
 
+def keep_tiles_with_core_images(selection, points, tiles):
+    """Vide la sélection des dalles dont aucune image n'est dans l'emprise core (zone exportée).
+
+    Une dalle dont les images ne sont que dans la marge de calcul n'est pas calculée.
+    """
+    cores = {tile["id"]: tile["core"] for tile in tiles}
+    result = {}
+    for tile_id, paths in selection.items():
+        has_core_image = any(path.name in points and inside(points[path.name], cores[tile_id]) for path in paths)
+        result[tile_id] = paths if has_core_image else []
+    return result
+
+
 def select_from_metric(images_dir, epsg, tiles, metric_file, verbose=False, points=None):
     """Sélection à partir de SFM_SP_POSITIONS (ENU en mètres autour de l'origine d'en-tête), sans lire les EXIF.
 
@@ -383,7 +396,9 @@ def main():
         manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
         print(f"[select-images] {len(manifest['tiles'])} dalle(s), lecture des positions...", flush=True)
         positions = read_positions(args.positions) if args.positions else None
-        selection = run_selection(args.images, manifest["epsg"], manifest["tiles"], positions, args.global_metric, args.verbose)
+        points = {}
+        selection = run_selection(args.images, manifest["epsg"], manifest["tiles"], positions, args.global_metric, args.verbose, points)
+        selection = keep_tiles_with_core_images(selection, points, manifest["tiles"])
         print("[select-images] sélection faite, écriture des liens et positions...", flush=True)
         counts = link_selection(selection, args.output_dir)
         write_tile_metric(selection, manifest["tiles"], manifest["epsg"], args.output_dir,

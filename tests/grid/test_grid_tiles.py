@@ -16,6 +16,7 @@ from tools.grid.grid_tiles import (
     select_from_metric,
     select_images,
     tiles_geojson,
+    keep_tiles_with_core_images,
     write_tile_metric,
 )
 
@@ -140,6 +141,20 @@ class SelectImagesTest(unittest.TestCase):
             positions.write_text("# commentaire\npano_1.jpg 48.85\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "ligne 2"):
                 read_positions(positions)
+
+
+class CoreImageSelectionTest(unittest.TestCase):
+    def test_tile_with_images_only_in_margin_is_not_computed(self):
+        tiles = [
+            {"id": "tile_000_000", "core": [0, 0, 100, 100], "compute": [-50, -50, 150, 150]},
+            {"id": "tile_000_001", "core": [100, 0, 200, 100], "compute": [50, -50, 250, 150]},
+        ]
+        margin_only, core = Path("margin.jpg"), Path("core.jpg")
+        selection = {"tile_000_000": [margin_only], "tile_000_001": [core]}
+        points = {"margin.jpg": (120.0, 50.0), "core.jpg": (150.0, 50.0)}
+        kept = keep_tiles_with_core_images(selection, points, tiles)
+        self.assertEqual(kept["tile_000_000"], [])
+        self.assertEqual(kept["tile_000_001"], [core])
 
 
 class TileMetricPositionsTest(unittest.TestCase):
