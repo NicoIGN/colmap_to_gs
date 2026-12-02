@@ -7,6 +7,7 @@ repo_root="$(cd -- "$script_dir/../../.." && pwd)"
 source "$script_dir/spirula_common.sh"
 source "$script_dir/pipeline_config.sh"
 source "$repo_root/tools/sfm/sparse_density.sh"
+source "$repo_root/tools/sfm/sparse_ground.sh"
 config_errors=0
 reject_legacy_config || exit 1
 
@@ -531,6 +532,11 @@ prepare_blocks() {
   if [[ "${SFM_FILTER_DENSITY:-false}" == true ]]; then
     sparse_density_stage "$SPARSE_DIR" "$SFM_DIR/sparse" "$BLOCKS_DIR" "$GS_ROOT"
     split_input="$SFM_DIR/sparse_clean"
+  fi
+  if [[ "${SFM_GROUND_ENRICH:-false}" == true && ! -s "$BLOCKS_DIR/manifest.json" ]]; then
+    pipeline_report_phase "enrichissement sol expérimental"
+    sparse_ground_stage "$split_input" "$SFM_DIR/sparse_ground"
+    split_input="$ground_sparse"
   fi
   pipeline_report_phase "découpage COLMAP"
   if [[ -s "$BLOCKS_DIR/manifest.json" ]]; then

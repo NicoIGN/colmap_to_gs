@@ -12,6 +12,29 @@ source "$(dirname -- "${BASH_SOURCE[0]}")/pipeline_config.sh"
 source "$(dirname -- "${BASH_SOURCE[0]}")/pipeline_slurm.sh"
 source "$(dirname -- "${BASH_SOURCE[0]}")/../../export/export.sh"
 
+# Valide la configuration avec les mêmes contrôles que les lanceurs mono-dalle, avant toute soumission Slurm.
+# Chaque validation tourne dans un sous-shell : un échec affiche les erreurs puis arrête la soumission.
+grid_validate_config() {
+  local repo_root="$1" grid_source="$2" config="$3"
+  case "$grid_source" in
+    images)
+      (
+        source "$repo_root/tools/libs/common.sh"
+        load_config "$config" ""
+      ) || die "Configuration invalide : aucune tâche Slurm soumise."
+      ;;
+    panoramax)
+      (
+        source "$repo_root/tools/libs/scripts/pipeline_config.sh"
+        load_pipeline_defaults "$repo_root" panoramax
+        source "$config"
+        source "$repo_root/tools/panoramax/validate_config.sh"
+        GRID_VALIDATE=true validate_config slurm
+      ) || die "Configuration invalide : aucune tâche Slurm soumise."
+      ;;
+  esac
+}
+
 # grid_run REPO_ROOT SOURCE CONFIG [--plan-only] [--merge-only] [--redo] [--slurm]
 # SOURCE : panoramax | images.
 grid_run() {
@@ -67,6 +90,7 @@ grid_run() {
     [[ -n "${SLURM_PARTITION:-}" ]] || die "--slurm : SLURM_PARTITION est vide ; le renseigner dans la configuration."
     [[ -n "${SLURM_MEMORY:-}" ]] || die "--slurm : SLURM_MEMORY est vide ; le renseigner dans la configuration."
     [[ -n "${SLURM_TIME_LIMIT:-}" ]] || die "--slurm : SLURM_TIME_LIMIT est vide ; le renseigner dans la configuration."
+    grid_validate_config "$repo_root" "$grid_source" "$config"
   fi
 
   local grid_py="$repo_root/tools/grid/grid_tiles.py"

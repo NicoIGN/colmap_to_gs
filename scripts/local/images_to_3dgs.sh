@@ -6,6 +6,7 @@ source "$repo_root/tools/export/export.sh"
 source "$repo_root/tools/libs/scripts/redo.sh"
 source "$repo_root/tools/georef/georef.sh"
 source "$repo_root/tools/sfm/sparse_density.sh"
+source "$repo_root/tools/sfm/sparse_ground.sh"
 
 usage() {
   echo "Usage : bash scripts/local/images_to_3dgs.sh CONFIG [--images DIR] [--validate-only] [--phase all|prepare|mask-setup|mask-sfm|mask-train|train-block|merge] [--block INDEX] [--redo]"
@@ -248,14 +249,9 @@ prepare() {
   if [[ ! -s "$blocks/manifest.json" ]]; then
     if [[ "$SFM_GROUND_ENRICH" == true ]]; then
       set_stage "enrichissement sol expérimental"
-      if "$PYTHON_BIN" "$repo_root/tools/sfm/experimental/enrich_ground.py" \
-        --input "$sparse" --output "$OUTPUT_DIR/sparse_ground" --density "$SFM_GROUND_DENSITY"; then
-        sparse="$OUTPUT_DIR/sparse_ground"
-      else
-        echo "[AVERTISSEMENT] Enrichissement du sol ignoré ; sparse d'origine conservé." >&2
-        rm -rf -- "$OUTPUT_DIR/sparse_ground"
-      fi
     fi
+    sparse_ground_stage "$sparse" "$OUTPUT_DIR/sparse_ground"
+    sparse="$ground_sparse"
     set_stage "découpage COLMAP"
     "$PYTHON_BIN" "$repo_root/tools/sfm/colmap_split_blocks.py" \
       --input "$sparse" --output "$blocks" --num-blocks "$SPLIT_NUM_BLOCKS" \
