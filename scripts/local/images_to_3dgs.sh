@@ -246,6 +246,16 @@ prepare() {
   fi
   "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$OUTPUT_DIR" --partition prepare
   if [[ ! -s "$blocks/manifest.json" ]]; then
+    if [[ "$SFM_GROUND_ENRICH" == true ]]; then
+      set_stage "enrichissement sol expérimental"
+      "$PYTHON_BIN" "$repo_root/tools/sfm/experimental/enrich_ground.py" \
+        --input "$sparse" --output "$OUTPUT_DIR/sparse_ground" \
+        --cell "$SFM_GROUND_CELL" --percentile "$SFM_GROUND_PERCENTILE" --smooth "$SFM_GROUND_SMOOTH" \
+        --band-min "$SFM_GROUND_BAND_MIN" --band-max "$SFM_GROUND_BAND_MAX" \
+        --min-points "$SFM_GROUND_MIN_POINTS" --density "$SFM_GROUND_DENSITY" \
+        --max-distance "$SFM_GROUND_MAX_DISTANCE" || die "Enrichissement du sol impossible."
+      sparse="$OUTPUT_DIR/sparse_ground"
+    fi
     set_stage "découpage COLMAP"
     "$PYTHON_BIN" "$repo_root/tools/sfm/colmap_split_blocks.py" \
       --input "$sparse" --output "$blocks" --num-blocks "$SPLIT_NUM_BLOCKS" \
@@ -327,17 +337,7 @@ if [[ "$phase" == all || "$phase" == train-block ]]; then
   for ((index=first; index<last; index++)); do
     printf -v id 'block_%03d' "$index"
     set_stage "entraînement $id"
-    train_sparse="$blocks/$id"
-    if [[ "$TRAIN_GROUND_ENRICH" == true ]]; then
-      set_stage "enrichissement sol expérimental $id"
-      train_sparse="$OUTPUT_DIR/blocks_ground/$id"
-      "$PYTHON_BIN" "$repo_root/tools/sfm/experimental/enrich_ground.py" \
-        --input "$blocks/$id" --output "$train_sparse" \
-        --cell "$TRAIN_GROUND_CELL" --percentile "$TRAIN_GROUND_PERCENTILE" --smooth "$TRAIN_GROUND_SMOOTH" \
-        --band-min "$TRAIN_GROUND_BAND_MIN" --band-max "$TRAIN_GROUND_BAND_MAX" \
-        --min-points "$TRAIN_GROUND_MIN_POINTS" --density "$TRAIN_GROUND_DENSITY" || die "Enrichissement du sol impossible pour $id."
-    fi
-    args=(--sparse-dir "$train_sparse" --images-dir "$selected" --output-dir "$gs_root/$id"
+    args=(--sparse-dir "$blocks/$id" --images-dir "$selected" --output-dir "$gs_root/$id"
           --spirula-bin "$SPIRULA_BIN" --python-bin "$PYTHON_BIN"
           --export-filter-mode "${POSTPROCESS_FILTER_MODE:-apply}" --name "$id.splat")
     if [[ "$TRAIN_BACKEND" == spirula && "$SFM_FILTER_DENSITY" == true &&

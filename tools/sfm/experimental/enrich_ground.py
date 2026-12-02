@@ -4,22 +4,24 @@
 1. Surface du sol : par cellule (CELL m), percentile PERCENTILE des Z ; lissage gaussien normalisé (SMOOTH cellules).
 2. Zones à compléter : cellules couvertes par la surface où moins de MIN_POINTS points sont dans la bande
    BAND_MIN..BAND_MAX mètres au-dessus du sol.
-3. Dans ces cellules, DENSITY points/m² posés sur la surface lisse, en gris, sans track.
+3. Dans ces cellules, DENSITY points/m² posés sur la surface lisse.
+4. Chaque point synthétique est projeté dans les images posées qui le voient (devant la caméra, dans le cadre,
+   à moins de MAX_DISTANCE m). Chaque observation devient un point 2D de l'image et un élément du track du point.
+   Le découpage affecte donc le point au bloc de ses images, comme pour les points SfM.
 
-Les points ajoutés n'ont pas de track : ils servent à l'initialisation de l'entraînement, pas au découpage.
-cameras.bin et images.bin sont copiés tels quels ; seul points3D.bin est écrit.
+Limite : pas de test d'occultation (un point derrière un bâtiment reste observé).
 Usage : enrich_ground.py --input SPARSE_DIR --output OUT_DIR [options]
 """
 
 import argparse
 import json
-import shutil
-import struct
 from pathlib import Path
 
 import numpy as np
 import pycolmap
 from scipy.ndimage import gaussian_filter, map_coordinates
+
+PINHOLE_MODELS = ("PINHOLE", "SIMPLE_PINHOLE", "OPENCV", "RADIAL", "SIMPLE_RADIAL")
 
 
 def ground_surface(xy, z, origin, cell, percentile, min_points, smooth):
@@ -43,11 +45,8 @@ def ground_surface(xy, z, origin, cell, percentile, min_points, smooth):
     if smooth > 0:
         num = gaussian_filter(low * valid, smooth, mode="constant")
         den = gaussian_filter(valid, smooth, mode="constant")
-        support = den > 1e-3
-        surface = np.where(support, num / np.maximum(den, 1e-12), np.nan)
-    else:
-        surface = np.where(valid > 0, low, np.nan)
-    return surface
+        return np.where(den > 1e-3, num / np.maximum(den, 1e-12), np.nan)
+    return np.where(valid > 0, low, np.nan)
 
 
 def sample_surface(surface, origin, cell, xy):
@@ -59,7 +58,7 @@ def sample_surface(surface, origin, cell, xy):
     return np.where(weight > 0.5, values, np.nan)
 
 
-def enrich(xyz, surface, origin, cell, band_min, band_max, min_points, density, rng):
+def synthetic_ground(xyz, surface, origin, cell, band_min, band_max, min_points, density, rng):
     ground = sample_surface(surface, origin, cell, xyz[:, :2])
     height = xyz[:, 2] - ground
     in_band = (height >= band_min) & (height <= band_max)
@@ -75,14 +74,21 @@ def enrich(xyz, surface, origin, cell, band_min, band_max, min_points, density, 
     return np.column_stack([xy[keep], z[keep]]), len(targets)
 
 
-def write_points3d(path, points):
-    """points : liste de (xyz, rgb, error, track[(image_id, point2D_idx)]), identifiants 1..N."""
-    chunks = [struct.pack("<Q", len(points))]
-    for index, (xyz, rgb, error, track) in enumerate(points, start=1):
-        chunks.append(struct.pack("<Qddd3BdQ", index, *xyz, *rgb, error, len(track)))
-        for image_id, point2d in track:
-            chunks.append(struct.pack("<II", image_id, point2d))
-    path.write_bytes(b"".join(chunks))
+def observations(model, point, max_distance):
+    """Images posées qui voient le point : [(image, pixel_xy)]."""
+    seen = []
+    for image in model.images.values():
+        if not image.has_pose:
+            continue
+        cam = image.camera
+        if np.linalg.norm(point - image.projection_center()) > max_distance:
+            continue
+        if cam.model.name in PINHOLE_MODELS and (image.cam_from_world() * point)[2] <= 0:
+            continue
+        pixel = np.asarray(image.project_point(point), dtype=float)
+        if np.all(np.isfinite(pixel)) and 0 <= pixel[0] < cam.width and 0 <= pixel[1] < cam.height:
+            seen.append((image, pixel))
+    return seen
 
 
 def main():
@@ -97,6 +103,7 @@ def main():
     parser.add_argument("--band-max", type=float, default=4.0, help="Haut de la bande au-dessus du sol (m)")
     parser.add_argument("--min-points", type=int, default=5, help="Points en bande sous lesquels une cellule est complétée")
     parser.add_argument("--density", type=float, default=4.0, help="Points synthétiques par m² dans les cellules complétées")
+    parser.add_argument("--max-distance", type=float, default=30.0, help="Distance max caméra-point pour une observation (m)")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
 
@@ -110,30 +117,40 @@ def main():
                              args.percentile, args.min_ground_points, args.smooth)
     if surface is None:
         raise SystemExit("[ERREUR] Aucune cellule de sol : augmenter --cell ou baisser --min-ground-points.")
-    added, targets = enrich(xyz, surface, origin, args.cell, args.band_min, args.band_max,
-                            args.min_points, args.density, np.random.default_rng(args.seed))
+    added, targets = synthetic_ground(xyz, surface, origin, args.cell, args.band_min, args.band_max,
+                                      args.min_points, args.density, np.random.default_rng(args.seed))
+
+    created = skipped = 0
+    for row in added:
+        point = np.asarray(row, dtype=float)
+        seen = observations(model, point, args.max_distance)
+        if len(seen) < 2:
+            skipped += 1
+            continue
+        track = pycolmap.Track()
+        slots = []
+        for image, pixel in seen:
+            image.points2D.append(pycolmap.Point2D(pixel))
+            index = len(image.points2D) - 1
+            slots.append((image, index))
+            track.add_element(image.image_id, index)
+        point_id = model.add_point3D(point, track, np.array([128, 128, 128], dtype=np.uint8))
+        for image, index in slots:
+            image.set_point3D_for_point2D(index, point_id)
+        created += 1
 
     args.output.mkdir(parents=True, exist_ok=True)
-    for name in ("cameras.bin", "images.bin"):
-        shutil.copy(args.input / name, args.output / name)
-    existing = [
-        (p.xyz, p.color, p.error if p.has_error else 0.0,
-         [(e.image_id, e.point2D_idx) for e in p.track.elements])
-        for p in points
-    ]
-    synthetic = [(row[:3], (128, 128, 128), 0.0, []) for row in added]
-    write_points3d(args.output / "points3D.bin", existing + synthetic)
-
+    model.write(str(args.output))
     stats = {
-        "input_points": len(points), "added_points": len(added), "completed_cells": int(targets),
-        "cell_m": args.cell, "percentile": args.percentile, "smooth_cells": args.smooth,
-        "band_m": [args.band_min, args.band_max], "min_points": args.min_points,
-        "density_per_m2": args.density,
+        "input_points": len(points), "candidate_points": len(added), "added_points": created,
+        "skipped_single_view": skipped, "completed_cells": int(targets), "cell_m": args.cell,
+        "percentile": args.percentile, "smooth_cells": args.smooth, "band_m": [args.band_min, args.band_max],
+        "min_points": args.min_points, "density_per_m2": args.density, "max_distance_m": args.max_distance,
         "ground_z_min": float(np.nanmin(surface)), "ground_z_max": float(np.nanmax(surface)),
     }
     (args.output / "ground_enrich.json").write_text(json.dumps(stats, indent=2) + "\n")
-    print(f"[sol] {len(points)} points existants, {len(added)} ajoutés dans {targets} cellules "
-          f"({args.cell} m, {args.density}/m²) -> {args.output}", flush=True)
+    print(f"[sol] {len(points)} points existants, {created} ajoutés avec observations "
+          f"({skipped} écartés, <2 vues) dans {targets} cellules -> {args.output}", flush=True)
 
 
 if __name__ == "__main__":
