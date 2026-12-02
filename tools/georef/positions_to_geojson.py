@@ -15,10 +15,13 @@ Usage :
     python positions_to_geojson.py positions.txt -o positions.geojson
     python positions_to_geojson.py positions.txt --crs EPSG:2154
     python positions_to_geojson.py positions.txt --format kmz --images-dir images/
+    python positions_to_geojson.py positions.txt --images-dir images/ -o filtre.geojson
     python positions_to_geojson.py positions.txt --format kml --images-dir images/ \
         --image-url-prefix https://exemple.org/images   (affichage dans Google Maps)
 
-Avec --images-dir, l'image dont le nom (sans extension) égale l'index est affichée dans la bulle.
+Avec --images-dir, seules les positions dont l'image (nom sans extension = index) existe dans le dossier
+sont exportées. En KML/KMZ, l'image est affichée dans la bulle.
+Un en-tête `# crs EPSG:xxxx` du fichier SFM_SP_POSITIONS indique le CRS des coordonnées X Y Z (défaut local_ENU).
 KMZ : images embarquées (réduites à --image-max-size px) ; Google Earth les affiche, Google Maps
 (Mes cartes) ne les affiche qu'à partir d'une URL publique (--image-url-prefix, KML).
 """
@@ -85,6 +88,11 @@ def image_bytes(path, max_size):
     return buffer.getvalue()
 
 
+def find_image(image_index, index):
+    """Fichier image dont le nom (sans extension) égale l'index de la position, ou None."""
+    return image_index.get(str(index)) or image_index.get(Path(str(index)).stem)
+
+
 def write_kml(features, output_path, name, fmt, images_dir=None, url_prefix=None, max_size=800):
     """KML (ou KMZ avec images embarquées) : un repère par position, image dans la bulle."""
     image_index = build_image_index(images_dir) if images_dir else {}
@@ -96,7 +104,7 @@ def write_kml(features, output_path, name, fmt, images_dir=None, url_prefix=None
                        f"lat {props['latitude']:.7f}, lon {props['longitude']:.7f}<br/>"
                        f"alt WGS84 {props['altitude']:.2f} m")
         if images_dir:
-            source = image_index.get(str(props["index"])) or image_index.get(Path(str(props["index"])).stem)
+            source = find_image(image_index, props["index"])
             if source is None:
                 missing += 1
             else:
@@ -165,7 +173,7 @@ def iter_positions(input_file):
     crs = read_header_crs(Path(input_file)) if origin is not None else "local_ENU"
     parse = parse_line if origin is None else (lambda line: parse_metric_line(line, origin, crs))
     if origin is not None:
-        print(f"[OK] Format SFM_SP_POSITIONS (origine {origin[0]:.6f}, {origin[1]:.6f})")
+        print(f"[OK] Format SFM_SP_POSITIONS (CRS d'entrée {crs}, origine {origin[0]:.6f}, {origin[1]:.6f})")
     with open(input_file, "r", encoding="utf-8") as f:
         for line_number, raw in enumerate(f, 1):
             line = raw.strip()
@@ -205,6 +213,19 @@ def convert(input_file, output_file, target_crs="EPSG:2154", fmt="geojson",
         crs = CRS.from_user_input(target_crs)
         transformer = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
 
+    if images_dir and not Path(images_dir).is_dir():
+        print(f"[ERREUR] --images-dir introuvable : {images_dir}", file=sys.stderr)
+        return 1
+    try:
+        declared_crs = read_header_crs(Path(input_file))
+    except ValueError as exc:
+        print(f"[ERREUR] En-tête # crs invalide dans {input_file} : {exc}", file=sys.stderr)
+        return 1
+    if read_header_origin(Path(input_file)) is None and declared_crs != "local_ENU":
+        print(f"[ERREUR] En-tête # crs {declared_crs} sans origin_lat/origin_lon/origin_alt : "
+              "les coordonnées X Y Z ne peuvent pas être localisées.", file=sys.stderr)
+        return 1
+
     features = []
     skipped = 0
     for line_number, line, parsed in iter_positions(input_file):
@@ -233,6 +254,12 @@ def convert(input_file, output_file, target_crs="EPSG:2154", fmt="geojson",
             "geometry": {"type": "Point", "coordinates": coordinates},
             "properties": properties,
         })
+
+    if images_dir:
+        image_index = build_image_index(Path(images_dir))
+        kept = [ft for ft in features if find_image(image_index, ft["properties"]["index"])]
+        print(f"[OK] Positions sans image dans --images-dir, non exportées : {len(features) - len(kept)}")
+        features = kept
 
     if not features:
         print(f"[ERREUR] Aucune position valide dans {input_file}", file=sys.stderr)
@@ -300,8 +327,9 @@ def main():
                              "prioritaire sur l'en-tête du fichier, requise sinon")
     parser.add_argument("--format", choices=["geojson", "kml", "kmz"], default="geojson",
                         help="Format de sortie (kml/kmz : WGS84, importable dans Google Maps / Earth)")
-    parser.add_argument("--images-dir", help="kml/kmz : dossier des images ; image = fichier dont le nom "
-                                             "(sans extension) égale l'index de la position")
+    parser.add_argument("--images-dir", help="Dossier d'images (sous-dossiers inclus) : seules les positions dont "
+                                             "l'image (nom sans extension = index) existe sont exportées ; "
+                                             "kml/kmz : image affichée dans la bulle")
     parser.add_argument("--image-url-prefix", help="kml : URL publique du dossier d'images "
                                                    "(requis pour l'affichage dans Google Maps)")
     parser.add_argument("--image-max-size", type=int, default=800,
@@ -311,8 +339,6 @@ def main():
         parser.error("--gauge exporte dans le repère ENU : ne pas combiner avec --crs")
     if args.gauge and args.format != "geojson":
         parser.error("--gauge nécessite --format geojson")
-    if args.images_dir and args.format == "geojson":
-        parser.error("--images-dir nécessite --format kml ou kmz")
     if args.image_url_prefix and args.format != "kml":
         parser.error("--image-url-prefix nécessite --format kml")
 
