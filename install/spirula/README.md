@@ -39,6 +39,14 @@ Depuis n'importe quel dossier :
 bash /chemin/vers/colmap_to_gs/install/spirula/install_spirula.sh
 ```
 
+Version compilée : `SPIRULA_GIT_TAG` (défaut `v2026.11.27`). Une branche ou un tag est accepté :
+
+```bash
+SPIRULA_GIT_TAG=master bash install/spirula/install_spirula.sh --clean
+```
+
+Une branche suit son origine ; un tag ou un commit se détache. Compiler `master` change le binaire : utiliser `--clean` (ou `--update`) pour recompiler.
+
 Si l'exécutable existe déjà, le script le réutilise **sans mettre à jour le
 dépôt ni recompiler**. Son existence ne garantit pas qu'il inclut SAM ou
 `--mask-mode`, nécessaires au backend de masques : vérifier sa version ou
