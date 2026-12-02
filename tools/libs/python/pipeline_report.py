@@ -62,6 +62,12 @@ def counters(workspace):
             if len(header) == 8:
                 stats.setdefault("sparse_points", {})[str(model.relative_to(workspace))] = (
                     struct.unpack("<Q", header)[0])
+    georef_stats = workspace/"georef/0/georef_stats.json"
+    if georef_stats.is_file():
+        data = json.loads(georef_stats.read_text())
+        stats["georef"] = {key: data[key] for key in (
+            "status", "mode", "alignment", "fallback_applied", "shift_m", "rmse_m", "inlier_count", "position_count")
+            if key in data}
     return stats
 
 
