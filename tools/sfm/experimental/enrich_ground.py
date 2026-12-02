@@ -4,8 +4,9 @@
 Sol (conservateur) :
 - échantillons : par cellule de SAMPLE_CELL m, le Z le plus bas des points, seulement si la cellule compte au moins
   SAMPLE_MIN_POINTS points et si ce Z n'est pas à plus de SAMPLE_OUTLIER_M sous la médiane de la cellule ;
-- surface : moyenne à noyau gaussien (BANDWIDTH m) des échantillons voisins. C'est une combinaison convexe des
-  Z échantillons ; elle peut dépasser [Zmin, Zmax], et les points posés hors de cet intervalle sont écartés.
+- surface : polynôme de degré 2 (plan si moins de 6 échantillons) ajusté par moindres carrés (GROUND_MODEL=poly2),
+  ou moyenne à noyau gaussien (GROUND_MODEL=gaussian, BANDWIDTH m). Elle peut dépasser [Zmin, Zmax] des échantillons :
+  les points posés au-delà de OVERSHOOT_TOLERANCE_M sont écartés.
   Elle ne se prolonge jamais hors de l'enveloppe convexe des échantillons en XY (triangulation de Delaunay).
 
 Densification : dans l'enveloppe convexe, les cellules de CELL_FILL m contenant moins de MIN_BAND_POINTS points dans
@@ -33,6 +34,8 @@ SAMPLE_MIN_POINTS = 3
 SAMPLE_OUTLIER_M = 1.0
 BANDWIDTH = 5.0
 NEIGHBORS = 16
+GROUND_MODEL = "poly2"  # poly2 : polynôme de degré 2 (plan si peu d'échantillons) ; gaussian : moyenne à noyau
+OVERSHOOT_TOLERANCE_M = 0.02  # dépassement toléré des points posés au-delà de [Zmin, Zmax] des échantillons
 BAND_MIN = 0.3
 BAND_MAX = 4.0
 CELL_FILL = 2.0
@@ -64,7 +67,7 @@ def ground_samples(xyz):
 
 
 class GroundSurface:
-    """Moyenne gaussienne des échantillons voisins : toujours dans [Zmin, Zmax] des échantillons."""
+    """Moyenne gaussienne des échantillons voisins : dans [Zmin, Zmax] des échantillons."""
 
     def __init__(self, samples):
         self.samples = samples
@@ -73,6 +76,9 @@ class GroundSurface:
         self.hull = Delaunay(samples[:, :2])
 
     def height(self, xy):
+        return self.gaussian_height(xy)
+
+    def gaussian_height(self, xy):
         k = min(NEIGHBORS, len(self.samples))
         dist, idx = self.tree.query(xy, k=k, distance_upper_bound=3 * BANDWIDTH)
         valid = np.isfinite(dist)
@@ -82,6 +88,36 @@ class GroundSurface:
         value = (weight * z).sum(axis=1) / np.maximum(total, 1e-300)
         inside = self.hull.find_simplex(xy) >= 0
         return np.where((total > 1e-12) & inside, value, np.nan)
+
+
+class PolynomialGroundSurface(GroundSurface):
+    """Polynôme de degré 2 (plan si moins de 6 échantillons) ajusté aux échantillons par moindres carrés."""
+
+    def __init__(self, samples):
+        super().__init__(samples)
+        self.center = samples[:, :2].mean(axis=0)
+        self.scale = max(float(np.ptp(samples[:, :2], axis=0).max()) / 2.0, 1e-3)
+        self.degree = 2 if len(samples) >= 6 else 1
+        design = self.features(samples[:, :2])
+        self.coefficients, *_ = np.linalg.lstsq(design, samples[:, 2], rcond=None)
+
+    def features(self, xy):
+        u, v = ((xy - self.center) / self.scale).T
+        columns = [np.ones_like(u), u, v]
+        if self.degree == 2:
+            columns += [u * u, u * v, v * v]
+        return np.column_stack(columns)
+
+    def height(self, xy):
+        z = self.features(xy) @ self.coefficients
+        inside = self.hull.find_simplex(xy) >= 0
+        return np.where(inside, z, np.nan)
+
+
+def make_surface(samples):
+    if GROUND_MODEL == "gaussian":
+        return GroundSurface(samples)
+    return PolynomialGroundSurface(samples)
 
 
 def observations(model, point):
@@ -119,8 +155,8 @@ def synthetic_points(xyz, surface, density, rng):
     xy = origin + (cells + rng.random((len(cells), 2))) * CELL_FILL
     xy = xy[surface.hull.find_simplex(xy) >= 0]
     z = surface.height(xy)
-    # Une surface peut dépasser l'intervalle Z des échantillons : on écarte ces points, pas la dalle.
-    keep = np.isfinite(z) & (z >= surface.zmin) & (z <= surface.zmax)
+    # Une surface peut dépasser l'intervalle Z des échantillons : on écarte les points au-delà de la tolérance.
+    keep = np.isfinite(z) & (z >= surface.zmin - OVERSHOOT_TOLERANCE_M) & (z <= surface.zmax + OVERSHOOT_TOLERANCE_M)
     xy, z = xy[keep], z[keep]
     return np.column_stack([xy, z]), len(targets)
 
@@ -142,7 +178,7 @@ def main():
     if samples is None or len(samples) < 3:
         raise SystemExit("[ERREUR] Pas assez d'échantillons de sol fiables : enrichissement annulé.")
     try:
-        surface = GroundSurface(samples)
+        surface = make_surface(samples)
     except QhullError:
         raise SystemExit("[ERREUR] Échantillons de sol colinéaires : enrichissement annulé.")
 
