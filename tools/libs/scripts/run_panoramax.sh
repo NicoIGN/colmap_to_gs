@@ -60,7 +60,7 @@ SFM_SP_MATCHER="${SFM_SP_MATCHER:-lightglue}"
 NUM_CPUS="${NUM_CPUS:-2}"
 export NUM_CPUS
 SFM_SP_IMAGE_EXPOSURE="${SFM_SP_IMAGE_EXPOSURE:-}"
-SFM_SP_METRIC_POSITIONS="${SFM_SP_METRIC_POSITIONS:-}"
+SFM_SP_POSITIONS="${SFM_SP_POSITIONS:-}"
 SFM_CAMERA_MODEL_EXPLICIT="${SFM_CAMERA_MODEL:+true}"
 SFM_CAMERA_MODEL="${SFM_CAMERA_MODEL:-}"
 init_sfm_geometry_config
@@ -131,7 +131,7 @@ Variables:
   SFM_SP_MATCHER               Matcher (lightglue; bruteforce bypasses LightGlue)
   NUM_CPUS                  CPU count per job (SfM threads, mask jobs; default 2)
   SFM_SP_IMAGE_EXPOSURE     Spirula SfM exposure: auto or stops (empty: omitted)
-  SFM_SP_METRIC_POSITIONS   Spirula metric positions file (image X Y Z, metres; empty: EXIF GPS)
+  SFM_SP_POSITIONS   Spirula metric positions file (image X Y Z, metres; empty: EXIF GPS)
   SFM_MAX_ERROR             Geometry/reprojection threshold, extraction pixels (2)
   SFM_MIN_INLIERS           Minimum geometric inliers per pair (30)
   SFM_MIN_TRI_ANGLE         Minimum triangulation angle, degrees (6)
@@ -161,7 +161,7 @@ Variables:
 Existing SfM and a complete matching block split are reused. Incomplete or
 mismatched split folders are never deleted automatically.
 SFM_SP_IMAGE_EXPOSURE cannot be combined with SFM_SP_PAIR_MAX_DISTANCE.
-SFM_SP_METRIC_POSITIONS (image X Y Z per line) replaces EXIF GPS; cannot be combined with SFM_SP_PAIR_MAX_DISTANCE.
+SFM_SP_POSITIONS (image X Y Z per line) replaces EXIF GPS; cannot be combined with SFM_SP_PAIR_MAX_DISTANCE.
 EOF
 }
 
@@ -202,11 +202,11 @@ validate_spirula_photometric_config "${TRAIN_BACKEND:-spirula}" "$COLMAP_METHOD"
 if [[ -n "$SFM_SP_IMAGE_EXPOSURE" && -n "$SFM_SP_PAIR_MAX_DISTANCE" ]]; then
   die "SFM_SP_IMAGE_EXPOSURE n'est pas disponible avec le filtrage GPS des paires (SFM_SP_PAIR_MAX_DISTANCE)."
 fi
-if [[ -n "$SFM_SP_METRIC_POSITIONS" ]]; then
-  [[ -f "$SFM_SP_METRIC_POSITIONS" ]] ||
-    die "SFM_SP_METRIC_POSITIONS introuvable : $SFM_SP_METRIC_POSITIONS"
+if [[ -n "$SFM_SP_POSITIONS" ]]; then
+  [[ -f "$SFM_SP_POSITIONS" ]] ||
+    die "SFM_SP_POSITIONS introuvable : $SFM_SP_POSITIONS"
   [[ -z "$SFM_SP_PAIR_MAX_DISTANCE" ]] ||
-    die "SFM_SP_METRIC_POSITIONS n'est pas disponible avec le filtrage GPS des paires (SFM_SP_PAIR_MAX_DISTANCE)."
+    die "SFM_SP_POSITIONS n'est pas disponible avec le filtrage GPS des paires (SFM_SP_PAIR_MAX_DISTANCE)."
 fi
 ((config_errors == 0)) || exit 1
 
@@ -496,7 +496,7 @@ prepare_blocks() {
       export SFM_SP_METADATA_DIR="$DIR/metadata" SFM_SP_REUSE_MATCHES=redo
       export SFM_CAMERA_MODE="${SFM_CAMERA_MODE:-folder}" GEOREF_GPX_FILE="${GEOREF_GPX_FILE:-}"
       export OUTPUT_DIR COLMAP_METHOD SFM_MASKS NUM_CPUS PYTHON_BIN SPIRULA_BIN
-      export SFM_CAMERA_MODEL SFM_SP_IMAGE_EXPOSURE SFM_SP_METRIC_POSITIONS SFM_SP_PAIRS
+      export SFM_CAMERA_MODEL SFM_SP_IMAGE_EXPOSURE SFM_SP_POSITIONS SFM_SP_PAIRS
       export SFM_SP_QUALITY SFM_SP_FEATURES SFM_SP_MATCHER SFM_MAX_IMAGE_SIZE SFM_ALIKED_MAX_FEATURES
       export SFM_MAX_ERROR SFM_MIN_INLIERS SFM_MIN_TRI_ANGLE SFM_SP_BA_LOSS SFM_SP_BA_LOSS_PARAM
       export SFM_SP_PAIR_MAX_DISTANCE SFM_SP_PREFILTER_NEIGHBORS

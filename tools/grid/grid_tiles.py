@@ -170,7 +170,7 @@ def select_images(images_dir, epsg, tiles, positions=None, verbose=False, points
 
 
 def select_from_metric(images_dir, epsg, tiles, metric_file, verbose=False, points=None):
-    """Sélection à partir de SFM_SP_METRIC_POSITIONS (ENU en mètres autour de l'origine d'en-tête), sans lire les EXIF.
+    """Sélection à partir de SFM_SP_POSITIONS (ENU en mètres autour de l'origine d'en-tête), sans lire les EXIF.
 
     Les images absentes du fichier métrique sont ignorées et comptées dans le message.
     """
@@ -225,7 +225,7 @@ def select_from_metric(images_dir, epsg, tiles, metric_file, verbose=False, poin
             print(f"[verbose] {path.name} METRIC enu=({east:.3f}, {north:.3f}, {up:.3f}) "
                   f"x={x:.3f} y={y:.3f} -> {hits or 'aucune dalle'}", flush=True)
     if skipped:
-        print(f"[select-images] {skipped} image(s) absente(s) de SFM_SP_METRIC_POSITIONS, ignorée(s)", flush=True)
+        print(f"[select-images] {skipped} image(s) absente(s) de SFM_SP_POSITIONS, ignorée(s)", flush=True)
     return selection
 
 
@@ -255,7 +255,7 @@ def positions_geojson(points, tiles, epsg, out_epsg=4326):
 
 
 def write_tile_metric(selection, tiles, epsg, output_dir, positions=None, global_metric=None):
-    """Écrit work/<dalle>/metric_positions.txt (SFM_SP_METRIC_POSITIONS) pour chaque dalle non vide.
+    """Écrit work/<dalle>/metric_positions.txt (SFM_SP_POSITIONS) pour chaque dalle non vide.
 
     - positions externes : repère ENU centré sur le centre de la dalle, convention de
       gps_to_metric_positions (en-tête `# origin_lat/lon/alt`, lignes `image X Y Z`).
@@ -290,7 +290,7 @@ def write_tile_metric(selection, tiles, epsg, output_dir, positions=None, global
         else:
             missing = [name for name in names if name not in global_rows]
             if missing:
-                raise ValueError(f"{missing[0]} : absente de SFM_SP_METRIC_POSITIONS")
+                raise ValueError(f"{missing[0]} : absente de SFM_SP_POSITIONS")
             lines = global_header + [global_rows[name] for name in names]
         target = Path(output_dir) / tile["id"] / "metric_positions.txt"
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -324,7 +324,7 @@ def main():
     plan.add_argument("--output", required=True, type=Path)
     plan.add_argument("--out-crs", dest="out_crs", type=int, default=4326, help="EPSG de tiles.geojson (défaut 4326)")
     plan.add_argument("--global-metric", type=Path, default=None,
-                      help="SFM_SP_METRIC_POSITIONS : ajoute image_count à chaque dalle (sans --images)")
+                      help="SFM_SP_POSITIONS : ajoute image_count à chaque dalle (sans --images)")
     plan.add_argument("--images", type=Path, default=None,
                       help="Dossier d'images : compte les images, positions via --positions, sinon --global-metric, sinon GPS EXIF")
     plan.add_argument("--positions", type=Path, default=None, help="Positions WGS84 externes, avec --images")
@@ -339,7 +339,7 @@ def main():
     select.add_argument("--output-dir", required=True, type=Path)
     select.add_argument("--positions", type=Path, default=None, help="Positions WGS84 externes (prioritaires sur EXIF)")
     select.add_argument("--global-metric", type=Path, default=None,
-                        help="SFM_SP_METRIC_POSITIONS global, filtré par dalle si --positions est absent")
+                        help="SFM_SP_POSITIONS global, filtré par dalle si --positions est absent")
     select.add_argument("--verbose", action="store_true", help="Journal par image : source de position et dalles trouvées")
 
     args = parser.parse_args()
@@ -352,7 +352,7 @@ def main():
         if args.images is not None or global_metric is not None:
             positions = read_positions(positions_file) if positions_file else None
             if args.images is None and positions is not None:
-                raise ValueError("--positions WGS84 nécessite --images (ou passer le fichier SFM_SP_METRIC_POSITIONS)")
+                raise ValueError("--positions WGS84 nécessite --images (ou passer le fichier SFM_SP_POSITIONS)")
             points = {}
             if args.images is None:
                 selection = select_from_metric(None, args.epsg, tiles, global_metric, args.verbose, points)

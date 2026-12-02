@@ -182,7 +182,7 @@ def read_header_crs(path: Path) -> str:
 
 
 def read_metric_positions(path: Path):
-    """(origine, crs, {nom: (X, Y, Z)}) du fichier SFM_SP_METRIC_POSITIONS, coordonnées brutes dans leur CRS."""
+    """(origine, crs, {nom: (X, Y, Z)}) du fichier SFM_SP_POSITIONS, coordonnées brutes dans leur CRS."""
     origin = read_header_origin(path)
     if origin is None:
         raise ValueError(f"en-tête origin_lat/origin_lon/origin_alt absent : {path}")

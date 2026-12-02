@@ -134,11 +134,11 @@ validate_spirula_photometric_config() {
   [[ -z "$value" || "$sfm_backend" == spirula ]] ||
     config_error "SFM_SP_IMAGE_EXPOSURE est propre au SfM Spirula."
 
-  value="${SFM_SP_METRIC_POSITIONS:-}"
+  value="${SFM_SP_POSITIONS:-}"
   if [[ -n "$value" ]]; then
     [[ "$sfm_backend" == spirula ]] ||
-      config_error "SFM_SP_METRIC_POSITIONS est propre au SfM Spirula."
-    [[ -f "$value" ]] || config_error "SFM_SP_METRIC_POSITIONS introuvable : $value"
+      config_error "SFM_SP_POSITIONS est propre au SfM Spirula."
+    [[ -f "$value" ]] || config_error "SFM_SP_POSITIONS introuvable : $value"
     [[ "${SFM_SP_POSITIONS_MODE:-prior}" == prior || "${SFM_SP_POSITIONS_MODE:-}" == gauge ]] ||
       config_error "SFM_SP_POSITIONS_MODE doit valoir prior ou gauge."
     [[ "${SFM_SP_POSITIONS_GPS:-horizontal}" == horizontal || "${SFM_SP_POSITIONS_GPS:-}" == full ]] ||
@@ -167,6 +167,7 @@ reject_legacy_config() {
     BBOX_LAMBERT93:BBOX PANORAMAX_BBOX_LAMBERT93:BBOX \
     PANORAMAX_BBOX:BBOX PANORAMAX_BBOX_EPSG:GEOREF_CRS GRID_CRS:GEOREF_CRS BBOX_CRS:GEOREF_CRS \
     GEOREF_EPSG:GEOREF_CRS \
+    SFM_SP_METRIC_POSITIONS:SFM_SP_POSITIONS \
     NUM_BLOCKS:SPLIT_NUM_BLOCKS OVERLAP_MAX_FRACTION:SPLIT_OVERLAP_MAX_FRACTION \
     NUM_ITER:TRAIN_NUM_ITER CAP_MAX:TRAIN_SP_CAP_MAX SPLATS_PER_IMAGE:TRAIN_SP_SPLATS_PER_IMAGE \
     GROWTH_FACTOR:TRAIN_SP_GROWTH_FACTOR REFINE_STOP_ITER:TRAIN_SP_REFINE_STOP_ITER \

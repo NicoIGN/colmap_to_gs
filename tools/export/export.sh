@@ -8,7 +8,7 @@ cleanup_pipeline_artifacts() {
   local args=(--workspace "$workspace" --final "$final")
   [[ "${3:-false}" != true ]] || args+=(--grid-tile)
   [[ -z "$config_file" ]] || args+=(--protect "$config_file")
-  for key in SFM_IMAGES_DIR SFM_MASKS_DIR TRAIN_MASKS_DIR IMAGE_MASK SFM_SP_METRIC_POSITIONS \
+  for key in SFM_IMAGES_DIR SFM_MASKS_DIR TRAIN_MASKS_DIR IMAGE_MASK SFM_SP_POSITIONS \
     GRID_POSITIONS GEOREF_GPX_FILE ORIENTATIONS_JSON LIDAR_PLY LIDAR_COLMAP_GEOREF \
     LIDAR_CLEAN_GEOREF SFM_MASKS_MODEL TRAIN_MASKS_MODEL SFM_MASKS_SPIRULA_MODEL \
     TRAIN_MASKS_SPIRULA_MODEL SPIRULA_ROOT VIDEO; do

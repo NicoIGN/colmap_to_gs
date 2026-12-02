@@ -133,7 +133,7 @@ load_config() {
   GEOREF_GPX_FILE="${GEOREF_GPX_FILE:-}"
   GEOREF_FROM_EXIF="${GEOREF_FROM_EXIF:-true}"
   if [[ -n "${BBOX:-}" && "$GEOREF_FROM_EXIF" != true &&
-        -z "${GEOREF_GPX_FILE:-}" && -z "${SFM_SP_METRIC_POSITIONS:-}" ]]; then
+        -z "${GEOREF_GPX_FILE:-}" && -z "${SFM_SP_POSITIONS:-}" ]]; then
     die "BBOX exige un géoréférencement : activer GEOREF_FROM_EXIF ou fournir des positions métriques ou un GPX."
   fi
   GEOREF_VIEW_PREFIX="${GEOREF_VIEW_PREFIX:-}"

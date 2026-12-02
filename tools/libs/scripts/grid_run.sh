@@ -52,7 +52,7 @@ grid_run() {
     panoramax)
       [[ -z "${BBOX+x}" ]] || die "Mode GRID panoramax : retirer BBOX de la configuration ; utiliser GRID_BBOX pour l'emprise globale."
       [[ -z "${GRID_POSITIONS:-}" ]] || die "Mode GRID panoramax : les positions viennent de l'EXIF ; GRID_POSITIONS n'est pas utilisé."
-      [[ -z "${SFM_SP_METRIC_POSITIONS:-}" ]] || die "Mode GRID panoramax : SFM_SP_METRIC_POSITIONS global n'est pas compatible avec les dalles ; les positions viennent de l'EXIF."
+      [[ -z "${SFM_SP_POSITIONS:-}" ]] || die "Mode GRID panoramax : SFM_SP_POSITIONS global n'est pas compatible avec les dalles ; les positions viennent de l'EXIF."
       ;;
     images) reject_panoramax_params
       [[ -z "${BBOX+x}" ]] || die "Mode GRID images : retirer BBOX ; utiliser GRID_BBOX pour l'emprise globale."
@@ -103,7 +103,7 @@ grid_run() {
   # Listes d'images par dalle, faites une seule fois avant les workers (la soumission Slurm les fait dans grid-prep).
   if [[ "$grid_source" == images && -z "$tile" && "$merge_only" != true ]]; then
     python3 "$grid_py" select-images --manifest "$manifest" --images "$SFM_IMAGES_DIR" --output-dir "$work_dir" \
-      ${GRID_POSITIONS:+--positions "$GRID_POSITIONS"} ${SFM_SP_METRIC_POSITIONS:+--global-metric "$SFM_SP_METRIC_POSITIONS"}
+      ${GRID_POSITIONS:+--positions "$GRID_POSITIONS"} ${SFM_SP_POSITIONS:+--global-metric "$SFM_SP_POSITIONS"}
   fi
 
   local pipeline_args=()
@@ -132,7 +132,7 @@ grid_run() {
     # Fichier métrique propre à la dalle (images seulement) : utilisé par Spirula et par le géoréférencement.
     local metric_line="" panoramax_lines=""
     if [[ "$grid_source" == images && -f "$tile_dir/metric_positions.txt" ]]; then
-      metric_line="SFM_SP_METRIC_POSITIONS=\"$tile_dir/metric_positions.txt\""
+      metric_line="SFM_SP_POSITIONS=\"$tile_dir/metric_positions.txt\""
     fi
     if [[ "$grid_source" == panoramax ]]; then
       panoramax_lines="BBOX=\"$cx0,$cy0,$cx1,$cy1\"
@@ -235,7 +235,7 @@ grid_submit() {
     printf -v select_cmd 'python3 %q select-images --manifest %q --images %q --output-dir %q' \
       "$repo_root/tools/grid/grid_tiles.py" "$manifest" "$SFM_IMAGES_DIR" "$work_dir"
     [[ -z "${GRID_POSITIONS:-}" ]] || printf -v select_cmd '%s --positions %q' "$select_cmd" "$GRID_POSITIONS"
-    [[ -z "${SFM_SP_METRIC_POSITIONS:-}" ]] || printf -v select_cmd '%s --global-metric %q' "$select_cmd" "$SFM_SP_METRIC_POSITIONS"
+    [[ -z "${SFM_SP_POSITIONS:-}" ]] || printf -v select_cmd '%s --global-metric %q' "$select_cmd" "$SFM_SP_POSITIONS"
     printf -v prep_cmd 'export PYTHONUNBUFFERED=1; '
     [[ -z "${SLURM_ENV_SETUP:-}" ]] || printf -v prep_cmd '%s. %q; ' "$prep_cmd" "$SLURM_ENV_SETUP"
     prep_cmd+="$select_cmd"

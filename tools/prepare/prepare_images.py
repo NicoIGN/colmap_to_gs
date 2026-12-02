@@ -325,7 +325,7 @@ def prepare(check=False, phase="prepare"):
         print("[BBOX] Sélection des images avant lecture de leur contenu...", flush=True)
         images = filter_bbox(images, bbox, epsg_code(os.environ.get("GEOREF_CRS", "EPSG:2154")),
                              os.environ.get("BBOX_MARGIN", "0"),
-                             os.environ.get("SFM_SP_METRIC_POSITIONS", ""))
+                             os.environ.get("SFM_SP_POSITIONS", ""))
     print(f"[images] Calcul des empreintes : 0/{len(images)}", flush=True)
     for index, image in enumerate(images, 1):
         path = Path(image[1])
@@ -370,7 +370,7 @@ def prepare(check=False, phase="prepare"):
             "bbox": bbox, "crs": normalize_crs(os.environ.get("GEOREF_CRS", "EPSG:2154")),
             "margin": os.environ.get("BBOX_MARGIN", "0"),
         }
-        metric = os.environ.get("SFM_SP_METRIC_POSITIONS", "")
+        metric = os.environ.get("SFM_SP_POSITIONS", "")
         if metric:
             record["bbox_selection"]["metric_sha256"] = file_sha256(Path(metric))
     record["gps_exif"] = gps_exif_metadata(

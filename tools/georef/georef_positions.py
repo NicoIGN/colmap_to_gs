@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Géoréférencer un sparse SfM (quel que soit le backend) sur un fichier de positions métriques.
 
-Le fichier (SFM_SP_METRIC_POSITIONS) contient `image X Y Z` en mètres ENU autour de l'origine
+Le fichier (SFM_SP_POSITIONS) contient `image X Y Z` en mètres ENU autour de l'origine
 écrite dans son en-tête `# origin_lat/lon/alt`. Sortie : sparse recalé, gauge.txt à l'origine
 et georef_stats.json, lisibles comme un géoréférencement GPS.
 """

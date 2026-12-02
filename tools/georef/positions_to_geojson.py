@@ -144,7 +144,7 @@ def enu_to_geodetic(x, y, z, origin):
 
 
 def parse_metric_line(line, origin, crs="local_ENU"):
-    """`nom X Y Z` (SFM_SP_METRIC_POSITIONS) -> (index, lat, lon, alt, extra)."""
+    """`nom X Y Z` (SFM_SP_POSITIONS) -> (index, lat, lon, alt, extra)."""
     parts = line.split()
     if len(parts) != 4:
         raise ValueError("attendu `nom X Y Z`")
@@ -165,7 +165,7 @@ def iter_positions(input_file):
     crs = read_header_crs(Path(input_file)) if origin is not None else "local_ENU"
     parse = parse_line if origin is None else (lambda line: parse_metric_line(line, origin, crs))
     if origin is not None:
-        print(f"[OK] Format SFM_SP_METRIC_POSITIONS (origine {origin[0]:.6f}, {origin[1]:.6f})")
+        print(f"[OK] Format SFM_SP_POSITIONS (origine {origin[0]:.6f}, {origin[1]:.6f})")
     with open(input_file, "r", encoding="utf-8") as f:
         for line_number, raw in enumerate(f, 1):
             line = raw.strip()
