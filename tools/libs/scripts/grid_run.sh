@@ -39,7 +39,7 @@ grid_validate_config() {
 # SOURCE : panoramax | images.
 grid_run() {
   local repo_root="$1" grid_source="$2" config plan_only=false redo=false slurm=false tile=""
-  local merge_only=false
+  local merge_only=false phase=""
   shift 2
   [[ $# -ge 1 ]] || die "CONFIG requis avec --grid."
   config="$(resolve_path "$1")"
@@ -49,6 +49,8 @@ grid_run() {
       --plan-only) plan_only=true ;;
       --merge-only) merge_only=true ;;
       --redo) redo=true ;;
+      --phase) [[ $# -ge 2 && -n "$2" ]] || die "--phase : étape attendue."
+        phase="$2"; shift ;;
       --slurm) slurm=true ;;
       --tile) [[ $# -ge 2 && "$2" =~ ^tile_[0-9]{3}_[0-9]{3}$ ]] || die "--tile : identifiant de dalle attendu (ex. tile_009_008)."
         tile="$2"; shift ;;
@@ -60,6 +62,7 @@ grid_run() {
   if [[ "$merge_only" == true ]]; then
     [[ "$grid_source" == images ]] || die "--merge-only est réservé au mode GRID images."
     [[ "$redo" != true ]] || die "--merge-only et --redo sont incompatibles."
+    [[ -z "$phase" ]] || die "--merge-only et --phase sont incompatibles."
   fi
 
   load_pipeline_defaults "$repo_root" libs
@@ -120,7 +123,7 @@ grid_run() {
   fi
 
   if [[ "$slurm" == true ]]; then
-    grid_submit "$repo_root" "$grid_source" "$config" "$log_dir" "$redo" "${#tile_lines[@]}" "$manifest" "$work_dir" "$merge_only" "$tile"
+    grid_submit "$repo_root" "$grid_source" "$config" "$log_dir" "$redo" "${#tile_lines[@]}" "$manifest" "$work_dir" "$merge_only" "$tile" "$phase"
     return 0
   fi
 
@@ -132,6 +135,7 @@ grid_run() {
 
   local pipeline_args=()
   [[ "$redo" != true ]] || pipeline_args=(--redo)
+  [[ -z "$phase" ]] || pipeline_args+=(--phase "$phase")
   [[ "$merge_only" != true ]] || pipeline_args=(--phase merge)
 
   grid_run_tile() {
@@ -234,7 +238,7 @@ EOF
 # Chaque tâche relance le lanceur --grid --tile <identifiant de dalle> en local dans son allocation.
 grid_submit() {
   local repo_root="$1" grid_source="$2" config="$3" log_dir="$4" redo="$5" tiles="$6" manifest="$7" work_dir="$8"
-  local merge_only="${9:-false}" only_tile="${10:-}"
+  local merge_only="${9:-false}" only_tile="${10:-}" only_phase="${11:-}"
   local launcher="$repo_root/scripts/launch_${grid_source}_to_3dgs.sh" gres="gpu:1" cmd
   command -v sbatch >/dev/null || die "sbatch introuvable."
   [[ -z "${SLURM_GPU_TYPE:-}" ]] || gres="gpu:$SLURM_GPU_TYPE:1"
@@ -244,6 +248,7 @@ grid_submit() {
   printf -v cmd '%sbash %q %q --grid' "$cmd" "$launcher" "$config"
   [[ "$redo" != true ]] || cmd+=" --redo"
   [[ "$merge_only" != true ]] || cmd+=" --merge-only"
+  [[ -z "$only_phase" ]] || printf -v cmd '%s --phase %q' "$cmd" "$only_phase"
   if [[ -n "$only_tile" ]]; then
     printf -v cmd '%s --tile %q' "$cmd" "$only_tile"
     tiles=1
