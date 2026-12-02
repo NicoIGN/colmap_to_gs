@@ -7,6 +7,10 @@ import json
 import os
 from pathlib import Path
 
+import numpy as np
+
+SPLAT_RECORD_FLOATS = 8  # .splat : 32 octets par splat, position en tête (3 float32)
+
 
 def load_gauge_reference(gauge_path, epsg):
     """Repère ENU de Spirula (gauge.txt), même lecture que le viewer."""
@@ -45,7 +49,30 @@ def load_reference(stats_path, epsg=2154):
     return stats
 
 
-def build_metadata(splat, pipeline, stats):
+def splat_extent(splat):
+    """Emprise (percentiles 1 %-99 %, comme la boîte de scène du viewer) des centres d'un .splat, repère du splat.
+
+    Renvoie None pour les autres formats (positions non lisibles directement) ou un fichier vide.
+    """
+    splat = Path(splat)
+    if splat.suffix.lower() != ".splat" or splat.stat().st_size < 4 * SPLAT_RECORD_FLOATS:
+        return None
+    count = splat.stat().st_size // (4 * SPLAT_RECORD_FLOATS)
+    records = np.memmap(splat, dtype=np.float32, mode="r", shape=(count, SPLAT_RECORD_FLOATS))
+    centers = np.asarray(records[:, :3], dtype=np.float64)
+    finite = centers[np.isfinite(centers).all(axis=1)]
+    if not len(finite):
+        return None
+    low, high = np.percentile(finite, [1, 99], axis=0)
+    return {
+        "method": "percentile_1_99",
+        "frame": "repère du splat (output_reference)",
+        "min": [float(v) for v in low],
+        "max": [float(v) for v in high],
+    }
+
+
+def build_metadata(splat, pipeline, stats, extent=None):
     reference = stats.get("output_reference")
     origin = reference.get("origin_lat_lon_height") if reference else None
     projected = reference.get("origin_projected", {}) if reference else {}
@@ -85,6 +112,8 @@ def build_metadata(splat, pipeline, stats):
     }
     if reference is not None:
         metadata["output_reference"] = reference
+        if extent is not None:
+            metadata["extent"] = extent
     return metadata
 
 
@@ -97,7 +126,9 @@ def main():
     args = parser.parse_args()
     from crs import epsg_code  # noqa: E402  (script : tools/libs/python est le dossier courant)
     epsg = epsg_code(os.environ.get("GEOREF_CRS", "EPSG:2154"))
-    metadata = build_metadata(args.splat, args.pipeline, load_reference(args.stats, epsg))
+    reference = load_reference(args.stats, epsg)
+    extent = splat_extent(args.splat) if reference.get("output_reference") else None
+    metadata = build_metadata(args.splat, args.pipeline, reference, extent)
     output = args.splat.with_name(f"{args.splat.stem}.metadata.json")
     output.write_text(json.dumps(metadata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"[metadata] {output}", flush=True)

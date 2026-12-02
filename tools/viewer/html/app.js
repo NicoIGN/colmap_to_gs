@@ -628,6 +628,8 @@ function applyFreeBounds(box, bounds, frame) {
       sceneCenter.set(0, 0, 0);
       sceneRadius = 1;
     }
+  } else {
+    computeSceneBounds();
   }
   refreshUI();
 }
@@ -657,6 +659,32 @@ function focusOnLayer(focus) {
     new THREE.Vector3(...focus.min),
     new THREE.Vector3(...focus.max)
   ));
+}
+
+// Emprise d'un splat : extent de metadata.json (repère du splat, transformé par son entité) si présente,
+// sinon centre moyen seul (recentrage).
+function splatFocus(layer) {
+  if (layer.extent) return splatExtentBox(layer);
+  return splatCentroid(layer);
+}
+
+function splatExtentBox(layer) {
+  const m = layer.entity.getWorldTransform().data;
+  const { min, max } = layer.extent;
+  const min3 = [Infinity, Infinity, Infinity];
+  const max3 = [-Infinity, -Infinity, -Infinity];
+  for (const x of [min[0], max[0]]) for (const y of [min[1], max[1]]) for (const z of [min[2], max[2]]) {
+    const p = [
+      m[0] * x + m[4] * y + m[8] * z + m[12],
+      m[1] * x + m[5] * y + m[9] * z + m[13],
+      m[2] * x + m[6] * y + m[10] * z + m[14],
+    ];
+    for (let axis = 0; axis < 3; axis++) {
+      min3[axis] = Math.min(min3[axis], p[axis]);
+      max3[axis] = Math.max(max3[axis], p[axis]);
+    }
+  }
+  return { min: min3, max: max3, recenter: false };
 }
 
 // Centre moyen des centres d'un splat dans le repère de la vue.
@@ -747,21 +775,21 @@ function getVisibleSceneCenter() {
   return percentileBox(coordinates, new THREE.Box3()).getCenter(new THREE.Vector3());
 }
 
+// Cadrage de la scène : union de tous les calques (splats, emprises métadonnées, COLMAP, LiDAR, données filaires, CityJSON).
 function computeSceneBounds() {
   const valid = gatherSplatCoordinates(splatLayers)[0].length;
-
-  if (!splatLayers.length && hasFreeData()) {
-    sceneBox.makeEmpty();
-    for (const box of [colmapBox, lidarBox, wireBox]) {
-      if (!box.isEmpty()) sceneBox.union(box);
-    }
-  } else if (!valid) {
-    sceneBox.set(
-      new THREE.Vector3(-1, -1, -1),
-      new THREE.Vector3(1, 1, 1)
-    );
-  } else {
-    percentileBox(gatherSplatCoordinates(splatLayers), sceneBox);
+  sceneBox.makeEmpty();
+  if (valid) percentileBox(gatherSplatCoordinates(splatLayers), sceneBox);
+  for (const layer of splatLayers) {
+    if (!layer.extent) continue;
+    const { min, max } = splatExtentBox(layer);
+    sceneBox.union(new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max)));
+  }
+  for (const box of [colmapBox, lidarBox, wireBox]) {
+    if (!box.isEmpty()) sceneBox.union(box);
+  }
+  if (sceneBox.isEmpty()) {
+    sceneBox.set(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1));
   }
 
   sceneBox.getCenter(sceneCenter);
@@ -839,7 +867,7 @@ async function loadSceneInternal(source, name, { append = false } = {}) {
       name: `${name} (${count.toLocaleString("fr-FR")} splats)`,
       setVisible(visible) { entity.enabled = visible; },
       onRemove: () => removeSplatLayer(newLayer),
-      getFocus: () => splatCentroid(newLayer),
+      getFocus: () => splatFocus(newLayer),
     });
     splatLayers.push(newLayer);
     cityLayer?.refreshNearSplats();
@@ -1040,6 +1068,9 @@ async function appendSceneWithGeoref(file, georefFile) {
   if (hasReference) {
     try {
       layer.alignment = await sceneTools.attachSplatReference(georefFile);
+      if (/metadata\.json$/i.test(georefFile.name)) {
+        layer.extent = JSON.parse(await georefFile.text()).extent ?? null;
+      }
       applySplatPlacement(layer);
     } catch (error) {
       await removeSplatLayer(layer);

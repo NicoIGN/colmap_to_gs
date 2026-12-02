@@ -32,6 +32,29 @@ class SplatMetadataTest(unittest.TestCase):
         self.assertEqual(metadata["crs"], "EPSG:2154")
         self.assertEqual(metadata["features"][0]["geometry"]["coordinates"], [-0.25, 48.5, 12.0])
 
+    def test_splat_extent_is_percentile_box_of_centers_in_splat_frame(self):
+        import numpy as np
+        records = np.zeros((200, 8), dtype=np.float32)
+        records[:, 0] = np.arange(200)
+        records[:, 1] = -np.arange(200)
+        records[:, 2] = 5.0
+        self.splat.write_bytes(records.tobytes())
+        extent = splat_metadata.splat_extent(self.splat)
+        self.assertEqual(extent["method"], "percentile_1_99")
+        np.testing.assert_allclose(extent["min"], [1.99, -197.01, 5.0], atol=1e-3)
+        np.testing.assert_allclose(extent["max"], [197.01, -1.99, 5.0], atol=1e-3)
+
+    def test_extent_only_written_for_georeferenced_splat(self):
+        import numpy as np
+        self.splat.write_bytes(np.ones((10, 8), dtype=np.float32).tobytes())
+        extent = {"method": "percentile_1_99", "min": [0, 0, 0], "max": [1, 1, 1]}
+        georef = splat_metadata.build_metadata(self.splat, "images_to_3dgs", {
+            "output_reference": {"type": "local_ENU", "origin_lat_lon_height": [48.5, -0.25, 12.0],
+                                 "origin_projected": {"epsg": 2154}}}, extent)
+        self.assertEqual(georef["extent"], extent)
+        plain = splat_metadata.build_metadata(self.splat, "images_to_3dgs", {}, extent)
+        self.assertNotIn("extent", plain)
+
     def test_metadata_without_reference_has_no_output_reference(self):
         metadata = splat_metadata.build_metadata(self.splat, "panoramax_to_3dgs", {})
         self.assertNotIn("output_reference", metadata)
