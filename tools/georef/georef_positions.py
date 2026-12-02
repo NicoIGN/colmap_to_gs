@@ -18,7 +18,7 @@ import pycolmap
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from georef_colmap_from_gpx import apply_sim, projection_reference, robust_sim3
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sfm" / "spirula"))
-from gps_to_metric_positions import read_header_origin, write_gauge
+from gps_to_metric_positions import read_header_crs, read_header_origin, to_local_enu, write_gauge
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "libs" / "python"))
 from crs import epsg_code  # noqa: E402
 
@@ -120,7 +120,8 @@ def run(sparse, output, positions_path, epsg, max_error, mode="check"):
     if output is not None and (output / "georef_stats.json").is_file():
         print(f"[GPS] Géoréférencement existant réutilisé : {output}", flush=True)
         return
-    positions = read_positions(positions_path)
+    crs = read_header_crs(positions_path)
+    positions = {name: np.array(to_local_enu(xyz, crs, origin)) for name, xyz in read_positions(positions_path).items()}
     model = pycolmap.Reconstruction(str(sparse))
     centers, missing = {}, []
     for image in model.images.values():

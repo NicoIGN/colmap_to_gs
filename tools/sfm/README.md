@@ -131,7 +131,7 @@ l'option est incompatible avec `SFM_SP_PAIR_MAX_DISTANCE`. Pour le produire depu
 GPS externe (événements et `.pos`), voir `spirula/gps_to_metric_positions.py`, qui
 écrit ce format et peut filtrer par bbox (`--bbox`, `--crs`, `--links-dir`).
 Le fichier commence par `# origin_lat`, `# origin_lon`, `# origin_alt` : moyenne des
-positions retenues, qui est l'origine GPS du repère. `--gauge gauge.txt` écrit alors un
+positions retenues, qui est l'origine GPS du repère. Le fichier porte aussi `# crs` : `# crs local_ENU` (défaut si absent : X Y Z en mètres ENU autour de l'origine) ou `# crs EPSG:4326` (cas courant : X = longitude, Y = latitude, Z = altitude ellipsoïdale ; `epsg:2154` ou `EPSG:2154` pour une projection, Z en hauteur absolue). Les lecteurs convertissent en ENU. `--gauge gauge.txt` écrit alors un
 `gauge.txt` au format de Spirula (`writeGauge`), lisible comme des EXIF GPS (`up`/`scale`
 = `positions`, origine et `alt_source pos`). `--check-gauge gauge.txt --output positions.txt`
 valide un `gauge.txt` existant et vérifie sa cohérence avec l'en-tête du fichier de positions.

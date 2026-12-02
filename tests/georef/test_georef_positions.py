@@ -69,6 +69,42 @@ class GeorefPositionsTest(unittest.TestCase):
         for name, target in zip(names, self.target):
             np.testing.assert_allclose(centers[name], target, atol=1e-6)
 
+    def test_epsg_header_positions_are_converted_to_local_enu(self):
+        from pyproj import Geod, Transformer
+        from tools.sfm.spirula.gps_to_metric_positions import read_metric_positions, to_local_enu
+        lat0, lon0 = self.origin[0], self.origin[1]
+        geod = Geod(ellps="GRS80")
+        east_lon, east_lat, _ = geod.fwd(lon0, lat0, 90.0, 100.0)
+        lon, lat, _ = geod.fwd(east_lon, east_lat, 0.0, 50.0)
+        to_lambert = Transformer.from_crs("EPSG:4326", "EPSG:2154", always_xy=True)
+        x, y = to_lambert.transform(lon, lat)
+        path = self.root / "positions_epsg.txt"
+        path.write_text(f"# origin_lat {lat0}\n# origin_lon {lon0}\n# origin_alt {self.origin[2]}\n"
+                        f"# crs epsg:2154\np0.jpg {x} {y} {self.origin[2] + 3.0}\n")
+        origin, crs, raw = read_metric_positions(path)
+        self.assertEqual(crs, "EPSG:2154")
+        east, north, up = to_local_enu(raw["p0.jpg"], crs, origin)
+        self.assertLess(abs(east - 100.0), 0.05)
+        self.assertLess(abs(north - 50.0), 0.05)
+        self.assertAlmostEqual(up, 3.0, places=6)
+
+    def test_geographic_header_positions_are_converted_to_local_enu(self):
+        from pyproj import Geod
+        from tools.sfm.spirula.gps_to_metric_positions import read_metric_positions, to_local_enu
+        lat0, lon0 = self.origin[0], self.origin[1]
+        geod = Geod(ellps="GRS80")
+        east_lon, east_lat, _ = geod.fwd(lon0, lat0, 90.0, 100.0)
+        lon, lat, _ = geod.fwd(east_lon, east_lat, 0.0, 50.0)
+        path = self.root / "positions_wgs84.txt"
+        path.write_text(f"# origin_lat {lat0}\n# origin_lon {lon0}\n# origin_alt {self.origin[2]}\n"
+                        f"# crs EPSG:4326\np0.jpg {lon} {lat} {self.origin[2] + 3.0}\n")
+        origin, crs, raw = read_metric_positions(path)
+        self.assertEqual(crs, "EPSG:4326")
+        east, north, up = to_local_enu(raw["p0.jpg"], crs, origin)
+        self.assertLess(abs(east - 100.0), 0.01)
+        self.assertLess(abs(north - 50.0), 0.01)
+        self.assertAlmostEqual(up, 3.0, places=6)
+
     def test_sparse_is_aligned_on_positions_and_gauge_is_written(self):
         sparse, output = self.root / "sparse", self.root / "georef"
         write_sparse(sparse, self.local)

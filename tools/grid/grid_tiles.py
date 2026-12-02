@@ -22,7 +22,7 @@ from pyproj import Transformer
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "georef"))
 from georef_gps import image_gps  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sfm" / "spirula"))
-from gps_to_metric_positions import read_header_origin, to_enu  # noqa: E402
+from gps_to_metric_positions import read_header_crs, read_header_origin, to_enu, to_local_enu  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "libs" / "python"))
 from crs import epsg_code  # noqa: E402
 
@@ -184,6 +184,8 @@ def select_from_metric(images_dir, epsg, tiles, metric_file, verbose=False, poin
             continue
         name, x, y, z = line.split()
         rows[name] = (float(x), float(y), float(z))
+    crs = read_header_crs(Path(metric_file))
+    rows = {name: to_local_enu(xyz, crs, origin) for name, xyz in rows.items()}
 
     lat0, lon0, h0 = origin
     to_ecef = Transformer.from_crs("EPSG:4326", "EPSG:4978", always_xy=True)
@@ -279,7 +281,7 @@ def write_tile_metric(selection, tiles, epsg, output_dir, positions=None, global
             x0, y0, x1, y1 = tile["core"]
             lon, lat = to_wgs84.transform((x0 + x1) / 2, (y0 + y1) / 2)
             origin = (lat, lon, 0.0)
-            lines = [f"# origin_lat {origin[0]:.9f}", f"# origin_lon {origin[1]:.9f}", f"# origin_alt {origin[2]:.3f}"]
+            lines = [f"# origin_lat {origin[0]:.9f}", f"# origin_lon {origin[1]:.9f}", f"# origin_alt {origin[2]:.3f}", "# crs local_ENU"]
             for name in names:
                 if name not in positions:
                     raise ValueError(f"{name} : absente de GRID_POSITIONS (requise pour le fichier métrique de la dalle)")

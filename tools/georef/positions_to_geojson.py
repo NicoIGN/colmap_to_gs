@@ -37,7 +37,7 @@ from xml.sax.saxutils import escape
 from pyproj import CRS, Transformer
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sfm" / "spirula"))
-from gps_to_metric_positions import read_header_origin, to_enu
+from gps_to_metric_positions import read_header_crs, read_header_origin, to_enu, to_local_enu
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 _TO_ECEF = Transformer.from_crs("EPSG:4326", "EPSG:4978", always_xy=True)
@@ -143,7 +143,7 @@ def enu_to_geodetic(x, y, z, origin):
     return lat, lon, alt
 
 
-def parse_metric_line(line, origin):
+def parse_metric_line(line, origin, crs="local_ENU"):
     """`nom X Y Z` (SFM_SP_METRIC_POSITIONS) -> (index, lat, lon, alt, extra)."""
     parts = line.split()
     if len(parts) != 4:
@@ -154,6 +154,7 @@ def parse_metric_line(line, origin):
         raise ValueError(str(exc)) from exc
     if not all(math.isfinite(v) for v in (x, y, z)):
         raise ValueError("valeur non finie")
+    x, y, z = to_local_enu((x, y, z), crs, origin)
     latitude, longitude, altitude = enu_to_geodetic(x, y, z, origin)
     return parts[0], latitude, longitude, altitude, [x, y, z]
 
@@ -161,7 +162,8 @@ def parse_metric_line(line, origin):
 def iter_positions(input_file):
     """Yield (numéro de ligne, ligne, résultat ou ValueError) ; format détecté par l'en-tête d'origine."""
     origin = read_header_origin(Path(input_file))
-    parse = parse_line if origin is None else (lambda line: parse_metric_line(line, origin))
+    crs = read_header_crs(Path(input_file)) if origin is not None else "local_ENU"
+    parse = parse_line if origin is None else (lambda line: parse_metric_line(line, origin, crs))
     if origin is not None:
         print(f"[OK] Format SFM_SP_METRIC_POSITIONS (origine {origin[0]:.6f}, {origin[1]:.6f})")
     with open(input_file, "r", encoding="utf-8") as f:

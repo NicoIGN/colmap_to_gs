@@ -18,7 +18,7 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "tools" / "georef"))
 sys.path.insert(0, str(REPO / "tools" / "sfm" / "spirula"))
 
-from gps_to_metric_positions import read_header_origin  # noqa: E402
+from gps_to_metric_positions import read_header_crs, read_header_origin, to_local_enu  # noqa: E402
 from positions_to_geojson import enu_to_geodetic  # noqa: E402
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
@@ -59,6 +59,8 @@ def read_positions(path):
         positions[parts[0]] = tuple(float(v) for v in parts[1:])
     if not positions:
         raise ValueError(f"aucune position dans {path}")
+    crs = read_header_crs(Path(path))
+    positions = {name: to_local_enu(xyz, crs, origin) for name, xyz in positions.items()}
     return origin, positions
 
 
