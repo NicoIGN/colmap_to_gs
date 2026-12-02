@@ -179,7 +179,8 @@ class GridConfigTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         submitted = (root / "submitted").read_text()
         self.assertIn("--merge-only", submitted)
-        self.assertIn('--tile "$SLURM_ARRAY_TASK_ID"', submitted)
+        self.assertIn('--tile "$(python3 ', submitted)
+        self.assertIn('sed -n "$((SLURM_ARRAY_TASK_ID + 1))p"', submitted)
         self.assertNotIn("grid-prep", submitted)
 
     def test_merge_only_preserves_rejection_of_different_model_frames(self):
@@ -289,7 +290,7 @@ class GridConfigTest(unittest.TestCase):
             "panoramax",
             'GEOREF_CRS=32631\nGRID_BBOX="450000,5400000,450100,5400100"\n'
             'PANORAMAX_QUALITY=invalid\n',
-            "--tile", "0",
+            "--tile", "tile_000_000",
         )
         self.assertNotEqual(result.returncode, 0)
         tile = root / "output/grid/work/tile_000_000"

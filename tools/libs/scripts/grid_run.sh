@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Mode GRID des lanceurs launch_images_to_3dgs.sh et launch_panoramax_to_3dgs.sh (--grid).
 # Sourcé, pas exécuté. Local par défaut ; --slurm soumet un job tableau Slurm (une tâche gpu:1 par
-# dalle, au plus NUM_GPUS tâches simultanées). Chaque tâche relance le lanceur avec --tile INDEX.
+# dalle, au plus NUM_GPUS tâches simultanées). Chaque tâche relance le lanceur avec --tile ID.
 #
 # Chaque dalle est une exécution indépendante du pipeline (images ou Panoramax), calculée avec
 # une marge puis clippée à l'emprise de la dalle. Sorties : GRID_OUTPUT_DIR/splats/<dalle>.splat,
@@ -27,7 +27,7 @@ grid_run() {
       --merge-only) merge_only=true ;;
       --redo) redo=true ;;
       --slurm) slurm=true ;;
-      --tile) [[ $# -ge 2 && "$2" =~ ^[0-9]+$ ]] || die "--tile : indice de dalle entier attendu."
+      --tile) [[ $# -ge 2 && "$2" =~ ^tile_[0-9]{3}_[0-9]{3}$ ]] || die "--tile : identifiant de dalle attendu (ex. tile_009_008)."
         tile="$2"; shift ;;
       *) die "Option inconnue avec --grid : $1" ;;
     esac
@@ -92,7 +92,7 @@ grid_run() {
 
   [[ -z "$tile" || "$slurm" != true ]] || die "--tile et --slurm sont incompatibles."
   if [[ -n "$tile" ]]; then
-    (( tile < ${#tile_lines[@]} )) || die "--tile : indice $tile hors plage (0 à $(( ${#tile_lines[@]} - 1 )))."
+    printf '%s\n' "${tile_lines[@]}" | cut -f1 | grep -qx "$tile" || die "--tile : dalle $tile absente du manifest."
     NUM_GPUS=1
   fi
 
@@ -178,8 +178,8 @@ EOF
       export CUDA_VISIBLE_DEVICES="$worker"
       for index in "${!tile_lines[@]}"; do
         (( index % NUM_GPUS == worker )) || continue
-        [[ -z "$tile" || "$index" == "$tile" ]] || continue
         IFS=$'\t' read -r id x0 y0 x1 y1 cx0 cy0 cx1 cy1 <<< "${tile_lines[$index]}"
+        [[ -z "$tile" || "$id" == "$tile" ]] || continue
         mkdir -p "$work_dir/$id"
         echo "[START] $id (GPU $worker) : log $work_dir/$id/tile.log" | tee -a "$log_dir/grid.log"
         if grid_run_tile "$id" "$x0" "$y0" "$x1" "$y1" "$cx0" "$cy0" "$cx1" "$cy1" > "$work_dir/$id/tile.log" 2>&1; then
@@ -204,7 +204,7 @@ EOF
 }
 
 # Job Slurm en tableau : une tâche par dalle (gpu:1), au plus NUM_GPUS tâches simultanées.
-# Chaque tâche relance le lanceur --grid --tile <indice> en local dans son allocation.
+# Chaque tâche relance le lanceur --grid --tile <identifiant de dalle> en local dans son allocation.
 grid_submit() {
   local repo_root="$1" grid_source="$2" config="$3" log_dir="$4" redo="$5" tiles="$6" manifest="$7" work_dir="$8"
   local merge_only="${9:-false}"
@@ -217,7 +217,7 @@ grid_submit() {
   printf -v cmd '%sbash %q %q --grid' "$cmd" "$launcher" "$config"
   [[ "$redo" != true ]] || cmd+=" --redo"
   [[ "$merge_only" != true ]] || cmd+=" --merge-only"
-  cmd+=' --tile "$SLURM_ARRAY_TASK_ID"'
+  cmd+=' --tile "$(python3 '"$(printf %q "$repo_root/tools/grid/grid_tiles.py")"' tiles --manifest '"$(printf %q "$manifest")"' | sed -n "$((SLURM_ARRAY_TASK_ID + 1))p" | cut -f1)"'
 
   local common=(--parsable --nodes=1 --ntasks=1 --export=ALL "--partition=$SLURM_PARTITION"
     "--mem=$SLURM_MEMORY" "--time=$SLURM_TIME_LIMIT" "--chdir=$PWD")
