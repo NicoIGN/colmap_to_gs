@@ -128,7 +128,7 @@ grid_run() {
   fi
 
   # Listes d'images par dalle, faites une seule fois avant les workers (la soumission Slurm les fait dans grid-prep).
-  if [[ "$grid_source" == images && -z "$tile" && "$merge_only" != true ]]; then
+  if [[ "$grid_source" == images && "$merge_only" != true ]]; then
     python3 "$grid_py" select-images --manifest "$manifest" --images "$SFM_IMAGES_DIR" --output-dir "$work_dir" \
       ${GRID_POSITIONS:+--positions "$GRID_POSITIONS"} ${SFM_SP_POSITIONS:+--global-metric "$SFM_SP_POSITIONS"}
   fi

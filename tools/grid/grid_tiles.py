@@ -289,6 +289,7 @@ def write_tile_metric(selection, tiles, epsg, output_dir, positions=None, global
     for tile in tiles:
         names = [path.name for path in selection[tile["id"]]]
         if not names:
+            (Path(output_dir) / tile["id"] / "metric_positions.txt").unlink(missing_ok=True)
             continue
         if positions is not None:
             x0, y0, x1, y1 = tile["core"]
@@ -313,10 +314,18 @@ def write_tile_metric(selection, tiles, epsg, output_dir, positions=None, global
 
 
 def link_selection(selection, output_dir):
-    """Crée output_dir/<tile>/images/ avec des liens symboliques vers les images retenues."""
+    """Crée output_dir/<tile>/images/ avec des liens symboliques vers les images retenues.
+
+    Les liens d'une sélection précédente qui n'est plus retenue sont supprimés (sinon une dalle
+    garde des images de marge posées par un run antérieur).
+    """
     for tile_id, paths in selection.items():
         target = Path(output_dir) / tile_id / "images"
         target.mkdir(parents=True, exist_ok=True)
+        wanted = {path.name for path in paths}
+        for stale in target.iterdir():
+            if stale.name not in wanted and stale.is_symlink():
+                stale.unlink()
         for path in paths:
             link = target / path.name
             if not link.exists():
