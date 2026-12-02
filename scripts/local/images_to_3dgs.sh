@@ -249,11 +249,8 @@ prepare() {
     if [[ "$SFM_GROUND_ENRICH" == true ]]; then
       set_stage "enrichissement sol expérimental"
       "$PYTHON_BIN" "$repo_root/tools/sfm/experimental/enrich_ground.py" \
-        --input "$sparse" --output "$OUTPUT_DIR/sparse_ground" \
-        --cell "$SFM_GROUND_CELL" --percentile "$SFM_GROUND_PERCENTILE" --smooth "$SFM_GROUND_SMOOTH" \
-        --band-min "$SFM_GROUND_BAND_MIN" --band-max "$SFM_GROUND_BAND_MAX" \
-        --min-points "$SFM_GROUND_MIN_POINTS" --density "$SFM_GROUND_DENSITY" \
-        --max-distance "$SFM_GROUND_MAX_DISTANCE" || die "Enrichissement du sol impossible."
+        --input "$sparse" --output "$OUTPUT_DIR/sparse_ground" --density "$SFM_GROUND_DENSITY" \
+        || die "Enrichissement du sol impossible."
       sparse="$OUTPUT_DIR/sparse_ground"
     fi
     set_stage "découpage COLMAP"

@@ -1,16 +1,22 @@
 #!/usr/bin/env python3
 """EXPÉRIMENTAL : enrichissement synthétique du sol d'un sparse COLMAP géoréférencé (repère ENU, Z vers le haut).
 
-1. Surface du sol : par cellule (CELL m), percentile PERCENTILE des Z ; lissage gaussien normalisé (SMOOTH cellules).
-2. Zones à compléter : cellules couvertes par la surface où moins de MIN_POINTS points sont dans la bande
-   BAND_MIN..BAND_MAX mètres au-dessus du sol.
-3. Dans ces cellules, DENSITY points/m² posés sur la surface lisse.
-4. Chaque point synthétique est projeté dans les images posées qui le voient (devant la caméra, dans le cadre,
-   à moins de MAX_DISTANCE m). Chaque observation devient un point 2D de l'image et un élément du track du point.
-   Le découpage affecte donc le point au bloc de ses images, comme pour les points SfM.
+Sol (conservateur) :
+- échantillons : par cellule de SAMPLE_CELL m, le Z le plus bas des points, seulement si la cellule compte au moins
+  SAMPLE_MIN_POINTS points et si ce Z n'est pas à plus de SAMPLE_OUTLIER_M sous la médiane de la cellule ;
+- surface : moyenne à noyau gaussien (BANDWIDTH m) des échantillons voisins. C'est une combinaison convexe des
+  Z échantillons : la surface reste dans [Zmin, Zmax] des échantillons, et ne se prolonge jamais hors de leur
+  enveloppe convexe en XY (triangulation de Delaunay).
 
-Limite : pas de test d'occultation (un point derrière un bâtiment reste observé).
-Usage : enrich_ground.py --input SPARSE_DIR --output OUT_DIR [options]
+Densification : dans l'enveloppe convexe, les cellules de CELL_FILL m contenant moins de MIN_BAND_POINTS points dans
+la bande BAND_MIN..BAND_MAX au-dessus de la surface reçoivent DENSITY points/m² posés sur la surface.
+
+Chaque point synthétique est projeté dans les images posées qui le voient (devant la caméra, dans le cadre, à moins
+de MAX_DISTANCE m) ; chaque observation devient un point 2D de l'image et un élément du track du point, donc le
+découpage le place selon ses images. Pas de test d'occultation.
+
+Seuls --density (SFM_GROUND_DENSITY) et --seed sont pilotables ; le reste est fixé ci-dessous.
+Usage : enrich_ground.py --input SPARSE_DIR --output OUT_DIR --density D
 """
 
 import argparse
@@ -19,69 +25,72 @@ from pathlib import Path
 
 import numpy as np
 import pycolmap
-from scipy.ndimage import gaussian_filter, map_coordinates
+from scipy.spatial import Delaunay, QhullError, cKDTree
 
+SAMPLE_CELL = 5.0
+SAMPLE_MIN_POINTS = 3
+SAMPLE_OUTLIER_M = 1.0
+BANDWIDTH = 5.0
+NEIGHBORS = 16
+BAND_MIN = 0.3
+BAND_MAX = 4.0
+CELL_FILL = 2.0
+MIN_BAND_POINTS = 5
+MAX_DISTANCE = 30.0
 PINHOLE_MODELS = ("PINHOLE", "SIMPLE_PINHOLE", "OPENCV", "RADIAL", "SIMPLE_RADIAL")
 
 
-def ground_surface(xy, z, origin, cell, percentile, min_points, smooth):
-    """Grille de Z du sol (NaN hors support) ; support = cellules proches d'au moins un échantillon."""
-    ij = np.floor((xy - origin) / cell).astype(int)
-    shape = tuple(ij.max(axis=0) + 1)
-    flat = np.ravel_multi_index((ij[:, 0], ij[:, 1]), shape)
-    order = np.argsort(flat, kind="stable")
-    flat_sorted, z_sorted = flat[order], z[order]
-    starts = np.flatnonzero(np.r_[True, flat_sorted[1:] != flat_sorted[:-1]])
-    ends = np.r_[starts[1:], len(flat_sorted)]
-    low = np.zeros(shape[0] * shape[1])
-    valid = np.zeros(shape[0] * shape[1])
+def ground_samples(xyz):
+    """Un échantillon (x, y, z) par cellule SAMPLE_CELL, Z le plus bas, avec garde-fous contre les outliers bas."""
+    origin = xyz[:, :2].min(axis=0)
+    ij = np.floor((xyz[:, :2] - origin) / SAMPLE_CELL).astype(int)
+    order = np.lexsort((ij[:, 1], ij[:, 0]))
+    ij_sorted, z_sorted, xy_sorted = ij[order], xyz[order, 2], xyz[order, :2]
+    change = np.r_[True, np.any(ij_sorted[1:] != ij_sorted[:-1], axis=1)]
+    starts = np.flatnonzero(change)
+    ends = np.r_[starts[1:], len(order)]
+    samples = []
     for start, end in zip(starts, ends):
-        if end - start >= min_points:
-            low[flat_sorted[start]] = np.percentile(z_sorted[start:end], percentile)
-            valid[flat_sorted[start]] = 1.0
-    low, valid = low.reshape(shape), valid.reshape(shape)
-    if not valid.any():
+        if end - start < SAMPLE_MIN_POINTS:
+            continue
+        z = z_sorted[start:end]
+        if np.median(z) - z.min() > SAMPLE_OUTLIER_M:
+            continue
+        samples.append((xy_sorted[start:end][np.argmin(z)], z.min()))
+    if not samples:
         return None
-    if smooth > 0:
-        num = gaussian_filter(low * valid, smooth, mode="constant")
-        den = gaussian_filter(valid, smooth, mode="constant")
-        return np.where(den > 1e-3, num / np.maximum(den, 1e-12), np.nan)
-    return np.where(valid > 0, low, np.nan)
+    return np.array([np.r_[xy, z] for xy, z in samples])
 
 
-def sample_surface(surface, origin, cell, xy):
-    """Z du sol aux positions xy, interpolation bilinéaire sur les cellules valides ; NaN hors support."""
-    coords = np.stack([(xy[:, 0] - origin[0]) / cell - 0.5, (xy[:, 1] - origin[1]) / cell - 0.5])
-    known = np.isfinite(surface).astype(float)
-    values = map_coordinates(np.nan_to_num(surface), coords, order=1, mode="nearest")
-    weight = map_coordinates(known, coords, order=1, mode="nearest")
-    return np.where(weight > 0.5, values, np.nan)
+class GroundSurface:
+    """Moyenne gaussienne des échantillons voisins : toujours dans [Zmin, Zmax] des échantillons."""
+
+    def __init__(self, samples):
+        self.samples = samples
+        self.tree = cKDTree(samples[:, :2])
+        self.zmin, self.zmax = samples[:, 2].min(), samples[:, 2].max()
+        self.hull = Delaunay(samples[:, :2])
+
+    def height(self, xy):
+        k = min(NEIGHBORS, len(self.samples))
+        dist, idx = self.tree.query(xy, k=k, distance_upper_bound=3 * BANDWIDTH)
+        valid = np.isfinite(dist)
+        weight = np.where(valid, np.exp(-(np.where(valid, dist, 0.0) / BANDWIDTH) ** 2), 0.0)
+        total = weight.sum(axis=1)
+        z = self.samples[np.where(valid, idx, 0), 2]
+        value = (weight * z).sum(axis=1) / np.maximum(total, 1e-300)
+        inside = self.hull.find_simplex(xy) >= 0
+        return np.where((total > 1e-12) & inside, value, np.nan)
 
 
-def synthetic_ground(xyz, surface, origin, cell, band_min, band_max, min_points, density, rng):
-    ground = sample_surface(surface, origin, cell, xyz[:, :2])
-    height = xyz[:, 2] - ground
-    in_band = (height >= band_min) & (height <= band_max)
-    ij = np.floor((xyz[in_band, :2] - origin) / cell).astype(int)
-    count = np.zeros(surface.shape, dtype=int)
-    np.add.at(count, (ij[:, 0], ij[:, 1]), 1)
-    targets = np.argwhere(np.isfinite(surface) & (count < min_points))
-    per_cell = max(1, int(round(density * cell * cell)))
-    cells = np.repeat(targets, per_cell, axis=0)
-    xy = origin + (cells + rng.random((len(cells), 2))) * cell
-    z = sample_surface(surface, origin, cell, xy)
-    keep = np.isfinite(z)
-    return np.column_stack([xy[keep], z[keep]]), len(targets)
-
-
-def observations(model, point, max_distance):
+def observations(model, point):
     """Images posées qui voient le point : [(image, pixel_xy)]."""
     seen = []
     for image in model.images.values():
         if not image.has_pose:
             continue
         cam = image.camera
-        if np.linalg.norm(point - image.projection_center()) > max_distance:
+        if np.linalg.norm(point - image.projection_center()) > MAX_DISTANCE:
             continue
         if cam.model.name in PINHOLE_MODELS and (image.cam_from_world() * point)[2] <= 0:
             continue
@@ -91,19 +100,35 @@ def observations(model, point, max_distance):
     return seen
 
 
+def synthetic_points(xyz, surface, density, rng):
+    """Points posés sur la surface dans l'enveloppe convexe, là où la bande au-dessus est vide."""
+    existing_ground = surface.height(xyz[:, :2])
+    band = (xyz[:, 2] - existing_ground >= BAND_MIN) & (xyz[:, 2] - existing_ground <= BAND_MAX)
+    origin = surface.samples[:, :2].min(axis=0)
+    span = np.ceil((surface.samples[:, :2].max(axis=0) - origin) / CELL_FILL).astype(int) + 1
+    band_ij = np.floor((xyz[band, :2] - origin) / CELL_FILL).astype(int)
+    count = np.zeros(span, dtype=int)
+    np.add.at(count, (band_ij[:, 0], band_ij[:, 1]), 1)
+    centers = np.argwhere(np.ones(span, dtype=bool))
+    centers_xy = origin + (centers + 0.5) * CELL_FILL
+    in_hull = surface.hull.find_simplex(centers_xy) >= 0
+    targets = centers[in_hull & (count[centers[:, 0], centers[:, 1]] < MIN_BAND_POINTS)]
+    per_cell = max(1, int(round(density * CELL_FILL * CELL_FILL)))
+    cells = np.repeat(targets, per_cell, axis=0)
+    xy = origin + (cells + rng.random((len(cells), 2))) * CELL_FILL
+    xy = xy[surface.hull.find_simplex(xy) >= 0]
+    z = surface.height(xy)
+    keep = np.isfinite(z)
+    xy, z = xy[keep], z[keep]
+    assert np.all((z >= surface.zmin) & (z <= surface.zmax)), "surface hors bornes Z des échantillons"
+    return np.column_stack([xy, z]), len(targets)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--cell", type=float, default=2.0, help="Taille de cellule (m)")
-    parser.add_argument("--percentile", type=float, default=5.0, help="Percentile des Z par cellule pour le sol")
-    parser.add_argument("--min-ground-points", type=int, default=3, help="Points minimum par cellule pour le sol")
-    parser.add_argument("--smooth", type=float, default=3.0, help="Lissage gaussien de la surface (cellules)")
-    parser.add_argument("--band-min", type=float, default=0.3, help="Bas de la bande au-dessus du sol (m)")
-    parser.add_argument("--band-max", type=float, default=4.0, help="Haut de la bande au-dessus du sol (m)")
-    parser.add_argument("--min-points", type=int, default=5, help="Points en bande sous lesquels une cellule est complétée")
-    parser.add_argument("--density", type=float, default=4.0, help="Points synthétiques par m² dans les cellules complétées")
-    parser.add_argument("--max-distance", type=float, default=30.0, help="Distance max caméra-point pour une observation (m)")
+    parser.add_argument("--density", type=float, required=True, help="Points synthétiques par m² (SFM_GROUND_DENSITY)")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
 
@@ -112,18 +137,19 @@ def main():
     if not points:
         raise SystemExit("[ERREUR] points3D vides : enrichissement impossible.")
     xyz = np.array([p.xyz for p in points], dtype=float)
-    origin = xyz[:, :2].min(axis=0)
-    surface = ground_surface(xyz[:, :2], xyz[:, 2], origin, args.cell,
-                             args.percentile, args.min_ground_points, args.smooth)
-    if surface is None:
-        raise SystemExit("[ERREUR] Aucune cellule de sol : augmenter --cell ou baisser --min-ground-points.")
-    added, targets = synthetic_ground(xyz, surface, origin, args.cell, args.band_min, args.band_max,
-                                      args.min_points, args.density, np.random.default_rng(args.seed))
+    samples = ground_samples(xyz)
+    if samples is None or len(samples) < 3:
+        raise SystemExit("[ERREUR] Pas assez d'échantillons de sol fiables : enrichissement annulé.")
+    try:
+        surface = GroundSurface(samples)
+    except QhullError:
+        raise SystemExit("[ERREUR] Échantillons de sol colinéaires : enrichissement annulé.")
+
+    added, targets = synthetic_points(xyz, surface, args.density, np.random.default_rng(args.seed))
 
     created = skipped = 0
     for row in added:
-        point = np.asarray(row, dtype=float)
-        seen = observations(model, point, args.max_distance)
+        seen = observations(model, row)
         if len(seen) < 2:
             skipped += 1
             continue
@@ -134,7 +160,7 @@ def main():
             index = len(image.points2D) - 1
             slots.append((image, index))
             track.add_element(image.image_id, index)
-        point_id = model.add_point3D(point, track, np.array([128, 128, 128], dtype=np.uint8))
+        point_id = model.add_point3D(row, track, np.array([128, 128, 128], dtype=np.uint8))
         for image, index in slots:
             image.set_point3D_for_point2D(index, point_id)
         created += 1
@@ -142,14 +168,12 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     model.write(str(args.output))
     stats = {
-        "input_points": len(points), "candidate_points": len(added), "added_points": created,
-        "skipped_single_view": skipped, "completed_cells": int(targets), "cell_m": args.cell,
-        "percentile": args.percentile, "smooth_cells": args.smooth, "band_m": [args.band_min, args.band_max],
-        "min_points": args.min_points, "density_per_m2": args.density, "max_distance_m": args.max_distance,
-        "ground_z_min": float(np.nanmin(surface)), "ground_z_max": float(np.nanmax(surface)),
+        "input_points": len(points), "ground_samples": len(samples), "added_points": created,
+        "skipped_single_view": skipped, "filled_cells": int(targets), "density_per_m2": args.density,
+        "ground_z_bounds": [float(surface.zmin), float(surface.zmax)],
     }
     (args.output / "ground_enrich.json").write_text(json.dumps(stats, indent=2) + "\n")
-    print(f"[sol] {len(points)} points existants, {created} ajoutés avec observations "
+    print(f"[sol] {len(points)} points existants, {len(samples)} échantillons de sol, {created} points ajoutés "
           f"({skipped} écartés, <2 vues) dans {targets} cellules -> {args.output}", flush=True)
 
 

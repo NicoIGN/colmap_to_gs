@@ -81,18 +81,11 @@ SFM_SP_METRIC_POSITIONS=""
 SFM_SP_POSITIONS_MODE="prior"
 # Mode GPS de Spirula avec SFM_SP_POSITIONS_MODE=prior : horizontal (niveau, échelle) ou full (altitude).
 SFM_SP_POSITIONS_GPS="full"
-# EXPÉRIMENTAL : ajoute au sparse filtré des points de sol synthétiques (surface lisse du sol, densifiée là où
-# il n'y a pas de points en bande au-dessus), avec leurs observations dans les images qui les voient.
+# EXPÉRIMENTAL : ajoute au sparse filtré des points posés sur un sol lisse et conservateur (enveloppe des points
+# bas, sans extrapolation hors de leur enveloppe convexe), avec leurs observations dans les images qui les voient.
 # Appliqué avant découpage. Voir tools/sfm/experimental/enrich_ground.py.
 SFM_GROUND_ENRICH="false"
-SFM_GROUND_CELL="2"          # taille de cellule (m)
-SFM_GROUND_PERCENTILE="5"    # percentile des Z par cellule pour le sol
-SFM_GROUND_SMOOTH="3"        # lissage de la surface (cellules)
-SFM_GROUND_BAND_MIN="0.3"    # bande au-dessus du sol (m)
-SFM_GROUND_BAND_MAX="4"
-SFM_GROUND_MIN_POINTS="5"    # points en bande sous lesquels une cellule est complétée
-SFM_GROUND_DENSITY="4"       # points synthétiques par m² dans ces cellules
-SFM_GROUND_MAX_DISTANCE="30" # distance max caméra-point pour une observation (m)
+SFM_GROUND_DENSITY="4"       # points synthétiques par m² dans les zones sans points au-dessus du sol
 # Nouveau OUTPUT_DIR nécessaire pour recalculer avec d'autres seuils.
 # folder : intrinsèques partagés par sous-dossier ; single : une caméra ;
 # image : intrinsèques indépendants par image.
