@@ -289,7 +289,7 @@ load_config() {
     config_error "Nerfstudio : utiliser TRAIN_MASKS_BACKEND=segmentation avec Mask2Former ou SegFormer."
   fi
   config_choice GEOREF_ALLOW_UNCERTAIN "$GEOREF_ALLOW_UNCERTAIN" 'true|false'
-  config_choice GEOREF_POSITIONS_MODE "$GEOREF_POSITIONS_MODE" 'check|align'
+  config_choice GEOREF_POSITIONS_MODE "$GEOREF_POSITIONS_MODE" 'check|fallback|align'
   awk -v x="$GEOREF_POSITIONS_MAX_ERROR" 'BEGIN { exit !(x ~ /^[0-9]+([.][0-9]+)?$/ && x + 0 > 0) }' ||
     config_error "GEOREF_POSITIONS_MAX_ERROR='$GEOREF_POSITIONS_MAX_ERROR' doit être un nombre strictement positif (mètres)."
   awk -v x="$GEOREF_POSITIONS_MAX_SHIFT" 'BEGIN { exit !(x ~ /^[0-9]+([.][0-9]+)?$/ && x + 0 > 0) }' ||

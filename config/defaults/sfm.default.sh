@@ -141,7 +141,8 @@ GEOREF_VIEW_PREFIX=""
 # Les splats restent en ENU local, pas en grandes coordonnées Lambert-93.
 GEOREF_CRS="EPSG:2154"
 # Géoréférencement par positions (SFM_SP_POSITIONS) : check (défaut) refuse un SfM décalé
-# de plus de GEOREF_POSITIONS_MAX_SHIFT mètres ; align recale le SfM sur les positions. Peut venir de l'environnement.
+# de plus de GEOREF_POSITIONS_MAX_SHIFT mètres ; fallback recale sans tolérance seulement ce SfM refusé
+# (repère non métrique) ; align recale toujours. Peut venir de l'environnement.
 GEOREF_POSITIONS_MODE="${GEOREF_POSITIONS_MODE:-check}"
 # Décalage médian maximal (mètres) toléré en check avant refus.
 GEOREF_POSITIONS_MAX_SHIFT="${GEOREF_POSITIONS_MAX_SHIFT:-0.5}"

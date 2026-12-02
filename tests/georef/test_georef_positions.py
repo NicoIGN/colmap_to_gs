@@ -136,6 +136,25 @@ class GeorefPositionsTest(unittest.TestCase):
         centers = np.array([aligned.images[i + 1].projection_center() for i in range(len(self.local))])
         np.testing.assert_allclose(centers, self.target, atol=1e-6)
 
+    def test_fallback_realigns_shifted_sfm_without_tolerance(self):
+        sparse, output = self.root / "sparse", self.root / "georef"
+        write_sparse(sparse, self.target + [1.0, 0.0, 0.0])
+        with contextlib.redirect_stdout(io.StringIO()):
+            run(sparse, output, self.write_positions(self.target), 2154, 20.0, mode="fallback")
+        stats = json.loads((output / "georef_stats.json").read_text())
+        self.assertTrue(stats["fallback_applied"])
+        aligned = pycolmap.Reconstruction(str(output))
+        centers = np.array([aligned.images[i + 1].projection_center() for i in range(len(self.local))])
+        np.testing.assert_allclose(centers, self.target, atol=1e-6)
+
+    def test_fallback_leaves_accepted_sfm_untouched(self):
+        sparse, output = self.root / "sparse", self.root / "georef"
+        write_sparse(sparse, self.target)
+        with contextlib.redirect_stdout(io.StringIO()):
+            run(sparse, output, self.write_positions(self.target), 2154, 20.0, mode="fallback")
+        stats = json.loads((output / "georef_stats.json").read_text())
+        self.assertFalse(stats["fallback_applied"])
+
     def test_check_accepts_small_yaw_about_cluster_far_from_enu_origin(self):
         sparse = self.root / "sparse"
         angle = np.radians(0.8)
