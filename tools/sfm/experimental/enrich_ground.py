@@ -21,6 +21,7 @@ Usage : enrich_ground.py --input SPARSE_DIR --output OUT_DIR --density D
 
 import argparse
 import json
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -167,6 +168,9 @@ def main():
 
     args.output.mkdir(parents=True, exist_ok=True)
     model.write(str(args.output))
+    for optional in ("gauge.txt", "rigs.bin", "frames.bin"):
+        if (args.input / optional).is_file():
+            shutil.copyfile(args.input / optional, args.output / optional)
     stats = {
         "input_points": len(points), "ground_samples": len(samples), "added_points": created,
         "skipped_single_view": skipped, "filled_cells": int(targets), "density_per_m2": args.density,
