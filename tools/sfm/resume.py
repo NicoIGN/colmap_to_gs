@@ -180,6 +180,8 @@ def main():
     except ImportError as error:
         parser.exit(2, f"[ERREUR] Dépendance de validation sparse absente : {error}\n")
     except (OSError, EOFError, ValueError) as error:
+        if not args.sparse.exists():
+            parser.exit(1)
         parser.exit(1, f"[reprise] Sparse absent ou incomplet : {error}\n")
 
 
