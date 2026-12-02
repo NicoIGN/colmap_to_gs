@@ -90,14 +90,13 @@ grid_run() {
     return 0
   fi
 
-  [[ -z "$tile" || "$slurm" != true ]] || die "--tile et --slurm sont incompatibles."
   if [[ -n "$tile" ]]; then
     printf '%s\n' "${tile_lines[@]}" | cut -f1 | grep -qx "$tile" || die "--tile : dalle $tile absente du manifest."
     NUM_GPUS=1
   fi
 
   if [[ "$slurm" == true ]]; then
-    grid_submit "$repo_root" "$grid_source" "$config" "$log_dir" "$redo" "${#tile_lines[@]}" "$manifest" "$work_dir" "$merge_only"
+    grid_submit "$repo_root" "$grid_source" "$config" "$log_dir" "$redo" "${#tile_lines[@]}" "$manifest" "$work_dir" "$merge_only" "$tile"
     return 0
   fi
 
@@ -207,7 +206,7 @@ EOF
 # Chaque tâche relance le lanceur --grid --tile <identifiant de dalle> en local dans son allocation.
 grid_submit() {
   local repo_root="$1" grid_source="$2" config="$3" log_dir="$4" redo="$5" tiles="$6" manifest="$7" work_dir="$8"
-  local merge_only="${9:-false}"
+  local merge_only="${9:-false}" only_tile="${10:-}"
   local launcher="$repo_root/scripts/launch_${grid_source}_to_3dgs.sh" gres="gpu:1" cmd
   command -v sbatch >/dev/null || die "sbatch introuvable."
   [[ -z "${SLURM_GPU_TYPE:-}" ]] || gres="gpu:$SLURM_GPU_TYPE:1"
@@ -217,7 +216,12 @@ grid_submit() {
   printf -v cmd '%sbash %q %q --grid' "$cmd" "$launcher" "$config"
   [[ "$redo" != true ]] || cmd+=" --redo"
   [[ "$merge_only" != true ]] || cmd+=" --merge-only"
-  cmd+=' --tile "$(python3 '"$(printf %q "$repo_root/tools/grid/grid_tiles.py")"' tiles --manifest '"$(printf %q "$manifest")"' | sed -n "$((SLURM_ARRAY_TASK_ID + 1))p" | cut -f1)"'
+  if [[ -n "$only_tile" ]]; then
+    printf -v cmd '%s --tile %q' "$cmd" "$only_tile"
+    tiles=1
+  else
+    cmd+=' --tile "$(python3 '"$(printf %q "$repo_root/tools/grid/grid_tiles.py")"' tiles --manifest '"$(printf %q "$manifest")"' | sed -n "$((SLURM_ARRAY_TASK_ID + 1))p" | cut -f1)"'
+  fi
 
   local common=(--parsable --nodes=1 --ntasks=1 --export=ALL "--partition=$SLURM_PARTITION"
     "--mem=$SLURM_MEMORY" "--time=$SLURM_TIME_LIMIT" "--chdir=$PWD")
