@@ -2185,6 +2185,7 @@ async function initialize() {
         app,
         setStatus,
         getRootPlacement: currentColmapPlacement,
+        isGeoreferenced: () => Boolean(sceneTools?.getGeoref?.()),
         getSceneRadius: () => sceneRadius,
         getFlipUp: () => $("flipUp").checked,
         getViewerPosition: () => camera.position.toArray(),
