@@ -64,7 +64,7 @@ georef_run() {
     positions)
       "$PYTHON_BIN" "$repo_root/tools/georef/georef_positions.py" --sparse "$input" --output "$output" \
         --positions "$SFM_SP_POSITIONS" --crs "$GEOREF_CRS" --mode "$GEOREF_POSITIONS_MODE" \
-        --max-error "$GEOREF_POSITIONS_MAX_ERROR" --sparse-origin "$(georef_sparse_origin)"
+        --max-error "$GEOREF_POSITIONS_MAX_ERROR" --max-shift "$GEOREF_POSITIONS_MAX_SHIFT" --sparse-origin "$(georef_sparse_origin)"
       "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$output"
       ;;
   esac
@@ -86,7 +86,7 @@ georef_check() {
     positions)
       "$PYTHON_BIN" "$repo_root/tools/georef/georef_positions.py" --sparse "$input" \
         --positions "$SFM_SP_POSITIONS" --crs "$GEOREF_CRS" --mode check \
-        --max-error "$GEOREF_POSITIONS_MAX_ERROR" --sparse-origin "$(georef_sparse_origin)"
+        --max-error "$GEOREF_POSITIONS_MAX_ERROR" --max-shift "$GEOREF_POSITIONS_MAX_SHIFT" --sparse-origin "$(georef_sparse_origin)"
       ;;
   esac
 }

@@ -145,6 +145,12 @@ class GeorefPositionsTest(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             run(sparse, None, self.write_positions(self.target), 2154, 20.0, sparse_origin="registered-mean")
 
+    def test_check_accepts_shift_below_configured_max_shift(self):
+        sparse = self.root / "sparse"
+        write_sparse(sparse, self.target + [1.0, 0.0, 0.0])
+        with contextlib.redirect_stdout(io.StringIO()):
+            run(sparse, None, self.write_positions(self.target), 2154, 20.0, max_shift=2.0)
+
     def test_check_rejects_sfm_shifted_by_more_than_50_cm(self):
         sparse, output = self.root / "sparse", self.root / "georef"
         write_sparse(sparse, self.target + [1.0, 0.0, 0.0])

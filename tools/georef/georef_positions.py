@@ -63,7 +63,6 @@ MIN_SPREAD_RATIO = 0.05
 # imposée. Au-delà, la verticale du SfM n'est pas celle de l'ENU ou le recalage libre est instable.
 MAX_METHOD_GAP_RATIO = 0.05
 # Translation maximale (m) du sparse par rapport aux positions d'entrée, en mode check.
-MAX_SHIFT_M = 0.5
 # Consensus minimal (images sous --max-error) pour accepter le recalage : au moins MIN_INLIERS et
 # MIN_INLIER_RATIO des images. Un échantillon de 3 positions définit toujours une similitude exacte,
 # d'où un minimum supérieur à 3.
@@ -113,7 +112,7 @@ def fit_vertical_sim(local, target):
     return scale, rotation, np.append(translation_xy, translation_z)
 
 
-def run(sparse, output, positions_path, epsg, max_error, mode="check", sparse_origin="positions"):
+def run(sparse, output, positions_path, epsg, max_error, mode="check", sparse_origin="positions", max_shift=0.5):
     origin = read_header_origin(positions_path)
     if origin is None:
         raise ValueError(f"En-tête origin_lat/origin_lon/origin_alt absent : {positions_path}")
@@ -176,8 +175,8 @@ def run(sparse, output, positions_path, epsg, max_error, mode="check", sparse_or
     # Déplacement médian des caméras par le recalage : la translation seule dépend de l'origine ENU
     # et surestime un lacet faible loin de cette origine.
     shift = float(np.median(np.linalg.norm(apply_sim(local[consensus], sim) - local[consensus], axis=1)))
-    if mode == "check" and shift >= MAX_SHIFT_M:
-        raise ValueError(f"SfM décalé de {shift:.2f} m par rapport aux positions (≥ {MAX_SHIFT_M} m) : "
+    if mode == "check" and shift >= max_shift:
+        raise ValueError(f"SfM décalé de {shift:.2f} m par rapport aux positions (≥ {max_shift} m) : "
                          "passer GEOREF_POSITIONS_MODE=align pour recaler.")
     if mode == "align":
         sim_model = (sim[0], sim[1], sim[2] + sim[0] * sim[1] @ offset)
@@ -220,8 +219,10 @@ def main():
     parser.add_argument("--crs", dest="epsg", type=epsg_code, default=2154)
     parser.add_argument("--max-error", type=float, default=5.0,
                         help="Erreur admise par image (mètres) : au-delà, l'image est un outlier signalé")
+    parser.add_argument("--max-shift", type=float, default=0.5,
+                        help="check : décalage médian maximal (mètres) avant refus ; au-delà, sortie inchangée")
     parser.add_argument("--mode", choices=("check", "align"), default="check",
-                        help="check : refuse un SfM décalé de plus de 0,5 m, sortie inchangée ; "
+                        help="check : refuse un SfM décalé au-delà de --max-shift, sortie inchangée ; "
                              "align : recale le SfM sur les positions")
     parser.add_argument("--sparse-origin", choices=("positions", "registered-mean"), default="positions",
                         help="positions : le sparse est déjà dans le repère des positions (SFM_SP_POSITIONS_MODE=gauge) ; "
@@ -231,7 +232,8 @@ def main():
     if args.mode == "align" and args.output is None:
         sys.exit("[ERREUR] --output requis en mode align.")
     try:
-        run(args.sparse, args.output, args.positions, args.epsg, args.max_error, args.mode, args.sparse_origin)
+        run(args.sparse, args.output, args.positions, args.epsg, args.max_error, args.mode, args.sparse_origin,
+            args.max_shift)
     except (OSError, ValueError, KeyError, TypeError) as error:
         sys.exit(f"[ERREUR] Géoréférencement par positions : {error}")
 

@@ -238,8 +238,9 @@ GEOREF_GPX_FILE="/chemin/absolu/parcours.gpx"
 GEOREF_VIEW_PREFIX="h00_y0"  # vide : sélection automatique du dossier
 GEOREF_CRS="EPSG:2154"
 GEOREF_ALLOW_UNCERTAIN="false"
-# Avec SFM_SP_POSITIONS : check (défaut) refuse un SfM décalé de plus de 0,5 m ; align recale.
+# Avec SFM_SP_POSITIONS : check (défaut) refuse un SfM décalé de plus de GEOREF_POSITIONS_MAX_SHIFT (0.5 m) ; align recale.
 GEOREF_POSITIONS_MODE="check"
+GEOREF_POSITIONS_MAX_SHIFT="0.5"
 # Erreur maximale admise par image (m) : au-delà, image signalée comme outlier (retirée en align).
 GEOREF_POSITIONS_MAX_ERROR="5"
 ```
