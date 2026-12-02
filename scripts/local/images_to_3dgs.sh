@@ -42,7 +42,7 @@ elif [[ -n "$block" ]]; then
   die "--block nécessite --phase train-block."
 fi
 if [[ "$redo" == true ]]; then
-  redo_check_phase "$phase"
+  redo_check_full_phase "$phase"
 fi
 command -v "$PYTHON_BIN" >/dev/null || die "Python introuvable : $PYTHON_BIN"
 lidar_pipeline_hook preflight
@@ -275,6 +275,10 @@ PY
 }
 
 if [[ "$phase" == all || "$phase" == prepare ]]; then
+  if [[ "$redo" == true ]]; then
+    set_stage "nettoyage SfM et entraînement (masques conservés)"
+    redo_clean_prepare_outputs "$OUTPUT_DIR" "$EXPORT_SPLAT_NAME"
+  fi
   prepare
 elif [[ "$phase" == mask-setup ]]; then
   set_stage "préparation des entrées pour les masques"

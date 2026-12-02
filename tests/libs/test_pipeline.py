@@ -512,8 +512,19 @@ if "--wait" in args:
         self.assertFalse((self.output / "scene.splat").exists())
         self.assertTrue((self.output / "gs/block_000/.export_done").exists())
 
-    def test_redo_rejects_other_phases(self):
-        result = self.run_pipeline("--phase", "all", "--redo")
+    def test_redo_all_reruns_sfm_and_training_and_keeps_masks(self):
+        self.assert_ok(self.run_pipeline())
+        (self.output / "feature_masks").mkdir(exist_ok=True)
+        (self.output / "feature_masks" / "keep.png").write_bytes(b"mask")
+        before = len(self.commands())
+        self.assert_ok(self.run_pipeline("--redo"))
+        commands = self.commands()[before:]
+        self.assertTrue(any(cmd[:2] == ["spirula", "sfm"] for cmd in commands))
+        self.assertTrue(any(cmd[:2] == ["spirula", "train"] for cmd in commands))
+        self.assertEqual((self.output / "feature_masks" / "keep.png").read_bytes(), b"mask")
+
+    def test_redo_rejects_unsupported_phase(self):
+        result = self.run_pipeline("--phase", "mask-sfm", "--redo")
         self.assertNotEqual(result.returncode, 0)
 
     def test_exif_gps_enables_full_metric_reconstruction(self):
