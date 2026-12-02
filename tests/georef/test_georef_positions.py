@@ -151,6 +151,8 @@ class GeorefPositionsTest(unittest.TestCase):
         aligned = pycolmap.Reconstruction(str(output))
         centers = np.array([aligned.images[i + 1].projection_center() for i in range(len(self.local))])
         np.testing.assert_allclose(centers, self.target, atol=1e-6)
+        self.assertEqual(check_gauge(output / "gauge.txt", self.origin), [])
+        self.assertIn("metric 1", (output / "gauge.txt").read_text())
 
     def test_fallback_still_rejects_shifted_metric_sfm(self):
         sparse, output = self.root / "sparse", self.root / "georef"
