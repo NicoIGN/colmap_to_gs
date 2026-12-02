@@ -248,10 +248,13 @@ prepare() {
   if [[ ! -s "$blocks/manifest.json" ]]; then
     if [[ "$SFM_GROUND_ENRICH" == true ]]; then
       set_stage "enrichissement sol expérimental"
-      "$PYTHON_BIN" "$repo_root/tools/sfm/experimental/enrich_ground.py" \
-        --input "$sparse" --output "$OUTPUT_DIR/sparse_ground" --density "$SFM_GROUND_DENSITY" \
-        || die "Enrichissement du sol impossible."
-      sparse="$OUTPUT_DIR/sparse_ground"
+      if "$PYTHON_BIN" "$repo_root/tools/sfm/experimental/enrich_ground.py" \
+        --input "$sparse" --output "$OUTPUT_DIR/sparse_ground" --density "$SFM_GROUND_DENSITY"; then
+        sparse="$OUTPUT_DIR/sparse_ground"
+      else
+        echo "[AVERTISSEMENT] Enrichissement du sol ignoré ; sparse d'origine conservé." >&2
+        rm -rf -- "$OUTPUT_DIR/sparse_ground"
+      fi
     fi
     set_stage "découpage COLMAP"
     "$PYTHON_BIN" "$repo_root/tools/sfm/colmap_split_blocks.py" \
