@@ -66,7 +66,7 @@ def counters(workspace):
     if georef_stats.is_file():
         data = json.loads(georef_stats.read_text())
         stats["georef"] = {key: data[key] for key in (
-            "status", "mode", "alignment", "fallback_applied", "shift_m", "rmse_m", "inlier_count", "position_count")
+            "status", "mode", "alignment", "metric_frame", "fallback_applied", "shift_m", "rmse_m", "inlier_count", "position_count")
             if key in data}
     return stats
 

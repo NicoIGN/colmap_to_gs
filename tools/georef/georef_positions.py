@@ -112,6 +112,18 @@ def fit_vertical_sim(local, target):
     return scale, rotation, np.append(translation_xy, translation_z)
 
 
+def read_gauge_metric(sparse):
+    """`metric` de gauge.txt à côté du sparse : True (repère métrique), False (non métrique), None (absent)."""
+    gauge = Path(sparse) / "gauge.txt"
+    if not gauge.is_file():
+        return None
+    for raw in gauge.read_text(encoding="utf-8").splitlines():
+        parts = raw.split()
+        if len(parts) >= 2 and parts[0] == "metric" and not raw.lstrip().startswith("#"):
+            return parts[1] == "1"
+    return None
+
+
 def run(sparse, output, positions_path, epsg, max_error, mode="check", sparse_origin="positions", max_shift=0.5):
     origin = read_header_origin(positions_path)
     if origin is None:
@@ -120,6 +132,7 @@ def run(sparse, output, positions_path, epsg, max_error, mode="check", sparse_or
         print(f"[GPS] Géoréférencement existant réutilisé : {output}", flush=True)
         return
     crs = read_header_crs(positions_path)
+    metric_frame = read_gauge_metric(sparse)
     positions = {name: np.array(to_local_enu(xyz, crs, origin)) for name, xyz in read_positions(positions_path).items()}
     model = pycolmap.Reconstruction(str(sparse))
     centers, missing = {}, []
@@ -175,10 +188,10 @@ def run(sparse, output, positions_path, epsg, max_error, mode="check", sparse_or
     # Déplacement médian des caméras par le recalage : la translation seule dépend de l'origine ENU
     # et surestime un lacet faible loin de cette origine.
     shift = float(np.median(np.linalg.norm(apply_sim(local[consensus], sim) - local[consensus], axis=1)))
-    # fallback : un SfM accepté par le contrôle reste tel quel ; un SfM refusé (repère non métrique) est recalé
-    # sans tolérance. Le recalage n'est écrit que si une sortie est demandée.
-    fallback_applied = mode == "fallback" and shift >= max_shift
-    if mode == "check" and shift >= max_shift:
+    # fallback : seul un SfM au repère non métrique (gauge.txt metric != 1) est recalé sans tolérance ;
+    # un SfM métrique reste soumis au contrôle, comme en check.
+    fallback_applied = mode == "fallback" and metric_frame is False
+    if mode in ("check", "fallback") and not fallback_applied and shift >= max_shift:
         raise ValueError(f"SfM décalé de {shift:.2f} m par rapport aux positions (≥ {max_shift} m) : "
                          "passer GEOREF_POSITIONS_MODE=align pour recaler.")
     if mode == "align" or fallback_applied:
@@ -197,7 +210,8 @@ def run(sparse, output, positions_path, epsg, max_error, mode="check", sparse_or
     ref = {"type": "local_ENU", "units": "meters", "axes": ["East", "North", "Up"],
            "origin_lat_lon_height": list(origin), "origin_projected": projection_reference(list(origin), epsg),
            "altitude_georeferenced": True}
-    report = {"status": "georeferenced", "mode": mode, "fallback_applied": fallback_applied, "alignment": alignment,
+    report = {"status": "georeferenced", "mode": mode, "fallback_applied": fallback_applied,
+              "metric_frame": metric_frame, "alignment": alignment,
               "position_count": len(names), "inlier_count": int(inliers.sum()), "outlier_images": outliers,
               "rmse_m": rmse, "max_error_m": maximum, "shift_m": shift,
               "output_reference": ref, **report_check}
@@ -226,7 +240,7 @@ def main():
                         help="check : décalage médian maximal (mètres) avant refus ; au-delà, sortie inchangée")
     parser.add_argument("--mode", choices=("check", "fallback", "align"), default="check",
                         help="check : refuse un SfM décalé au-delà de --max-shift, sortie inchangée ; "
-                             "fallback : recale sans tolérance seulement si le contrôle échoue (SfM non métrique) ; "
+                             "fallback : recale sans tolérance seulement un SfM non métrique (gauge.txt metric 0) ; "
                              "align : recale le SfM sur les positions")
     parser.add_argument("--sparse-origin", choices=("positions", "registered-mean"), default="positions",
                         help="positions : le sparse est déjà dans le repère des positions (SFM_SP_POSITIONS_MODE=gauge) ; "

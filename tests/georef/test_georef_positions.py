@@ -136,24 +136,35 @@ class GeorefPositionsTest(unittest.TestCase):
         centers = np.array([aligned.images[i + 1].projection_center() for i in range(len(self.local))])
         np.testing.assert_allclose(centers, self.target, atol=1e-6)
 
-    def test_fallback_realigns_shifted_sfm_without_tolerance(self):
+    def write_gauge_metric(self, sparse, metric):
+        (sparse / "gauge.txt").write_text(f"oriented 1\nmetric {metric}\n")
+
+    def test_fallback_realigns_non_metric_sfm_without_tolerance(self):
         sparse, output = self.root / "sparse", self.root / "georef"
         write_sparse(sparse, self.target + [1.0, 0.0, 0.0])
+        self.write_gauge_metric(sparse, 0)
         with contextlib.redirect_stdout(io.StringIO()):
             run(sparse, output, self.write_positions(self.target), 2154, 20.0, mode="fallback")
         stats = json.loads((output / "georef_stats.json").read_text())
         self.assertTrue(stats["fallback_applied"])
+        self.assertFalse(stats["metric_frame"])
         aligned = pycolmap.Reconstruction(str(output))
         centers = np.array([aligned.images[i + 1].projection_center() for i in range(len(self.local))])
         np.testing.assert_allclose(centers, self.target, atol=1e-6)
 
-    def test_fallback_leaves_accepted_sfm_untouched(self):
+    def test_fallback_still_rejects_shifted_metric_sfm(self):
         sparse, output = self.root / "sparse", self.root / "georef"
-        write_sparse(sparse, self.target)
-        with contextlib.redirect_stdout(io.StringIO()):
+        write_sparse(sparse, self.target + [1.0, 0.0, 0.0])
+        self.write_gauge_metric(sparse, 1)
+        with self.assertRaisesRegex(ValueError, "décalé de 1.00 m"):
             run(sparse, output, self.write_positions(self.target), 2154, 20.0, mode="fallback")
-        stats = json.loads((output / "georef_stats.json").read_text())
-        self.assertFalse(stats["fallback_applied"])
+        self.assertFalse(output.exists())
+
+    def test_fallback_without_gauge_behaves_like_check(self):
+        sparse, output = self.root / "sparse", self.root / "georef"
+        write_sparse(sparse, self.target + [1.0, 0.0, 0.0])
+        with self.assertRaisesRegex(ValueError, "décalé de"):
+            run(sparse, output, self.write_positions(self.target), 2154, 20.0, mode="fallback")
 
     def test_check_accepts_small_yaw_about_cluster_far_from_enu_origin(self):
         sparse = self.root / "sparse"
