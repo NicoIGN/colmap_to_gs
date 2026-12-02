@@ -1784,6 +1784,9 @@ export function createColmapLayer({
         id,
         name: `COLMAP · ${label}`,
         compact: true,
+        getFocus: () => (model.bounds
+          ? colmapBounds([model.bounds.min, model.bounds.max], Boolean(getFlipUp?.()))
+          : null),
         children,
         onRemove: () => removeModel(id),
       });

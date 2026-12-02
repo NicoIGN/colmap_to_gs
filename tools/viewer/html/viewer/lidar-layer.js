@@ -333,6 +333,9 @@ export function createLidarLayer({ app, setStatus, getFlipUp, getGeoref, adoptFr
     const placement = render(layer);
 
     layer.unregister = registerGroup?.({
+      getFocus: () => (layer.bounds
+        ? colmapBounds([layer.bounds.min, layer.bounds.max], Boolean(getFlipUp?.()))
+        : null),
       id,
       name: `${file.name} · ${source.count.toLocaleString("fr-FR")} points`,
       visible: true,

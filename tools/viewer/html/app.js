@@ -644,6 +644,36 @@ function keepPivotOnCenter(previousCenter, previousTarget) {
   syncCamera();
 }
 
+// Double-clic sur une couche : recadrage sur son emprise (vue 3D, orientation conservée),
+// ou recentrage seul pour un splat, qui n'a pas d'emprise.
+function focusOnLayer(focus) {
+  if (!navigation) return;
+  navigation.clearNavigation();
+  if (focus.recenter) {
+    navigation.recenterTarget(new THREE.Vector3(...focus.min));
+    return;
+  }
+  navigation.fitToView(new THREE.Box3(
+    new THREE.Vector3(...focus.min),
+    new THREE.Vector3(...focus.max)
+  ));
+}
+
+// Centre moyen des centres d'un splat dans le repère de la vue.
+function splatCentroid(layer) {
+  const points = worldSplatCenters(layer);
+  const count = points.length / 3;
+  if (!count) return null;
+  const center = [0, 0, 0];
+  for (let i = 0; i < points.length; i += 3) {
+    center[0] += points[i];
+    center[1] += points[i + 1];
+    center[2] += points[i + 2];
+  }
+  const mean = center.map((value) => value / count);
+  return { min: mean, max: mean, recenter: true };
+}
+
 // Centres d'un splat dans le repère de la vue (même transformation que son entité).
 function worldSplatCenters(layer) {
   const m = layer.entity.getWorldTransform().data;
@@ -809,6 +839,7 @@ async function loadSceneInternal(source, name, { append = false } = {}) {
       name: `${name} (${count.toLocaleString("fr-FR")} splats)`,
       setVisible(visible) { entity.enabled = visible; },
       onRemove: () => removeSplatLayer(newLayer),
+      getFocus: () => splatCentroid(newLayer),
     });
     splatLayers.push(newLayer);
     cityLayer?.refreshNearSplats();
@@ -1951,7 +1982,7 @@ async function initialize() {
   $("splatPoints").addEventListener("change", () => setSplatPointsMode($("splatPoints").checked));
   $("colmapOcclusion").addEventListener("change", applyOverlayOcclusion);
   $("facadeNearSplats").addEventListener("change", () => cityLayer?.setFacadeNearSplats($("facadeNearSplats").checked));
-    layerManager = createLayerManager($("layerList"));
+    layerManager = createLayerManager($("layerList"), { onFocus: focusOnLayer });
 
     cameraEntity = new pc.Entity("Camera");
     cameraEntity.addComponent("camera", {

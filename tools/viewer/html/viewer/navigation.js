@@ -531,14 +531,14 @@ export function createNavigationSystem({
     setStatus(`${axis} vertical · vue conservée.`);
   }
 
-  function recenterTarget() {
+  function recenterTarget(center = getSceneCenter()) {
     if (!getCanNavigate()) return;
 
     clearNavigation();
 
     const offset = camera.position.clone().sub(target);
 
-    target.copy(getSceneCenter());
+    target.copy(center);
     camera.position.copy(target).add(offset);
 
     syncCamera();

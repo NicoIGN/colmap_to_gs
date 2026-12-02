@@ -427,6 +427,10 @@ export function createGpkgLayer({ app, setStatus, getFlipUp, getGeoref, adoptFra
       id,
       name: file.name,
       visible: true,
+      getFocus: () => colmapBounds(
+        layer.children.map((child) => child.bounds).filter(Boolean).flatMap((box) => [box.min, box.max]),
+        Boolean(getFlipUp?.())
+      ),
       children: layer.children.map((child) => ({
         name: child.name,
         setVisible(visible) {
