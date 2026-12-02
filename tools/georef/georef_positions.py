@@ -113,7 +113,7 @@ def fit_vertical_sim(local, target):
     return scale, rotation, np.append(translation_xy, translation_z)
 
 
-def run(sparse, output, positions_path, epsg, max_error, mode="check"):
+def run(sparse, output, positions_path, epsg, max_error, mode="check", sparse_origin="positions"):
     origin = read_header_origin(positions_path)
     if origin is None:
         raise ValueError(f"En-tête origin_lat/origin_lon/origin_alt absent : {positions_path}")
@@ -140,6 +140,10 @@ def run(sparse, output, positions_path, epsg, max_error, mode="check"):
         raise ValueError(f"{len(names)} image(s) du sparse trouvée(s) dans les positions (au moins 3 requises).")
     local = np.array([np.median(centers[name], axis=0) for name in names])
     target = np.array([positions[name] for name in names])
+    # Spirula (mode prior) centre son repère ENU sur la moyenne des GPS de ses images enregistrées,
+    # pas sur celle de tout le jeu : on ramène les centres dans le repère des positions avant le recalage.
+    offset = target.mean(axis=0) if sparse_origin == "registered-mean" else np.zeros(3)
+    local = local + offset
     spread = np.linalg.svd(target - target.mean(axis=0), compute_uv=False)
     if spread[0] <= 0:
         raise ValueError("Positions confondues : recalage impossible.")
@@ -174,7 +178,8 @@ def run(sparse, output, positions_path, epsg, max_error, mode="check"):
         raise ValueError(f"SfM décalé de {shift:.2f} m par rapport aux positions (≥ {MAX_SHIFT_M} m) : "
                          "passer GEOREF_POSITIONS_MODE=align pour recaler.")
     if mode == "align":
-        model.transform(pycolmap.Sim3d(sim[0], pycolmap.Rotation3d(sim[1]), sim[2]))
+        sim_model = (sim[0], sim[1], sim[2] + sim[0] * sim[1] @ offset)
+        model.transform(pycolmap.Sim3d(sim_model[0], pycolmap.Rotation3d(sim_model[1]), sim_model[2]))
         discarded = [image for image in model.images.values()
                      if image.has_pose and match_position(image.name, positions) in outliers]
         for image in discarded:
@@ -216,11 +221,15 @@ def main():
     parser.add_argument("--mode", choices=("check", "align"), default="check",
                         help="check : refuse un SfM décalé de plus de 0,5 m, sortie inchangée ; "
                              "align : recale le SfM sur les positions")
+    parser.add_argument("--sparse-origin", choices=("positions", "registered-mean"), default="positions",
+                        help="positions : le sparse est déjà dans le repère des positions (SFM_SP_POSITIONS_MODE=gauge) ; "
+                             "registered-mean : repère ENU de Spirula centré sur la moyenne des GPS des images "
+                             "enregistrées (SFM_SP_POSITIONS_MODE=prior)")
     args = parser.parse_args()
     if args.mode == "align" and args.output is None:
         sys.exit("[ERREUR] --output requis en mode align.")
     try:
-        run(args.sparse, args.output, args.positions, args.epsg, args.max_error, args.mode)
+        run(args.sparse, args.output, args.positions, args.epsg, args.max_error, args.mode, args.sparse_origin)
     except (OSError, ValueError, KeyError, TypeError) as error:
         sys.exit(f"[ERREUR] Géoréférencement par positions : {error}")
 

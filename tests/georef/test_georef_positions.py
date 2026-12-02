@@ -121,6 +121,21 @@ class GeorefPositionsTest(unittest.TestCase):
         write_sparse(sparse, self.target)
         run(sparse, None, self.write_positions(self.target), 2154, 20.0)
 
+    def test_spirula_frame_centred_on_registered_images_is_accepted_with_registered_mean(self):
+        sparse = self.root / "sparse"
+        write_sparse(sparse, self.target - self.target.mean(axis=0))
+        positions = self.write_positions(self.target)
+        with self.assertRaisesRegex(ValueError, "décalé de"):
+            run(sparse, None, positions, 2154, 20.0)
+        with contextlib.redirect_stdout(io.StringIO()):
+            run(sparse, None, positions, 2154, 20.0, sparse_origin="registered-mean")
+        output = self.root / "georef_spirula"
+        with contextlib.redirect_stdout(io.StringIO()):
+            run(sparse, output, positions, 2154, 20.0, mode="align", sparse_origin="registered-mean")
+        aligned = pycolmap.Reconstruction(str(output))
+        centers = np.array([aligned.images[i + 1].projection_center() for i in range(len(self.local))])
+        np.testing.assert_allclose(centers, self.target, atol=1e-6)
+
     def test_check_rejects_sfm_shifted_by_more_than_50_cm(self):
         sparse, output = self.root / "sparse", self.root / "georef"
         write_sparse(sparse, self.target + [1.0, 0.0, 0.0])

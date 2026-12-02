@@ -29,6 +29,11 @@ georef_stored_mode() {
   fi
 }
 
+# Repère du sparse : gauge écrit les centres dans le repère des positions ; prior (Spirula) les centre sur ses images.
+georef_sparse_origin() {
+  if [[ "${SFM_SP_POSITIONS_MODE:-prior}" == gauge ]]; then echo positions; else echo registered-mean; fi
+}
+
 georef_check_mode() {
   local resolved stored
   resolved="$(georef_resolved_mode)"
@@ -59,7 +64,7 @@ georef_run() {
     positions)
       "$PYTHON_BIN" "$repo_root/tools/georef/georef_positions.py" --sparse "$input" --output "$output" \
         --positions "$SFM_SP_POSITIONS" --crs "$GEOREF_CRS" --mode "$GEOREF_POSITIONS_MODE" \
-        --max-error "$GEOREF_POSITIONS_MAX_ERROR"
+        --max-error "$GEOREF_POSITIONS_MAX_ERROR" --sparse-origin "$(georef_sparse_origin)"
       "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$output"
       ;;
   esac
@@ -81,7 +86,7 @@ georef_check() {
     positions)
       "$PYTHON_BIN" "$repo_root/tools/georef/georef_positions.py" --sparse "$input" \
         --positions "$SFM_SP_POSITIONS" --crs "$GEOREF_CRS" --mode check \
-        --max-error "$GEOREF_POSITIONS_MAX_ERROR"
+        --max-error "$GEOREF_POSITIONS_MAX_ERROR" --sparse-origin "$(georef_sparse_origin)"
       ;;
   esac
 }
