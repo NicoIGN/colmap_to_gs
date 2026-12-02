@@ -59,6 +59,7 @@ trap 'on_error $LINENO' ERR
 
 CLEAN=0
 UPDATE=0
+KEEP_ARTIFACTS=0
 
 usage() {
     cat <<EOF
@@ -69,6 +70,7 @@ Sans option : ne fait rien si l'exécutable spirula existe, sinon compile.
 Options :
   --update   Met à jour le dépôt et recompile en conservant les artefacts existants
   --clean    Supprime la compilation existante, puis met à jour le dépôt et recompile tout
+  --keep-artifacts  Conserve les fichiers objets (.o) après compilation (défaut : supprimés)
   --help     Affiche cette aide
 
 Variables :
@@ -86,6 +88,9 @@ while [[ $# -gt 0 ]]; do
             ;;
         --update)
             UPDATE=1
+            ;;
+        --keep-artifacts)
+            KEEP_ARTIFACTS=1
             ;;
         --help|-h)
             usage
@@ -589,6 +594,14 @@ print_build_command
 log "Parallélisme CMake : ${CMAKE_BUILD_PARALLEL_LEVEL}"
 
 "${BUILD_CMD[@]}"
+
+# Après compilation réussie seulement (errexit) : fichiers objets intermédiaires, recréés au prochain --update.
+if [[ "${KEEP_ARTIFACTS}" -eq 0 ]]; then
+    before="$(du -sk "${BUILD_PATH}" | awk '{print $1}')"
+    find "${BUILD_PATH}/CMakeFiles" -type f -name '*.o' -delete 2>/dev/null || true
+    after="$(du -sk "${BUILD_PATH}" | awk '{print $1}')"
+    log "Artefacts de compilation supprimés : $(( (before - after) / 1024 )) Mo (binaire et bibliothèques conservés)."
+fi
 
 # ===============================================================
 # Vérification de l'exécutable
