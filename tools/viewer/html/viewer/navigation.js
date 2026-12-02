@@ -18,11 +18,27 @@ export function selectionZoom(start, end, viewport) {
   };
 }
 
+export function selectionContains(camera, box, viewport) {
+  const minX = box.left, maxX = box.left + box.width;
+  const minY = box.top, maxY = box.top + box.height;
+  const view = new THREE.Vector3();
+  const ndc = new THREE.Vector3();
+  return (point) => {
+    view.copy(point).applyMatrix4(camera.matrixWorldInverse);
+    if (view.z >= 0) return false;
+    ndc.copy(view).applyMatrix4(camera.projectionMatrix);
+    const x = viewport.left + (ndc.x + 1) / 2 * viewport.width;
+    const y = viewport.top + (1 - ndc.y) / 2 * viewport.height;
+    return x >= minX && x <= maxX && y >= minY && y <= maxY;
+  };
+}
+
 export function createNavigationSystem({
   canvas,
   camera,
   target,
   inputBindings = {},
+  fitToPoints,
   getSceneRadius,
   getSceneCenter,
   getSceneBox,
@@ -118,21 +134,13 @@ export function createNavigationSystem({
     drag.overlay?.remove();
 
     if (commitZoom && drag.mode === "zoom" && getCanNavigate()) {
-      const box = selectionZoom(drag.start, drag, canvas.getBoundingClientRect());
+      const rect = canvas.getBoundingClientRect();
+      const box = selectionZoom(drag.start, drag, rect);
       if (!box) {
         setStatus("Zone trop petite pour zoomer : tracez un rectangle plus grand.");
+      } else if (!fitToPoints?.(selectionContains(camera, box, rect))) {
+        setStatus("Aucun point 3D dans la zone tracée.");
       } else {
-        const distance = camera.position.distanceTo(target);
-        const halfHeight = distance * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / camera.zoom;
-        const delta = new THREE.Vector3(box.x * halfHeight * camera.aspect, box.y * halfHeight, 0)
-          .applyQuaternion(camera.quaternion);
-        target.add(delta);
-        camera.position.add(delta);
-        // Glisser vers le bas : zoom avant ; vers le haut : dézoom.
-        const zoomIn = drag.y > drag.start.y;
-        const factor = zoomIn ? box.scale : 1 / box.scale;
-        camera.position.sub(target).multiplyScalar(factor).add(target);
-        syncCamera();
         requestGifCapture();
       }
     }

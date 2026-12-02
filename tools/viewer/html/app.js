@@ -22,6 +22,7 @@ import { createLayerManager } from "./viewer/layers.js";
 import { createGpsLayer } from "./viewer/gps-layer.js";
 import { createLidarLayer } from "./viewer/lidar-layer.js";
 import { findPivotAtPixel, findVertexAtPixel } from "./viewer/pivot.js";
+import { fitDistanceToPoints } from "./viewer/point-fit.js";
 import { createFeaturePanel } from "./viewer/feature-panel.js";
 import { setOverlayOcclusion } from "./viewer/overlay-depth.js";
 import { createGpkgLayer, DEFAULT_WIRE_COLOR } from "./viewer/gpkg-layer.js";
@@ -259,7 +260,7 @@ function updateKeyboardHelp() {
       "Clic droit-glisser : déplacement latéral · " +
       "Ctrl + clic droit-glisser : regarder sur place · " +
       "Clic milieu-glisser : déplacement latéral · " +
-      "Ctrl + clic gauche-glisser : zoom sur une zone (vers le bas = zoom, vers le haut = dézoom) · " +
+      "Ctrl + clic gauche-glisser : zoom sur les points 3D du rectangle · " +
       "Molette : avancer/reculer · Maj + clic : mesurer · R : cadrer";
   }
 }
@@ -1289,6 +1290,63 @@ function collectPivotSources() {
   );
 }
 
+// Zoom sur un rectangle : recadre la caméra (orientation conservée) pour que les points 3D
+// retenus (splats, COLMAP, LiDAR, GPKG, CityJSON) remplissent la vue. isInside(point) teste le rectangle.
+function fitViewToPointsInside(isInside) {
+  camera.updateMatrixWorld(true);
+  const coordinates = [[], [], []];
+  const point = new THREE.Vector3();
+  const sources = [
+    ...splatLayers.map((layer) => ({
+      positions: layer.centers,
+      matrix: layer.entity.getWorldTransform().data,
+    })),
+    ...collectPivotSources(),
+  ];
+  for (const source of sources) {
+    const m = new THREE.Matrix4().fromArray(source.matrix);
+    const count = source.positions.length / 3;
+    for (let i = 0; i < count; i++) {
+      point.set(
+        source.positions[i * 3],
+        source.positions[i * 3 + 1],
+        source.positions[i * 3 + 2]
+      ).applyMatrix4(m);
+      if (!Number.isFinite(point.x + point.y + point.z) || !isInside(point)) continue;
+      coordinates[0].push(point.x);
+      coordinates[1].push(point.y);
+      coordinates[2].push(point.z);
+    }
+  }
+  if (!coordinates[0].length) return false;
+
+  // percentileBox trie les tableaux : on lui passe des copies pour garder les triplets alignés.
+  const center = percentileBox(coordinates.map((values) => values.slice()), new THREE.Box3())
+    .getCenter(new THREE.Vector3());
+  const q = camera.quaternion;
+  const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
+  const distance = fitDistanceToPoints(
+    coordinates,
+    center,
+    {
+      forward,
+      right: new THREE.Vector3(1, 0, 0).applyQuaternion(q),
+      up: new THREE.Vector3(0, 1, 0).applyQuaternion(q),
+    },
+    {
+      fovDeg: camera.fov,
+      aspect: camera.aspect,
+      zoom: camera.zoom,
+      minDistance: Math.max(sceneRadius, 1e-3) * 1e-4,
+    }
+  );
+  if (!distance) return false;
+  target.copy(center);
+  camera.position.copy(center).addScaledVector(forward, -distance);
+  syncCamera();
+  return true;
+}
+
 async function selectPointInView(key, button) {
   // Sans splat, rien n'est pickable : le pivot est le centre des données COLMAP.
   if (!splatLayers.length) {
@@ -1942,6 +2000,7 @@ async function initialize() {
       getSceneRadius: () => sceneRadius,
       getSceneCenter: getVisibleSceneCenter,
       getSceneBox: () => sceneBox,
+      fitToPoints: fitViewToPointsInside,
       getCanNavigate: canNavigate,
       getCanDefineVertical: canDefineVertical,
       getPrincipalAxis,
