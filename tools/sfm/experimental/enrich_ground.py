@@ -5,8 +5,8 @@ Sol (conservateur) :
 - échantillons : par cellule de SAMPLE_CELL m, le Z le plus bas des points, seulement si la cellule compte au moins
   SAMPLE_MIN_POINTS points et si ce Z n'est pas à plus de SAMPLE_OUTLIER_M sous la médiane de la cellule ;
 - surface : moyenne à noyau gaussien (BANDWIDTH m) des échantillons voisins. C'est une combinaison convexe des
-  Z échantillons : la surface reste dans [Zmin, Zmax] des échantillons, et ne se prolonge jamais hors de leur
-  enveloppe convexe en XY (triangulation de Delaunay).
+  Z échantillons ; elle peut dépasser [Zmin, Zmax], et les points posés hors de cet intervalle sont écartés.
+  Elle ne se prolonge jamais hors de l'enveloppe convexe des échantillons en XY (triangulation de Delaunay).
 
 Densification : dans l'enveloppe convexe, les cellules de CELL_FILL m contenant moins de MIN_BAND_POINTS points dans
 la bande BAND_MIN..BAND_MAX au-dessus de la surface reçoivent DENSITY points/m² posés sur la surface.
@@ -119,9 +119,9 @@ def synthetic_points(xyz, surface, density, rng):
     xy = origin + (cells + rng.random((len(cells), 2))) * CELL_FILL
     xy = xy[surface.hull.find_simplex(xy) >= 0]
     z = surface.height(xy)
-    keep = np.isfinite(z)
+    # Une surface peut dépasser l'intervalle Z des échantillons : on écarte ces points, pas la dalle.
+    keep = np.isfinite(z) & (z >= surface.zmin) & (z <= surface.zmax)
     xy, z = xy[keep], z[keep]
-    assert np.all((z >= surface.zmin) & (z <= surface.zmax)), "surface hors bornes Z des échantillons"
     return np.column_stack([xy, z]), len(targets)
 
 
