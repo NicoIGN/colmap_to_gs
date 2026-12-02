@@ -173,7 +173,9 @@ def run(sparse, output, positions_path, epsg, max_error, mode="check", sparse_or
     outliers = [name for name, ok in zip(names, inliers) if not ok]
     rmse = float(np.sqrt(np.mean(residuals[inliers] ** 2)))
     maximum = float(residuals[inliers].max())
-    shift = float(np.linalg.norm(sim[2]))
+    # Déplacement médian des caméras par le recalage : la translation seule dépend de l'origine ENU
+    # et surestime un lacet faible loin de cette origine.
+    shift = float(np.median(np.linalg.norm(apply_sim(local[consensus], sim) - local[consensus], axis=1)))
     if mode == "check" and shift >= MAX_SHIFT_M:
         raise ValueError(f"SfM décalé de {shift:.2f} m par rapport aux positions (≥ {MAX_SHIFT_M} m) : "
                          "passer GEOREF_POSITIONS_MODE=align pour recaler.")

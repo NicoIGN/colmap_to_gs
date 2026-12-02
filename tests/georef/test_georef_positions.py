@@ -136,6 +136,15 @@ class GeorefPositionsTest(unittest.TestCase):
         centers = np.array([aligned.images[i + 1].projection_center() for i in range(len(self.local))])
         np.testing.assert_allclose(centers, self.target, atol=1e-6)
 
+    def test_check_accepts_small_yaw_about_cluster_far_from_enu_origin(self):
+        sparse = self.root / "sparse"
+        angle = np.radians(0.8)
+        yaw = np.array([[np.cos(angle), -np.sin(angle), 0], [np.sin(angle), np.cos(angle), 0], [0, 0, 1]])
+        centred = self.target - self.target.mean(axis=0)
+        write_sparse(sparse, centred @ yaw)
+        with contextlib.redirect_stdout(io.StringIO()):
+            run(sparse, None, self.write_positions(self.target), 2154, 20.0, sparse_origin="registered-mean")
+
     def test_check_rejects_sfm_shifted_by_more_than_50_cm(self):
         sparse, output = self.root / "sparse", self.root / "georef"
         write_sparse(sparse, self.target + [1.0, 0.0, 0.0])
