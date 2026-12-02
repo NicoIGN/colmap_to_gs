@@ -411,7 +411,14 @@ fi
 # Correctifs locaux (install/spirula/patch/*.patch)
 # ===============================================================
 
-PATCH_DIR="${SCRIPT_DIR}/patch"
+# Un dossier par version : patch/<SPIRULA_GIT_TAG> (ex. v2026.11.27, master) ; sinon patch/other_git_tag.
+PATCH_ROOT="${SCRIPT_DIR}/patch"
+if [[ -d "${PATCH_ROOT}/${SPIRULA_GIT_TAG}" ]]; then
+    PATCH_DIR="${PATCH_ROOT}/${SPIRULA_GIT_TAG}"
+else
+    PATCH_DIR="${PATCH_ROOT}/other_git_tag"
+fi
+log "Correctifs : ${PATCH_DIR}"
 
 patches_apply() {
     local p files changed
@@ -436,17 +443,6 @@ patches_apply() {
     done
 }
 
-
-patches_revert() {
-    local p
-    for p in "${PATCH_DIR}"/*.patch; do
-        [[ -e "${p}" ]] || continue
-        if git -C "${REPO_DIR}" apply --reverse --check "${p}" >/dev/null 2>&1; then
-            log "Retrait du correctif avant mise à jour : $(basename "${p}")"
-            git -C "${REPO_DIR}" apply --reverse "${p}"
-        fi
-    done
-}
 
 REPO_HEAD_BEFORE_PULL=""
 
@@ -477,7 +473,6 @@ if [[ -d "${REPO_DIR}/.git" ]]; then
         log "Branche propre : aucune modification locale"
     fi
 
-    patches_revert
     leftovers="$(git -C "${REPO_DIR}" status --porcelain --untracked-files=no -- . ":(exclude)${BUILD_DIR}")"
     [[ -z "${leftovers}" ]] ||
         die "Modifications suivies encore présentes dans ${REPO_DIR} (avant checkout) : $(tr '\n' ' ' <<<"${leftovers}")"

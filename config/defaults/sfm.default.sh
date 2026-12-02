@@ -76,7 +76,7 @@ SFM_SP_IMAGE_EXPOSURE=""
 # Format décrit dans tools/sfm/README.md ; produit par tools/sfm/spirula/gps_to_metric_positions.py.
 SFM_SP_POSITIONS=""
 # Mode d'usage de SFM_SP_POSITIONS : prior (défaut) écrit un sidecar XMP GPS par image
-# (a priori GPS dans l'ajustement, patch install/spirula/patch/0002) ; gauge passe --metric-positions
+# (a priori GPS dans l'ajustement, patch install/spirula/patch/v2026.11.27/0002) ; gauge passe --metric-positions
 # (repère de sortie seul). Le géoréférencement reçoit le fichier dans les deux cas.
 SFM_SP_POSITIONS_MODE="prior"
 # Mode GPS de Spirula avec SFM_SP_POSITIONS_MODE=prior : horizontal (niveau, échelle) ou full (altitude).

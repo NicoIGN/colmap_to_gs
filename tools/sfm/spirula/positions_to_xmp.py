@@ -3,7 +3,7 @@
 
 Le fichier de positions porte l'origine en en-tête (`# origin_lat/lon/alt`) et une ligne `image X Y Z` (ENU, m).
 Les sidecars donnent à Spirula les positions GPS de chaque image (exif:GPSLatitude/Longitude/Altitude, ISO 16684-1),
-lues par le patch install/spirula/patch/0002-read-xmp-sidecar-gps.patch.
+lues par le patch install/spirula/patch/v2026.11.27/0002-read-xmp-sidecar-gps.patch.
 
 Usage : python positions_to_xmp.py --positions SFM_SP_POSITIONS.txt --images-dir DIR
 Les images absentes du fichier ne reçoivent pas de sidecar. Les sidecars existants sont remplacés.
