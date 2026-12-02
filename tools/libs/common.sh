@@ -301,6 +301,7 @@ load_config() {
   config_choice TRAIN_MASKS "$TRAIN_MASKS" 'on|off'
   config_choice MASKS_ACCEPT_LICENSE "$MASKS_ACCEPT_LICENSE" 'true|false'
   config_choice TRAIN_CLEAN "$TRAIN_CLEAN" 'true|false'
+  config_choice TRAIN_GROUND_ENRICH "$TRAIN_GROUND_ENRICH" 'true|false'
   config_choice TRAIN_MASKS_MODE "$TRAIN_MASKS_MODE" 'auto|ignore|empty'
   if [[ -n "$IMAGE_MASK" && "$TRAIN_MASKS" == off && "$TRAIN_MASKS_MODE" == auto ]]; then
     TRAIN_MASKS_MODE=ignore

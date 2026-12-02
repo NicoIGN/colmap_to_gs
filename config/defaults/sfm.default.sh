@@ -80,7 +80,7 @@ SFM_SP_METRIC_POSITIONS=""
 # (repère de sortie seul). Le géoréférencement reçoit le fichier dans les deux cas.
 SFM_SP_POSITIONS_MODE="prior"
 # Mode GPS de Spirula avec SFM_SP_POSITIONS_MODE=prior : horizontal (niveau, échelle) ou full (altitude).
-SFM_SP_POSITIONS_GPS="horizontal"
+SFM_SP_POSITIONS_GPS="full"
 # Nouveau OUTPUT_DIR nécessaire pour recalculer avec d'autres seuils.
 # folder : intrinsèques partagés par sous-dossier ; single : une caméra ;
 # image : intrinsèques indépendants par image.

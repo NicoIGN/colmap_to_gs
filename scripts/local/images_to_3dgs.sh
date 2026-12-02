@@ -327,7 +327,17 @@ if [[ "$phase" == all || "$phase" == train-block ]]; then
   for ((index=first; index<last; index++)); do
     printf -v id 'block_%03d' "$index"
     set_stage "entraînement $id"
-    args=(--sparse-dir "$blocks/$id" --images-dir "$selected" --output-dir "$gs_root/$id"
+    train_sparse="$blocks/$id"
+    if [[ "$TRAIN_GROUND_ENRICH" == true ]]; then
+      set_stage "enrichissement sol expérimental $id"
+      train_sparse="$OUTPUT_DIR/blocks_ground/$id"
+      "$PYTHON_BIN" "$repo_root/tools/sfm/experimental/enrich_ground.py" \
+        --input "$blocks/$id" --output "$train_sparse" \
+        --cell "$TRAIN_GROUND_CELL" --percentile "$TRAIN_GROUND_PERCENTILE" --smooth "$TRAIN_GROUND_SMOOTH" \
+        --band-min "$TRAIN_GROUND_BAND_MIN" --band-max "$TRAIN_GROUND_BAND_MAX" \
+        --min-points "$TRAIN_GROUND_MIN_POINTS" --density "$TRAIN_GROUND_DENSITY" || die "Enrichissement du sol impossible pour $id."
+    fi
+    args=(--sparse-dir "$train_sparse" --images-dir "$selected" --output-dir "$gs_root/$id"
           --spirula-bin "$SPIRULA_BIN" --python-bin "$PYTHON_BIN"
           --export-filter-mode "${POSTPROCESS_FILTER_MODE:-apply}" --name "$id.splat")
     if [[ "$TRAIN_BACKEND" == spirula && "$SFM_FILTER_DENSITY" == true &&

@@ -65,3 +65,14 @@ TRAIN_NS_DOWNSCALE_FACTOR="1"
 # true : supprimer/recalculer les sorties 3DGS des blocs, PAS le SfM.
 # Sauvegarder les anciens entraînements avant de l'activer.
 TRAIN_CLEAN="false"
+# EXPÉRIMENTAL (images uniquement) : ajoute au sparse de chaque bloc des points de sol synthétiques
+# (surface lisse du sol, densifiée là où il n'y a pas de points en bande au-dessus). Initialisation seule.
+# Voir tools/sfm/experimental/enrich_ground.py.
+TRAIN_GROUND_ENRICH="false"
+TRAIN_GROUND_CELL="2"          # taille de cellule (m)
+TRAIN_GROUND_PERCENTILE="5"    # percentile des Z par cellule pour le sol
+TRAIN_GROUND_SMOOTH="3"        # lissage de la surface (cellules)
+TRAIN_GROUND_BAND_MIN="0.3"    # bande au-dessus du sol (m)
+TRAIN_GROUND_BAND_MAX="4"
+TRAIN_GROUND_MIN_POINTS="5"    # points en bande sous lesquels une cellule est complétée
+TRAIN_GROUND_DENSITY="4"       # points synthétiques par m² dans ces cellules

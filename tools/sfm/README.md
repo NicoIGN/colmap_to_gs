@@ -141,7 +141,7 @@ Les tests `MetricPositionsFormatTest` de `spirula/test_sfm_spirula.py` contrôle
 **Mode `prior` (défaut, `SFM_SP_POSITIONS_MODE`).** Le backend Spirula écrit un sidecar XMP
 `<image>.xmp` à côté de chaque image lue (`spirula/positions_to_xmp.py`) : `exif:GPSLatitude`,
 `GPSLongitude`, `GPSAltitude`, `GPSAltitudeRef`. Spirula utilise alors ces positions comme a priori
-GPS pendant l'ajustement (`--metric-gps` = `SFM_SP_POSITIONS_GPS`, `horizontal` par défaut, ou `full`),
+GPS pendant l'ajustement (`--metric-gps` = `SFM_SP_POSITIONS_GPS`, `full` par défaut, ou `horizontal`),
 sans `--sensor-pairs`. Ce mode demande le binaire patché (`install/spirula/patch/0002-read-xmp-sidecar-gps.patch`) :
 relancer `install/spirula/install_spirula.sh --clean`. Le géoréférencement final lit toujours le fichier.
 `SFM_SP_POSITIONS_MODE=gauge` rétablit `--metric-positions` (repère de sortie seul, sans a priori).
