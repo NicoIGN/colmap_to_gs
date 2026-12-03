@@ -100,9 +100,16 @@ georef_check() {
       "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" "${args[@]}"
       ;;
     positions)
-      "$PYTHON_BIN" "$repo_root/tools/georef/georef_positions.py" --sparse "$input" \
-        --positions "$SFM_SP_POSITIONS" --crs "$GEOREF_CRS" --mode "$GEOREF_POSITIONS_MODE" \
-        --max-error "$GEOREF_POSITIONS_MAX_ERROR" --max-shift "$GEOREF_POSITIONS_MAX_SHIFT" --sparse-origin "$(georef_sparse_origin)"
+      # Avec align/fallback, le recalage a déjà été appliqué : on vérifie le résultat georef/0 (repère positions).
+      if [[ "$GEOREF_POSITIONS_MODE" == check ]]; then
+        "$PYTHON_BIN" "$repo_root/tools/georef/georef_positions.py" --sparse "$input" \
+          --positions "$SFM_SP_POSITIONS" --crs "$GEOREF_CRS" --mode check \
+          --max-error "$GEOREF_POSITIONS_MAX_ERROR" --max-shift "$GEOREF_POSITIONS_MAX_SHIFT" --sparse-origin "$(georef_sparse_origin)"
+      else
+        "$PYTHON_BIN" "$repo_root/tools/georef/georef_positions.py" --sparse "$OUTPUT_DIR/georef/0" \
+          --positions "$SFM_SP_POSITIONS" --crs "$GEOREF_CRS" --mode check \
+          --max-error "$GEOREF_POSITIONS_MAX_ERROR" --max-shift "$GEOREF_POSITIONS_MAX_SHIFT" --sparse-origin positions
+      fi
       ;;
   esac
 }
