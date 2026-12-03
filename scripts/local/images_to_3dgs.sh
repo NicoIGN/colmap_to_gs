@@ -257,6 +257,10 @@ prepare() {
       --input "$sparse" --output "$blocks" --num-blocks "$SPLIT_NUM_BLOCKS" \
       --overlap-max-fraction "$SPLIT_OVERLAP_MAX_FRACTION" --export-binary
     blocks_record_split_source "$blocks" "$sparse"
+  elif [[ "$SFM_GROUND_ENRICH" == true && -d "$OUTPUT_DIR/sparse_ground" ]] &&
+       "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$OUTPUT_DIR/sparse_ground" >/dev/null 2>&1; then
+    # Reprise : réutiliser sparse_ground seulement s'il est un modèle COLMAP valide.
+    sparse="$OUTPUT_DIR/sparse_ground"
   fi
   blocks_check_split_source "$blocks" "$sparse"
   "$PYTHON_BIN" - "$blocks/manifest.json" "$SPLIT_NUM_BLOCKS" <<'PY'
