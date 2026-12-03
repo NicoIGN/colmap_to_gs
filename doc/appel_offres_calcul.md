@@ -66,7 +66,7 @@ nombre de tâches GPU ≈ nombre de dalles × SPLIT_NUM_BLOCKS
 
 ### 5.1 Entrées
 
-- Images : [À RENSEIGNER] images, taille moyenne [À RENSEIGNER] Mo, résolution [À RENSEIGNER].
+- Images : 29 019 entrées dans `panoramas/`, soit 119 Gio au total (`du --apparent-size`), taille moyenne ≈ 4,2 Mio. Hypothèse à confirmer : chaque entrée est une image. Résolution [À RENSEIGNER].
 - Vidéos : [À RENSEIGNER] h, `NUM_FRAMES` trames extraites par vidéo.
 - Panoramax : [À RENSEIGNER] images téléchargées.
 
