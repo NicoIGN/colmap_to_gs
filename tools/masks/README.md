@@ -231,7 +231,7 @@ plutôt que `empty`, qui apprendrait leurs zones comme vides.
 
 Les variables `TRAIN_MASKS_*` (backend, Python, modèle, labels, mode, dilatation,
 seuils, périphérique) sont décrites et commentées avec leurs défauts dans
-[`config/defaults/masques.default.sh`](../../config/defaults/masques.default.sh).
+[`config/defaults/mask.default.sh`](../../config/defaults/mask.default.sh).
 Elles s'ajoutent à la configuration du [pipeline Panoramax](../panoramax/README.md)
 ou des images, et `TRAIN_MASKS_PYTHON` et les chemins des modèles sont affichés par l'installateur.
 Pour Mapillary, `TRAIN_MASKS_MODEL` pointe vers le dossier
