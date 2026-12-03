@@ -89,7 +89,7 @@ Mesure de référence (RueMartyrs, 430 images 360°) :
 
 | Dossier | Volume | Contenu |
 |---|---|---|
-| `sfm/` | 1,5 Go | Reconstruction COLMAP/HLOC : modèle épars (`sparse/0`, éventuellement `sparse/1`), modèles MVS si activés, fichiers de sélection des modèles représentatifs et de recalage Spirula. |
+| `sfm/` | 1,5 Go | `features.*` (1,3 Go) : points caractéristiques par image ; `matches.bin` (140 Mo) : correspondances entre paires d'images ; `sparse/` (80 Mo) : modèle épars reconstruit ; `sfm_mask_policy.json` : politique de masquage appliquée au SfM. |
 | `geom/` | 1,4 Go | **[À CONFIRMER]** : dossier absent du code du dépôt ; contenu à détailler à partir d'un listing. |
 | `gs/` | 1,0 Go | Entraînement 3DGS : un sous-dossier par bloc (`block_<id>`) contenant le splat entraîné, puis les splats fusionnés et exportés. |
 | Autres artefacts | ≈ 0,4 Go | `georef/` (positions GPS, statistiques, trajectoires), `sparse_clean/` et `sparse_rejected/` (points filtrés/rejetés), `blocks/` (manifest des blocs), `feature_masks/` (masques), `logs/`. |
