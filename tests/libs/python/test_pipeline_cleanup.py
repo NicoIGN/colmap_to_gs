@@ -114,6 +114,18 @@ class PipelineCleanupTest(unittest.TestCase):
         self.assertEqual((tile / "tile.log").read_text(), "tile complete")
         self.assertEqual((tile / "logs/artifacts/run/models/0/logs/all.out").read_text(), "model complete")
 
+    def test_grid_tile_is_cleaned_when_input_directory_contains_the_grid_output(self):
+        root, workspace, final = self.fixture()
+        tile = workspace / "work/tile"
+        (tile / "run/sfm").mkdir(parents=True)
+        (tile / "run/sfm/sparse.bin").write_bytes(b"model")
+        (tile / "images").mkdir()
+        (tile / "images/frame.jpg").write_bytes(b"image")
+        cleanup(tile, final, protected=[root], environ={}, grid_tile=True)
+        self.assertFalse((tile / "run").exists())
+        self.assertFalse((tile / "images").exists())
+        self.assertTrue(final.is_file())
+
     def test_repeated_cleanup_does_not_overwrite_previous_logs(self):
         _, workspace, final = self.fixture()
         for text in ("first run", "second run"):
