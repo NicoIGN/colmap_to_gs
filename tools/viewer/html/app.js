@@ -21,7 +21,7 @@ import { isImageFileName } from "./viewer/colmap-images.js";
 import { createLayerManager } from "./viewer/layers.js";
 import { createGpsLayer } from "./viewer/gps-layer.js";
 import { createLidarLayer } from "./viewer/lidar-layer.js";
-import { findPivotAtPixel, findVertexAtPixel } from "./viewer/pivot.js";
+import { findFarthestAxisDepth, findPivotAtPixel, findVertexAtPixel } from "./viewer/pivot.js";
 import { fitDistanceToPoints } from "./viewer/point-fit.js";
 import { createFeaturePanel } from "./viewer/feature-panel.js";
 import { setOverlayOcclusion } from "./viewer/overlay-depth.js";
@@ -1340,6 +1340,40 @@ function currentColmapPlacement() {
   return colmapPlacement;
 }
 
+// Profondeur du point le plus éloigné dans l'axe de vue, tous calques confondus (splats, COLMAP, LiDAR,
+// GeoPackage, CityJSON, trace GPS). Sans point dans le disque central, la recherche couvre tout l'écran ;
+// retourne null si aucun point n'est visible.
+function getViewAxisDepth() {
+  if (!canvas || !cameraEntity) return null;
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  camera.updateMatrixWorld(true);
+  const sources = [
+    ...splatLayers
+      .filter((layer) => layer.entity.enabledInHierarchy)
+      .map((layer) => ({
+        positions: layer.centers,
+        matrix: layer.entity.getWorldTransform().data,
+      })),
+    ...collectPivotSources(),
+  ];
+  const track = sceneTools?.getGpsTrack?.();
+  if (track?.pointsWorld?.length) {
+    sources.push({
+      positions: Float32Array.from(track.pointsWorld.flatMap((p) => [p.x, p.y, p.z])),
+      matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    });
+  }
+  const viewCamera = {
+    matrix: camera.matrixWorld.elements,
+    fov: camera.fov,
+    horizontalFov: false,
+  };
+  const size = { width: rect.width, height: rect.height };
+  return findFarthestAxisDepth({ sources, camera: viewCamera, ...size }) ??
+    findFarthestAxisDepth({ sources, camera: viewCamera, ...size, radiusRatio: Infinity });
+}
+
 function collectPivotSources() {
   const layers = [lidarLayer, colmapLayer, gpkgLayer, cityLayer];
   return layers.flatMap((layer) =>
@@ -2094,6 +2128,7 @@ async function initialize() {
       requestGifCapture,
       selectPointInView,
       selectPivotAt: selectPivotAtPixel,
+      getViewAxisDepth,
       pickImageAt: pickImageAtPixel,
       setStatus,
     });

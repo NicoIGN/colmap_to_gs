@@ -122,7 +122,11 @@ de masquer ou d'afficher leurs éléments, et de naviguer dans la scène.
   il agit comme un facteur de taille relatif.
 - Dans une vue vide, le visualiseur cadre automatiquement les données chargées
   (modèle COLMAP, LiDAR, GeoPackage ou GeoJSON).
-- Le clic gauche-glisser orbite autour de la cible ; le clic droit-glisser ou
+- Le clic gauche-glisser orbite autour d'un centre pris au début de la rotation :
+  le point le plus éloigné dans l'axe de vue, parmi les points de tous les calques
+  visibles dans un disque central (un quart de la plus petite dimension de l'écran) ;
+  sans point dans ce disque, la recherche couvre tout l'écran. Le centre reste sur l'axe
+  de vue, donc l'orientation ne change pas. Le clic droit-glisser ou
   milieu-glisser déplace la vue sans touche supplémentaire. Ctrl + clic
   droit-glisser pivote le regard sur place ; Ctrl + clic gauche-glisser zoome
   sur une zone ; Maj + clic permet de mesurer.

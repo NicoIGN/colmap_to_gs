@@ -56,6 +56,7 @@ export function createNavigationSystem({
   requestGifCapture,
   selectPointInView,
   selectPivotAt,
+  getViewAxisDepth = () => null,
   pickImageAt,
   setStatus,
 }) {
@@ -304,6 +305,17 @@ export function createNavigationSystem({
     axis.normalize();
     const roll = new THREE.Quaternion().setFromAxisAngle(axis, angle);
     camera.up.applyQuaternion(roll).normalize();
+    camera.lookAt(target);
+    camera.updateMatrixWorld(true);
+  }
+
+  // Centre d'orbite : point le plus éloigné dans l'axe de vue, pris au début de la rotation.
+  // Le centre reste sur l'axe, donc l'orientation de la vue ne change pas.
+  function setOrbitCenterFromView() {
+    const depth = getViewAxisDepth();
+    if (depth === null) return;
+    const forward = camera.getWorldDirection(new THREE.Vector3());
+    target.copy(camera.position).addScaledVector(forward, depth);
     camera.lookAt(target);
     camera.updateMatrixWorld(true);
   }
@@ -705,6 +717,10 @@ export function createNavigationSystem({
       } else if (drag.mode === "centerOrbit") {
         if (drag.pivotReady) orbitScene(dx, dy, true);
       } else if (drag.mode === "orbit") {
+        if (!drag.orbitCenterSet) {
+          drag.orbitCenterSet = true;
+          setOrbitCenterFromView();
+        }
         orbitScene(dx, dy);
       } else if (drag.mode === "look") {
         orbitLook(-dx * 0.005, -dy * 0.005);
