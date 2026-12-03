@@ -42,6 +42,10 @@ refine_stop_num_iter="${TRAIN_SP_REFINE_STOP_NUM_ITER:-}"
 steps_per_save="${TRAIN_SP_STEPS_PER_SAVE:-}"
 floater_suppression="${TRAIN_SP_FLOATER_SUPPRESSION:-}"
 warp_spherical="${TRAIN_SP_WARP_SPHERICAL:-}"
+depth_supervision_weight="${TRAIN_SP_DEPTH_SUPERVISION_WEIGHT:-}"
+normal_supervision_weight="${TRAIN_SP_NORMAL_SUPERVISION_WEIGHT:-}"
+geometry="${TRAIN_SP_GEOMETRY:-false}"
+geometry_model="${TRAIN_SP_GEOMETRY_MODEL:-moge2}"
 masks_dir="${MASKS_DIR:-}"
 mask_mode="${MASK_MODE:-ignore}"
 
@@ -88,6 +92,10 @@ Options:
   --refine-stop-num-iter N  Arrêt de la croissance N pas avant la fin
   --steps-per-save N        Sauvegarde toutes les N itérations (défaut Spirula 2000) ; seul le dernier checkpoint est conservé
   --floater-suppression M   off, mild ou strong
+  --depth-supervision-weight N  Poids de la perte de profondeur (vide : désactivée)
+  --normal-supervision-weight N Poids de la perte de normales (vide : défaut Spirula)
+  --geometry B              true : génère depths/ et normals/ avec spirula geometry (défaut false)
+  --geometry-model NAME     moge2 (défaut), metric3d ou marigold ; utilisé avec --geometry true
   --warp-spherical-to-pinhole B  true (défaut Spirula) : 360 découpée en vues pinhole ; false : équirectangulaire direct
   --masks-dir PATH          Masques d'entraînement (<image>.png, 255 gardé, 0 masqué)
   --mask-mode MODE          ignore (pixels exclus de la perte) ou empty (appris vides)
@@ -150,6 +158,10 @@ while [[ $# -gt 0 ]]; do
     --refine-stop-num-iter) need_arg "$@"; refine_stop_num_iter="$2"; shift 2 ;;
     --steps-per-save) need_arg "$@"; steps_per_save="$2"; shift 2 ;;
     --floater-suppression) need_arg "$@"; floater_suppression="$2"; shift 2 ;;
+    --depth-supervision-weight) need_arg "$@"; depth_supervision_weight="$2"; shift 2 ;;
+    --normal-supervision-weight) need_arg "$@"; normal_supervision_weight="$2"; shift 2 ;;
+    --geometry) need_arg "$@"; geometry="$2"; shift 2 ;;
+    --geometry-model) need_arg "$@"; geometry_model="$2"; shift 2 ;;
     --warp-spherical-to-pinhole) need_arg "$@"; warp_spherical="$2"; shift 2 ;;
     --masks-dir) need_arg "$@"; masks_dir="$2"; shift 2 ;;
     --mask-mode) need_arg "$@"; mask_mode="$2"; shift 2 ;;
@@ -647,6 +659,31 @@ elif [[ -e "$masks_link" ]]; then
 fi
 [[ -z "$masks_dir" ]] || ln -s "$masks_dir" "$masks_link"
 
+case "$geometry" in true|false) ;; *) die "TRAIN_SP_GEOMETRY doit être true ou false." ;; esac
+positive_weight() { [[ -n "$1" ]] && awk -v x="$1" 'BEGIN { exit !(x ~ /^[0-9]+([.][0-9]+)?$/ && x + 0 > 0) }'; }
+depth_on=false
+normal_on=true
+positive_weight "$depth_supervision_weight" && depth_on=true
+if [[ -n "$normal_supervision_weight" ]] && ! positive_weight "$normal_supervision_weight"; then
+  normal_on=false
+fi
+if [[ "$geometry" == true && ( "$depth_on" == true || "$normal_on" == true ) ]]; then
+  geometry_args=(--model "$geometry_model")
+  [[ "$depth_on" != true ]] || geometry_args+=(--depth)
+  [[ "$normal_on" == true ]] || geometry_args+=(--no-normal)
+  log "Cartes de géométrie : modèle $geometry_model (spirula geometry)"
+  "$spirula_bin" geometry "$output_dir" "${geometry_args[@]}" ||
+    die "spirula geometry a échoué sur $output_dir"
+fi
+depth_flag=()
+normal_flag=()
+if [[ "$depth_on" == true && -d "$output_dir/depths" ]]; then
+  depth_flag=(--depth-supervision-weight "$depth_supervision_weight")
+fi
+if [[ -n "$normal_supervision_weight" && -d "$output_dir/normals" ]]; then
+  normal_flag=(--normal-supervision-weight "$normal_supervision_weight")
+fi
+
 cmd=(
   "$spirula_bin" train "$train_preset"
   --data "$output_dir"
@@ -677,6 +714,7 @@ cmd+=(--distraction-robustness "$distraction_robustness")
 cmd+=(--save-only-latest-checkpoint 0)
 [[ -z "$floater_suppression" ]] || cmd+=(--floater-suppression "$floater_suppression")
 [[ -z "$warp_spherical" ]] || cmd+=(--warp-spherical-to-pinhole "$warp_spherical")
+cmd+=(${depth_flag[@]+"${depth_flag[@]}"} ${normal_flag[@]+"${normal_flag[@]}"})
 for pair in \
   "use-ppisp:$sp_use_ppisp" \
   "ppisp-exposure-from-exif:$sp_ppisp_exposure_from_exif" \

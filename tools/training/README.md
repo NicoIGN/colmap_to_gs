@@ -23,3 +23,11 @@ Les utilitaires partagés restent dans `tools/libs/` (`scripts/` pour le shell,
 `TRAIN_SP_SPLATS_PER_IMAGE` limite le budget Spirula aux images enregistrées du modèle
 d'entraînement. La formule et le paramètre de nettoyage après réussite sont décrits dans
 [le guide utilisateur](../../doc/guide_utilisateur.md#3-préparer-les-données-et-lancer-un-calcul).
+
+### Cartes de profondeur et de normales
+
+Les réglages sont dans `config/defaults/geometry.default.sh` : `TRAIN_SP_GEOMETRY` (true génère
+`depths/` et `normals/` par `spirula geometry` avant l'entraînement), `TRAIN_SP_GEOMETRY_MODEL`
+(`moge2`, `metric3d` ou `marigold`), `TRAIN_SP_DEPTH_SUPERVISION_WEIGHT` (vide ou 0 : désactivée) et
+`TRAIN_SP_NORMAL_SUPERVISION_WEIGHT` (vide : défaut Spirula). Les poids ne sont transmis à Spirula que si
+le dossier de cartes correspondant existe dans le bloc.
