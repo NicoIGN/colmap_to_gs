@@ -38,17 +38,21 @@ SEGMENTATION_ONLY_KEYS = {
 SPIRULA_MODEL_KEYS = {"TRAIN_MASKS_SPIRULA_MODEL", "SFM_MASKS_SPIRULA_MODEL"}
 
 ASSIGNMENT = re.compile(r"^(?:export\s+)?([A-Z][A-Z0-9_]*)=(.*)$")
+COMMENTED_ASSIGNMENT = re.compile(r'^#\s*([A-Z][A-Z0-9_]*)="[^"]*"\s*$')
 INTERVAL = re.compile(r"[\[\]]\s*-?[\d.]+\s*,\s*-?[\d.]+\s*[\[\]]")
 
 
 class Param:
-    def __init__(self, key, default, comment):
+    def __init__(self, key, default, comment, optional=False):
         self.key = key
         self.default = default
         self.comment = comment
         self.defaults = {}
+        self.optional = optional
 
     def default_text(self):
+        if self.optional:
+            return "(non définie : à renseigner dans config.sh)"
         values = set(self.defaults.values()) or {self.default}
         if len(values) == 1:
             return next(iter(values)) or "(vide)"
@@ -67,10 +71,17 @@ def load_params(path):
     if not path.is_file():
         sys.exit(f"Fichier introuvable : {path}")
     params = {}
+    documented = {}
     block = []
     for line in path.read_text(encoding="utf-8").splitlines():
         stripped = line.strip()
+        if stripped.startswith("#!"):
+            continue
         if stripped.startswith("#"):
+            # `# KEY=...` : paramètre documenté sans valeur par défaut (ex. BBOX, absent des défauts exprès).
+            commented = COMMENTED_ASSIGNMENT.match(stripped)
+            if commented:
+                documented[commented.group(1)] = list(block)
             text = stripped.lstrip("#").strip()
             if text and not re.match(r"^(=+|-{3,}.*)$", text):
                 block.append(text)
@@ -80,6 +91,9 @@ def load_params(path):
             key, raw = match.groups()
             params[key] = Param(key, parse_value(raw), list(block))
         block = []
+    for key, comment in documented.items():
+        if key not in params:
+            params[key] = Param(key, "", comment, optional=True)
     return params
 
 
@@ -87,7 +101,7 @@ def load_all():
     base = {}
     for path in sorted(DEFAULTS_DIR.glob("*.default.sh")):
         base.update(load_params(path))
-    merged = {key: Param(key, param.default, param.comment) for key, param in base.items()}
+    merged = {key: Param(key, param.default, param.comment, param.optional) for key, param in base.items()}
     for source, path in PIPELINE_OVERRIDES.items():
         overrides = load_params(path)
         for key, param in overrides.items():
