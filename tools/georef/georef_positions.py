@@ -201,6 +201,10 @@ def run(sparse, output, positions_path, epsg, max_error, mode="check", sparse_or
                      if image.has_pose and match_position(image.name, positions) in outliers]
         for image in discarded:
             model.deregister_frame(image.frame_id)
+    elif output is not None and sparse_origin == "registered-mean":
+        # SfM accepté sans recalage : son repère est centré sur les positions Spirula ; seule cette
+        # translation le ramène dans le repère ENU de gauge.txt (sinon gauge.txt et points divergent).
+        model.transform(pycolmap.Sim3d(1.0, pycolmap.Rotation3d(np.eye(3)), offset))
     if output is None:
         print(f"[GPS] Contrôle positions : décalage {shift:.2f} m, RMS {rmse:.2f} m.", flush=True)
         return

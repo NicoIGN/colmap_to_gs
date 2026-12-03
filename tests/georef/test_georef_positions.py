@@ -136,6 +136,16 @@ class GeorefPositionsTest(unittest.TestCase):
         centers = np.array([aligned.images[i + 1].projection_center() for i in range(len(self.local))])
         np.testing.assert_allclose(centers, self.target, atol=1e-6)
 
+    def test_check_accepted_registered_mean_sfm_is_written_in_enu_frame(self):
+        sparse, output = self.root / "sparse", self.root / "georef_check"
+        write_sparse(sparse, self.target - self.target.mean(axis=0))
+        with contextlib.redirect_stdout(io.StringIO()):
+            run(sparse, output, self.write_positions(self.target), 2154, 20.0, sparse_origin="registered-mean")
+        aligned = pycolmap.Reconstruction(str(output))
+        centers = np.array([aligned.images[i + 1].projection_center() for i in range(len(self.local))])
+        np.testing.assert_allclose(centers, self.target, atol=1e-6)
+        self.assertEqual(check_gauge(output / "gauge.txt", self.origin), [])
+
     def write_gauge_metric(self, sparse, metric):
         (sparse / "gauge.txt").write_text(f"oriented 1\nmetric {metric}\n")
 
