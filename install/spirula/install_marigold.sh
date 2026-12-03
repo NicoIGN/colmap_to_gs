@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installe le modèle Marigold v2 de Spirula (spirula geometry --install marigold-v2).
-# Requis avant TRAIN_SP_GEOMETRY_MODEL=marigold. Téléchargement d'environ 45 Go, 11 Go sur disque.
+# Requis avant TRAIN_SP_GEOMETRY_MODEL=marigold-v2. Téléchargement d'environ 45 Go, 11 Go sur disque.
 # Usage : bash install/spirula/install_marigold.sh   (SPIRULA_BIN pour un binaire spirula précis)
 set -euo pipefail
 
@@ -17,4 +17,4 @@ fi
 
 echo "[Marigold] Installation via : $spirula_bin geometry --install marigold-v2"
 "$spirula_bin" geometry --install marigold-v2
-echo "[Marigold] Installation terminée. Utiliser TRAIN_SP_GEOMETRY_MODEL=marigold."
+echo "[Marigold] Installation terminée. Utiliser TRAIN_SP_GEOMETRY_MODEL=marigold-v2."

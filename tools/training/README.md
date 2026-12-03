@@ -28,6 +28,6 @@ d'entraînement. La formule et le paramètre de nettoyage après réussite sont 
 
 Les réglages sont dans `config/defaults/geometry.default.sh` : `TRAIN_SP_GEOMETRY` (true génère
 `depths/` et `normals/` par `spirula geometry` avant l'entraînement), `TRAIN_SP_GEOMETRY_MODEL`
-(`moge2`, `metric3d` ou `marigold`), `TRAIN_SP_DEPTH_SUPERVISION_WEIGHT` (vide ou 0 : désactivée) et
+(`moge2-vitb`, `metric3d-vit-small`, `marigold-v2`, etc. : identifiants de `spirula geometry --model`), `TRAIN_SP_DEPTH_SUPERVISION_WEIGHT` (vide ou 0 : désactivée) et
 `TRAIN_SP_NORMAL_SUPERVISION_WEIGHT` (vide : défaut Spirula). Les poids ne sont transmis à Spirula que si
 le dossier de cartes correspondant existe dans le bloc.

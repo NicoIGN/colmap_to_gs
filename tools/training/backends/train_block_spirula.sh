@@ -45,7 +45,7 @@ warp_spherical="${TRAIN_SP_WARP_SPHERICAL:-}"
 depth_supervision_weight="${TRAIN_SP_DEPTH_SUPERVISION_WEIGHT:-}"
 normal_supervision_weight="${TRAIN_SP_NORMAL_SUPERVISION_WEIGHT:-}"
 geometry="${TRAIN_SP_GEOMETRY:-false}"
-geometry_model="${TRAIN_SP_GEOMETRY_MODEL:-moge2}"
+geometry_model="${TRAIN_SP_GEOMETRY_MODEL:-moge2-vitb}"
 masks_dir="${MASKS_DIR:-}"
 mask_mode="${MASK_MODE:-ignore}"
 
@@ -95,7 +95,7 @@ Options:
   --depth-supervision-weight N  Poids de la perte de profondeur (vide : désactivée)
   --normal-supervision-weight N Poids de la perte de normales (vide : défaut Spirula)
   --geometry B              true : génère depths/ et normals/ avec spirula geometry (défaut false)
-  --geometry-model NAME     moge2 (défaut), metric3d ou marigold ; utilisé avec --geometry true
+  --geometry-model NAME     moge2-vits|moge2-vitb|moge2-vitl|metric3d-vit-small|metric3d-vit-large|marigold-v2 (défaut moge2-vitb) ; utilisé avec --geometry true
   --warp-spherical-to-pinhole B  true (défaut Spirula) : 360 découpée en vues pinhole ; false : équirectangulaire direct
   --masks-dir PATH          Masques d'entraînement (<image>.png, 255 gardé, 0 masqué)
   --mask-mode MODE          ignore (pixels exclus de la perte) ou empty (appris vides)
