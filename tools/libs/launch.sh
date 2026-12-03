@@ -4,12 +4,12 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd -- "$script_dir/../.." && pwd)"
 source "$repo_root/tools/libs/scripts/pipeline_slurm.sh"
 usage() {
-  echo "Usage : bash tools/libs/launch.sh CONFIG [--images DIR] [--prepare-only] [--wait]"
+  echo "Usage : bash tools/libs/launch.sh CONFIG [--images DIR] [--prepare-only] [--wait] [--redo]"
 }
 [[ "${1:-}" != --help && "${1:-}" != -h ]] || { usage; exit 0; }
 [[ $# -ge 1 ]] || { usage >&2; exit 1; }
 config="$(realpath -e -- "$1")"; shift
-images=""; wait_args=(); prepare_only=false
+images=""; wait_args=(); prepare_only=false; redo=false
 while (($#)); do
   case "$1" in
     --images)
@@ -17,6 +17,7 @@ while (($#)); do
       images="$2"; shift 2 ;;
     --prepare-only) prepare_only=true; shift ;;
     --wait) wait_args=(--wait); shift ;;
+    --redo) redo=true; shift ;;
     *) usage >&2; exit 1 ;;
   esac
 done
@@ -35,6 +36,11 @@ submission_exit() {
 }
 trap submission_exit EXIT
 exec > >(tee -a "$OUTPUT_DIR/logs/submit.log") 2>&1
+if [[ "$redo" == true ]]; then
+  source "$repo_root/tools/libs/scripts/redo.sh"
+  echo "[slurm] --redo : suppression des sorties SfM, géoréférencement, découpage et entraînement (masques conservés)."
+  redo_clean_prepare_outputs "$OUTPUT_DIR" "$EXPORT_SPLAT_NAME"
+fi
 gres="gpu:1"
 [[ -z "$SLURM_GPU_TYPE" ]] || gres="gpu:$SLURM_GPU_TYPE:1"
 args=(--parsable --nodes=1 --ntasks=1 --export=ALL
