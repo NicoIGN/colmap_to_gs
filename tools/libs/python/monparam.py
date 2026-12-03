@@ -83,6 +83,7 @@ def load_params(path):
             if commented:
                 documented[commented.group(1)] = list(block)
                 block = []
+                continue
             text = stripped.lstrip("#").strip()
             if text and not re.match(r"^(=+|-{3,}.*)$", text):
                 block.append(text)
