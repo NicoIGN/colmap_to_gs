@@ -469,6 +469,7 @@ if "--wait" in args:
         self.assert_ok(self.run_pipeline())
         self.assertEqual((self.output / "scene.splat").read_bytes(), b"merged")
         self.assertTrue((self.output / "scene.metadata.json").is_file())
+        self.assertTrue((self.output / "scene.pipeline_report.json").is_file())
         for name in ("sfm", "blocks", "gs", "images", "train_masks"):
             self.assertFalse((self.output / name).exists(), name)
         self.assertTrue((self.images / "root.jpg").is_file())

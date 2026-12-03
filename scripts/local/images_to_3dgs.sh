@@ -117,6 +117,8 @@ pipeline_exit() {
   local status=$?
   trap - EXIT
   pipeline_report_finish "$status" || { [[ "$status" != 0 ]] || status=1; }
+  [[ -z "${EXPORT_SPLAT_NAME:-}" ]] || pipeline_report_export "$OUTPUT_DIR/$EXPORT_SPLAT_NAME" ||
+    echo "[AVERTISSEMENT] Rapport de pipeline non exporté." >&2
   "$PYTHON_BIN" "$lock_helper" "$lock" --pid "$$" --release ||
     echo "[AVERTISSEMENT] Verrou conservé : $lock" >&2
   exit "$status"

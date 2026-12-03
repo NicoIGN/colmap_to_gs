@@ -104,6 +104,8 @@ grid_run() {
   GRID_OUTPUT_DIR="$(cd -- "$GRID_OUTPUT_DIR" && pwd)"
   local work_dir="$GRID_OUTPUT_DIR/work" log_dir="$GRID_OUTPUT_DIR/logs"
   local splat_dir="$GRID_OUTPUT_DIR/splats" manifest="$GRID_OUTPUT_DIR/manifest.json"
+  local export_base="${EXPORT_SPLAT_NAME:-$(basename -- "$OUTPUT_DIR").splat}"
+  export_base="${export_base%.splat}"
   mkdir -p "$work_dir" "$log_dir" "$splat_dir"
 
   python3 "$grid_py" plan --bbox "$GRID_BBOX" --crs "$GEOREF_CRS" --tile-size "$GRID_TILE_SIZE" \
@@ -140,14 +142,16 @@ grid_run() {
 
   grid_run_tile() {
     local id="$1" x0="$2" y0="$3" x1="$4" y1="$5" cx0="$6" cy0="$7" cx1="$8" cy1="$9"
-    local tile_dir="$work_dir/$id" run_dir splat_out tile_conf
+    local tile_dir="$work_dir/$id" run_dir splat_out tile_conf tile_splat tile_report
     run_dir="$tile_dir/run"
-    splat_out="$splat_dir/$id.splat"
+    tile_splat="${export_base}_$id.splat"
+    splat_out="$splat_dir/$tile_splat"
+    tile_report="$splat_dir/${export_base}_$id.pipeline_report.json"
     tile_conf="$tile_dir/tile.conf"
 
     if [[ -f "$splat_out" && "$redo" != true ]]; then
       "${PYTHON_BIN:-python3}" "$repo_root/tools/libs/python/pipeline_report.py" merge-grid \
-        --workspace "$tile_dir" --output "$splat_dir/$id.pipeline_report.json" --allow-missing || return 1
+        --workspace "$tile_dir" --output "$tile_report" --allow-missing || return 1
       echo "[SKIP] $id : déjà exporté"
       return 0
     fi
@@ -170,7 +174,7 @@ GEOREF_CRS=\"$GEOREF_CRS\""
 # Généré par grid_run.sh : configuration utilisateur puis surcharges de la dalle.
 source "$config"
 OUTPUT_DIR="$run_dir"
-EXPORT_SPLAT_NAME="$id.splat"
+EXPORT_SPLAT_NAME="$tile_splat"
 SPLIT_NUM_BLOCKS=1
 NUM_GPUS=1
 $panoramax_lines
@@ -186,15 +190,15 @@ EOF
     echo "[tile] $id : pipeline terminé, export et découpe ($(date '+%F %T'))"
 
     python3 "$repo_root/tools/export/filter_splat_by_bbox.py" \
-      --input "$run_dir/$id.splat" --output "$splat_out" --format splat \
-      --georef "$run_dir/$id.metadata.json" --crs "$GEOREF_CRS" \
+      --input "$run_dir/$tile_splat" --output "$splat_out" --format splat \
+      --georef "$run_dir/${tile_splat%.splat}.metadata.json" --crs "$GEOREF_CRS" \
       --bbox "$x0,$y0,$x1,$y1" --overwrite || return 1
     if [[ ! -f "$splat_out" ]]; then
       echo "[SKIP] $id : aucun splat dans la dalle après découpage, rien exporté"
       return 0
     fi
     "${PYTHON_BIN:-python3}" "$repo_root/tools/libs/python/pipeline_report.py" merge-grid \
-      --workspace "$tile_dir" --output "$splat_dir/$id.pipeline_report.json" || return 1
+      --workspace "$tile_dir" --output "$tile_report" || return 1
     cleanup_pipeline_artifacts "$tile_dir" "$splat_out" true || return 1
     echo "[OK] $id -> $splat_out"
   }

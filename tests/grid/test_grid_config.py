@@ -8,6 +8,8 @@ import unittest
 
 
 REPO = Path(__file__).resolve().parents[2]
+EXPORT_SPLAT_NAME = "scene.splat"
+TILE_SPLAT = f"{Path(EXPORT_SPLAT_NAME).stem}_tile_000_000"
 
 
 class GridConfigTest(unittest.TestCase):
@@ -21,7 +23,7 @@ class GridConfigTest(unittest.TestCase):
         config.write_text(
             f'OUTPUT_DIR="{root / "output"}"\n'
             'SPLIT_NUM_BLOCKS=1\nNUM_CPUS=1\nNUM_GPUS=1\n'
-            'GRID_TILE_SIZE=100\n' + extra
+            'GRID_TILE_SIZE=100\n' + f'EXPORT_SPLAT_NAME="{EXPORT_SPLAT_NAME}"\n' + extra
         )
         env = os.environ.copy()
         env.pop("BBOX", None)
@@ -57,12 +59,12 @@ class GridConfigTest(unittest.TestCase):
                 f"origin_alt {index if different_gauges else 0}\n"
             )
             positions = (0, 1000) if index == 0 else (10,)
-            (model / "tile_000_000.splat").write_bytes(b"".join(
+            (model / f"{TILE_SPLAT}.splat").write_bytes(b"".join(
                 struct.pack("<6f8B", x, 0, 0, 0.01, 0.01, 0.01,
                             255, 255, 255, 255, 255, 128, 128, 128)
                 for x in positions
             ))
-            (model / "tile_000_000.metadata.json").write_text(json.dumps({
+            (model / f"{TILE_SPLAT}.metadata.json").write_text(json.dumps({
                 "output_reference": reference,
             }))
         spirula = root / "spirula"
@@ -87,14 +89,14 @@ class GridConfigTest(unittest.TestCase):
                 grid = root / "output/grid"
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr
                                  + (grid / "work/tile_000_000/tile.log").read_text())
-                merged = json.loads((grid / "work/tile_000_000/run/tile_000_000.metadata.json").read_text())
-                clipped = json.loads((grid / "splats/tile_000_000.metadata.json").read_text())
+                merged = json.loads((grid / f"work/tile_000_000/run/{TILE_SPLAT}.metadata.json").read_text())
+                clipped = json.loads((grid / f"splats/{TILE_SPLAT}.metadata.json").read_text())
                 self.assertTrue(merged["georeferenced"])
-                self.assertEqual(merged["name"], "tile_000_000")
+                self.assertEqual(merged["name"], TILE_SPLAT)
                 self.assertEqual(clipped["output_reference"], merged["output_reference"])
-                self.assertEqual((grid / "splats/tile_000_000.splat").stat().st_size,
+                self.assertEqual((grid / f"splats/{TILE_SPLAT}.splat").stat().st_size,
                                  32 * len(selected))
-                report = json.loads((grid / "splats/tile_000_000.pipeline_report.json").read_text())
+                report = json.loads((grid / f"splats/{TILE_SPLAT}.pipeline_report.json").read_text())
                 self.assertEqual(report["runs"][-1]["status"], "completed")
                 self.assertEqual(report["runs"][-1]["source_workspace"], "run")
                 self.assertFalse((root / "training_called").exists())
@@ -110,10 +112,18 @@ class GridConfigTest(unittest.TestCase):
         tile = grid / "work/tile_000_000"
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr + (tile / "tile.log").read_text())
         self.assertFalse((tile / "run").exists())
-        self.assertEqual((grid / "splats/tile_000_000.splat").stat().st_size, 64)
-        self.assertTrue((grid / "splats/tile_000_000.metadata.json").is_file())
+        self.assertEqual((grid / f"splats/{TILE_SPLAT}.splat").stat().st_size, 64)
+        self.assertTrue((grid / f"splats/{TILE_SPLAT}.metadata.json").is_file())
         self.assertTrue((tile / "logs/artifacts/run/logs/merge-all.log").is_file())
-        self.assertTrue((grid / "splats/tile_000_000.pipeline_report.json").is_file())
+        self.assertTrue((grid / f"splats/{TILE_SPLAT}.pipeline_report.json").is_file())
+
+    def test_grid_accepts_export_name_without_splat_extension(self):
+        result, root = self.run_grid(
+            "images", self.merge_config() + 'EXPORT_SPLAT_NAME="scene"\n',
+            "--merge-only", prepare=self.prepare_model_splats,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((root / "output/grid/splats" / f"{TILE_SPLAT}.splat").is_file())
 
     def test_multimodel_reports_are_published_and_recovered_from_cleanup_archive(self):
         from tools.libs.python.pipeline_report import update
@@ -136,7 +146,7 @@ class GridConfigTest(unittest.TestCase):
         grid = root / "output/grid"
         tile = grid / "work/tile_000_000"
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr + (tile / "tile.log").read_text())
-        report_file = grid / "splats/tile_000_000.pipeline_report.json"
+        report_file = grid / f"splats/{TILE_SPLAT}.pipeline_report.json"
         report = json.loads(report_file.read_text())
         sources = {run["source_workspace"] for run in report["runs"]}
         self.assertEqual(sources, {"run", "run/models/0", "run/models/1"})
@@ -156,7 +166,7 @@ class GridConfigTest(unittest.TestCase):
     def test_merge_only_fails_on_missing_model_splat_without_training(self):
         def prepare(root):
             self.prepare_model_splats(root)
-            (root / "output/grid/work/tile_000_000/run/models/1/tile_000_000.splat").unlink()
+            (root / f"output/grid/work/tile_000_000/run/models/1/{TILE_SPLAT}.splat").unlink()
 
         result, root = self.run_grid("images", self.merge_config(), "--merge-only", prepare=prepare)
         self.assertNotEqual(result.returncode, 0)
@@ -209,7 +219,7 @@ class GridConfigTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         log = (root / "output/grid/work/tile_000_000/tile.log").read_text()
         self.assertIn("repères différents", log)
-        self.assertFalse((root / "output/grid/splats/tile_000_000.splat").exists())
+        self.assertFalse((root / f"output/grid/splats/{TILE_SPLAT}.splat").exists())
         self.assertFalse((root / "training_called").exists())
 
     def test_merge_only_rejects_redo_and_panoramax(self):

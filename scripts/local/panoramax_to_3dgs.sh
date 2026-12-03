@@ -104,6 +104,7 @@ pipeline_exit() {
   local status=$?
   trap - EXIT
   pipeline_report_finish "$status" || { [[ "$status" != 0 ]] || status=1; }
+  [[ -z "${FINAL_SPLAT:-}" ]] || pipeline_report_export "$FINAL_SPLAT" || echo "[AVERTISSEMENT] Rapport de pipeline non exporté." >&2
   exit "$status"
 }
 trap pipeline_exit EXIT
@@ -182,8 +183,9 @@ if [[ "$PANORAMAX_PICTURE_TYPE" == 360 && "${COLMAP_METHOD:-spirula}" == spirula
   SFM_CAMERA_MODEL=equirectangular
   export SFM_CAMERA_MODEL
 fi
-[[ "$EXPORT_SPLAT_NAME" == *.splat && "$EXPORT_SPLAT_NAME" != */* && "$EXPORT_SPLAT_NAME" != .splat ]] ||
-  die "EXPORT_SPLAT_NAME doit être un nom de fichier terminé par .splat."
+[[ "$EXPORT_SPLAT_NAME" != */* && "$EXPORT_SPLAT_NAME" != .* && ( "$EXPORT_SPLAT_NAME" != *.* || "$EXPORT_SPLAT_NAME" == *.splat ) ]] ||
+  die "EXPORT_SPLAT_NAME doit être un nom sans chemin, avec ou sans extension .splat."
+EXPORT_SPLAT_NAME="${EXPORT_SPLAT_NAME%.splat}.splat"
 [[ "$MERGE_STRENGTH" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
   awk -v value="$MERGE_STRENGTH" 'BEGIN { exit !(value > 0) }' ||
   die "MERGE_STRENGTH doit être un nombre positif."

@@ -206,8 +206,8 @@ validate_config() {
   [[ "$value" =~ ^(0([.][0-9]+)?|1([.]0+)?)$ ]] ||
     config_error "SPLIT_OVERLAP_MAX_FRACTION='$value' doit être dans [0,1]."
   value="${EXPORT_SPLAT_NAME:-panoramax.splat}"
-  [[ "$value" == *.splat && "$value" != */* && "$value" != .splat ]] ||
-    config_error "EXPORT_SPLAT_NAME='$value' doit être un nom de fichier terminé par .splat."
+  [[ "$value" != */* && "$value" != .* && ( "$value" != *.* || "$value" == *.splat ) ]] ||
+    config_error "EXPORT_SPLAT_NAME='$value' doit être un nom sans chemin, avec ou sans extension .splat."
   validate_bbox_config
   value="${PANORAMAX_API_URL:-https://explore.panoramax.fr/api}"
   [[ "$value" =~ ^https?://[^/[:space:]]+(/[^[:space:]]*)?$ ]] ||

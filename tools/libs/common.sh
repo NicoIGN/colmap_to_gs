@@ -399,8 +399,9 @@ load_config() {
         }' || config_error "$name hors limites : consulter config/defaults/*.default.sh."
     done
   done
-  [[ "$EXPORT_SPLAT_NAME" == *.splat && "$EXPORT_SPLAT_NAME" != */* ]] ||
-    config_error "EXPORT_SPLAT_NAME doit être un nom de fichier .splat sans chemin."
+  [[ "$EXPORT_SPLAT_NAME" != */* && "$EXPORT_SPLAT_NAME" != .* && ( "$EXPORT_SPLAT_NAME" != *.* || "$EXPORT_SPLAT_NAME" == *.splat ) ]] ||
+    config_error "EXPORT_SPLAT_NAME doit être un nom sans chemin, avec ou sans extension .splat."
+  EXPORT_SPLAT_NAME="${EXPORT_SPLAT_NAME%.splat}.splat"
   [[ -z "$SLURM_GPU_TYPE" || "$SLURM_GPU_TYPE" =~ ^[a-zA-Z0-9_-]+$ ]] ||
     config_error "SLURM_GPU_TYPE invalide."
   ((config_errors == 0)) || exit 1
