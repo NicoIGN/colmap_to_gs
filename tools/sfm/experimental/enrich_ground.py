@@ -16,7 +16,9 @@ Chaque point synthétique est projeté dans les images posées qui le voient (de
 de MAX_DISTANCE m) ; chaque observation devient un point 2D de l'image et un élément du track du point, donc le
 découpage le place selon ses images. Pas de test d'occultation.
 
-Seuls --density (SFM_GROUND_DENSITY) et --seed sont pilotables ; le reste est fixé ci-dessous.
+Seuls --density (SFM_GROUND_DENSITY), --seed et le rayon --max-camera-distance (SFM_GROUND_MAX_CAMERA_DISTANCE_M)
+sont pilotables ; le reste est fixé ci-dessous. Un point synthétique n'est ajouté que s'il se trouve à moins de ce
+rayon planimétrique (XY, sans Z) d'au moins un centre de caméra posée.
 Usage : enrich_ground.py --input SPARSE_DIR --output OUT_DIR --density D
 """
 
@@ -118,6 +120,14 @@ def make_surface(samples, model="poly2"):
     return PolynomialGroundSurface(samples)
 
 
+def near_camera_mask(points, centers, radius):
+    """Vrai pour les points à moins de radius (distance planimétrique XY) d'un centre de caméra."""
+    if len(centers) == 0 or len(points) == 0:
+        return np.zeros(len(points), dtype=bool)
+    dist, _ = cKDTree(centers[:, :2]).query(points[:, :2], k=1)
+    return dist <= radius
+
+
 def observations(model, point):
     """Images posées qui voient le point : [(image, pixel_xy)]."""
     seen = []
@@ -169,6 +179,8 @@ def main():
                         help="Surface du sol (SFM_GROUND_SURFACE_MODEL)")
     parser.add_argument("--overshoot-tolerance", type=float, default=0.02,
                         help="Dépassement toléré (m) au-delà de Zmin/Zmax des échantillons (SFM_GROUND_OVERSHOOT_TOLERANCE_M)")
+    parser.add_argument("--max-camera-distance", type=float, default=4.0,
+                        help="Distance max (m) entre un point synthétique et un centre de caméra (SFM_GROUND_MAX_CAMERA_DISTANCE_M)")
     args = parser.parse_args()
 
     model = pycolmap.Reconstruction(str(args.input))
@@ -186,6 +198,10 @@ def main():
 
     added, targets = synthetic_points(xyz, surface, args.density, np.random.default_rng(args.seed),
                                       args.overshoot_tolerance)
+    centers = np.array([image.projection_center() for image in model.images.values() if image.has_pose], dtype=float)
+    near = near_camera_mask(added, centers, args.max_camera_distance)
+    far = int(len(added) - near.sum())
+    added = added[near]
 
     created = skipped = 0
     for row in added:
@@ -212,12 +228,14 @@ def main():
             shutil.copyfile(args.input / optional, args.output / optional)
     stats = {
         "input_points": len(points), "ground_samples": len(samples), "added_points": created,
-        "skipped_single_view": skipped, "filled_cells": int(targets), "density_per_m2": args.density,
+        "skipped_single_view": skipped, "skipped_far_from_camera": far, "max_camera_distance_m": args.max_camera_distance,
+        "filled_cells": int(targets), "density_per_m2": args.density,
         "ground_z_bounds": [float(surface.zmin), float(surface.zmax)],
     }
     (args.output / "ground_enrich.json").write_text(json.dumps(stats, indent=2) + "\n")
     print(f"[sol] {len(points)} points existants, {len(samples)} échantillons de sol, {created} points ajoutés "
-          f"({skipped} écartés, <2 vues) dans {targets} cellules -> {args.output}", flush=True)
+          f"({skipped} écartés, <2 vues ; {far} écartés, hors rayon caméra) dans {targets} cellules -> {args.output}",
+          flush=True)
 
 
 if __name__ == "__main__":

@@ -25,6 +25,17 @@ class SyntheticPointsTest(unittest.TestCase):
         self.assertTrue(np.all(points[:, 2] <= surface.zmax))
 
 
+class NearCameraTest(unittest.TestCase):
+    def test_distance_is_planimetric_and_strictly_bounded_by_radius(self):
+        centers = np.array([[0.0, 0.0, 100.0]])
+        points = np.array([[3.0, 0.0, 0.0], [0.0, 4.5, 0.0], [5.0, 0.0, 0.0]])
+        np.testing.assert_array_equal(tool.near_camera_mask(points, centers, 4.0), [True, False, False])
+
+    def test_no_camera_keeps_nothing(self):
+        mask = tool.near_camera_mask(np.zeros((2, 3)), np.empty((0, 3)), 4.0)
+        np.testing.assert_array_equal(mask, [False, False])
+
+
 class PolynomialSurfaceTest(unittest.TestCase):
     def test_quadratic_ground_is_recovered_from_samples(self):
         x, y = np.meshgrid(np.arange(0, 60, 5.0), np.arange(0, 60, 5.0))

@@ -308,6 +308,8 @@ load_config() {
   config_choice SFM_GROUND_SURFACE_MODEL "$SFM_GROUND_SURFACE_MODEL" 'poly2|gaussian'
   awk -v x="$SFM_GROUND_OVERSHOOT_TOLERANCE_M" 'BEGIN { exit !(x ~ /^[0-9]+([.][0-9]+)?$/) }' ||
     config_error "SFM_GROUND_OVERSHOOT_TOLERANCE_M='$SFM_GROUND_OVERSHOOT_TOLERANCE_M' doit être un nombre positif (mètres)."
+  awk -v x="$SFM_GROUND_MAX_CAMERA_DISTANCE_M" 'BEGIN { exit !(x ~ /^[0-9]+([.][0-9]+)?$/ && x + 0 > 0) }' ||
+    config_error "SFM_GROUND_MAX_CAMERA_DISTANCE_M='$SFM_GROUND_MAX_CAMERA_DISTANCE_M' doit être un nombre strictement positif (mètres)."
   config_choice TRAIN_MASKS_MODE "$TRAIN_MASKS_MODE" 'auto|ignore|empty'
   if [[ -n "$IMAGE_MASK" && "$TRAIN_MASKS" == off && "$TRAIN_MASKS_MODE" == auto ]]; then
     TRAIN_MASKS_MODE=ignore
