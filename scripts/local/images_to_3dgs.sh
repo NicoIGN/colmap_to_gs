@@ -126,7 +126,10 @@ set_stage() { stage="$1"; pipeline_report_phase "$stage"; }
 stage="initialisation"
 pipeline_report_phase "$stage"
 trap 'status=$?; echo "[ERREUR] Étape $stage, code $status, ligne $LINENO" >&2; exit "$status"' ERR
-exec > >(tee -a "$OUTPUT_DIR/logs/${phase}-${block:-all}.log") 2>&1
+# Sous Slurm, la sortie est déjà capturée dans logs/block-*.out : pas de copie supplémentaire.
+if [[ -z "${SLURM_JOB_ID:-}" ]]; then
+  exec > >(tee -a "$OUTPUT_DIR/logs/${phase}-${block:-all}.log") 2>&1
+fi
 export PYTHONUNBUFFERED=1
 export POSTPROCESS_FILTER_MODE="${POSTPROCESS_FILTER_MODE:-apply}"
 sfm="$OUTPUT_DIR/sfm"
