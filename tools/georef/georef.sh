@@ -44,10 +44,22 @@ georef_check_mode() {
   georef_mode="$resolved"
 }
 
+# Signature des paramètres du géoréférencement : tout changement exige de recalculer georef/0.
+georef_signature() {
+  echo "mode=$georef_mode positions_mode=${GEOREF_POSITIONS_MODE:-} max_shift=${GEOREF_POSITIONS_MAX_SHIFT:-} max_error=${GEOREF_POSITIONS_MAX_ERROR:-} crs=${GEOREF_CRS:-}"
+}
+
 # Usage : georef_run SFM_MODEL_DIR
+# Reprise : georef/0 n'est réutilisé que si $OUTPUT_DIR/.georef_done contient la signature courante.
 georef_run() {
-  local input="$1" output="$OUTPUT_DIR/georef/0"
+  local input="$1" output="$OUTPUT_DIR/georef/0" marker="$OUTPUT_DIR/.georef_done" signature
   georef_check_mode
+  signature="$(georef_signature)"
+  if [[ -f "$marker" && "$(cat "$marker")" == "$signature" ]]; then
+    echo "[georef] Géoréférencement déjà terminé avec ces paramètres : reprise sans recalcul."
+    return 0
+  fi
+  rm -f -- "$marker"
   case "$georef_mode" in
     gpx)
       [[ "$COLMAP_USE_MVS" != true ]] ||
@@ -55,6 +67,7 @@ georef_run() {
       "$PYTHON_BIN" "$repo_root/tools/georef/georeference.py" prepare
       ;;
     exif)
+      rm -rf -- "$output"
       local args=(--sparse "$input" --output "$output" --crs "$GEOREF_CRS"
                   --images "$OUTPUT_DIR/images" --allow-missing)
       [[ ! -f "$OUTPUT_DIR/projection.json" ]] || args+=(--projection "$OUTPUT_DIR/projection.json")
@@ -62,6 +75,8 @@ georef_run() {
       "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$output"
       ;;
     positions)
+      # georef_positions.py réutilise un georef/0 existant : on le supprime pour recalculer (align compris).
+      rm -rf -- "$output"
       "$PYTHON_BIN" "$repo_root/tools/georef/georef_positions.py" --sparse "$input" --output "$output" \
         --positions "$SFM_SP_POSITIONS" --crs "$GEOREF_CRS" --mode "$GEOREF_POSITIONS_MODE" \
         --max-error "$GEOREF_POSITIONS_MAX_ERROR" --max-shift "$GEOREF_POSITIONS_MAX_SHIFT" --sparse-origin "$(georef_sparse_origin)"
@@ -69,6 +84,7 @@ georef_run() {
       ;;
   esac
   printf '%s\n' "$georef_mode" > "$OUTPUT_DIR/.georef_mode"
+  printf '%s\n' "$signature" > "$marker"
 }
 
 # Usage : georef_check SFM_MODEL_DIR

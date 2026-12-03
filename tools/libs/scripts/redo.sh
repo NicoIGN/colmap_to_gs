@@ -27,7 +27,7 @@ redo_clean_prepare_outputs() {
     "$output_dir/blocks" "$output_dir/gs" "$output_dir/gs-nerfstudio" "$output_dir/models" \
     "$output_dir/$stem.georef"
   rm -f -- "$output_dir/colmap_dataset.json" "$output_dir/.prepare_done" "$output_dir/.colmap_done" \
-    "$output_dir/.georef_mode" "$output_dir/.models_done" "$output_dir/.merge_done" \
+    "$output_dir/.georef_mode" "$output_dir/.georef_done" "$output_dir/.models_done" "$output_dir/.merge_done" \
     "$output_dir/$export_name" "$output_dir/$stem.unfiltered.splat" "$output_dir/$stem.filter.json" \
     "$output_dir/$stem.metadata.json" "$output_dir/$stem.georef.json"
 }
