@@ -44,8 +44,9 @@ export function createCompass({ container, onReset, onYaw }) {
     </svg>`;
   Object.assign(element.style, {
     position: "absolute",
-    bottom: "16px",
-    left: "16px",
+    top: "16px",
+    right: "16px",
+    left: "auto",
     zIndex: "6",
     width: "56px",
     height: "56px",
