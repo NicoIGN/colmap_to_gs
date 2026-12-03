@@ -122,6 +122,9 @@ de masquer ou d'afficher leurs éléments, et de naviguer dans la scène.
   il agit comme un facteur de taille relatif.
 - Dans une vue vide, le visualiseur cadre automatiquement les données chargées
   (modèle COLMAP, LiDAR, GeoPackage ou GeoJSON).
+- Une boussole en haut à gauche indique le nord (+Y, projeté à l'horizontale par rapport à
+  l'axe principal) : un clic la place en vue de dessus, nord en haut ; un glissement horizontal
+  la fait tourner autour de l'axe principal.
 - Le clic gauche-glisser orbite autour d'un centre pris au début de la rotation :
   le point le plus éloigné dans l'axe de vue, parmi les points de tous les calques
   visibles dans un disque central (un quart de la plus petite dimension de l'écran) ;
