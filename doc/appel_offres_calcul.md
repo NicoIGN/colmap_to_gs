@@ -16,17 +16,30 @@ Fournir un serveur de calcul capable d'exécuter la chaîne en lots, sur des jeu
 
 | Ressource | Besoin | Source dans le dépôt |
 |---|---|---|
-| Ordonnanceur | Slurm | `config/defaults/slurm.default.sh` |
+| Ordonnanceur | Slurm 26.05.2 ; partitions `jz`, `jz-nvme`, `recherche` | `config/defaults/slurm.default.sh` ; guide HPC jz |
 | GPU par tâche | 1 GPU NVIDIA par bloc actif (CUDA requis pour l'entraînement et la densification MVS) | `SLURM_GPU_TYPE`, `NUM_GPUS` ; `doc/lancement_bash_slurm.md` |
-| Type de GPU | Au moins 24 Go de VRAM recommandés **[À VALIDER]** ; modèle de référence utilisé : NVIDIA A40 | `doc/technopitch/draft.md` |
-| Mémoire système (RAM) par job | 64 Go par défaut ; 128 Go pour les grands blocs **[À VALIDER]** | `SLURM_MEMORY` |
-| CPU par job | 8 CPU (exemple de référence) **[À VALIDER]** | `doc/lancement_bash_slurm.md` |
+| Type de GPU | NVIDIA A40, 46 Go de VRAM, driver 580.x, CUDA 13.0 | Guide HPC jz |
+| Mémoire système (RAM) par job | 64 Go par défaut (`SLURM_MEMORY`) ; nœud : 503 Go | Guide HPC jz |
+| CPU par job | 12 cœurs par GPU (un domaine NUMA par GPU, BIOS NPS2) ; 44 CPU max par nœud (`max_cpus_per_node`) | Guide HPC jz |
 | Limite de temps par job | 48 h par défaut (limite par job, pas durée garantie) | `SLURM_TIME_LIMIT` |
 | Concurrence | `NUM_GPUS` blocs simultanés ; chaque bloc réserve son GPU, ses CPU et sa RAM | `doc/lancement_bash_slurm.md` |
-| Stockage | Voir section 5 : entrées + intermédiaires + sorties | `PIPELINE_CLEANUP_ON_SUCCESS` (défaut `false`) |
+| Stockage | NVMe `$STORE_FAST`, HDD `$STORE_SLOW` (jz uniquement), Lustre `/shared` ~43 To ; voir section 5 | Guide HPC jz |
 | Système | Linux, Python 3.12, CUDA compatible avec PyTorch et COLMAP | `copilot/conda_env.yml` |
 
-Le dimensionnement final dépend du nombre de jobs simultanés souhaité : `NUM_GPUS` × (CPU + RAM par job) donne la réservation minimale du nœud.
+### 3.1 Parc de calcul jz
+
+| Partition | Nœuds | GPU A40 | CPU / nœud | RAM / nœud | Stockage local | Accès |
+|---|---|---|---|---|---|---|
+| `jz-nvme` (défaut) | DEL2404S0[02-04] (3) | 3 × 3 = 9 | 2× EPYC 74F3, 48 cœurs | 503 Go | 4× 3,5 To NVMe (≈14 To LVM) `$STORE_FAST` | tous |
+| `jz` | DEL2212S017, DEL2212S0[25-26] (3) | 3 × 3 = 9 | 2× EPYC 7413, 48 cœurs | 503 Go | 1× 10,9 To HDD `$STORE_SLOW` + ≈4,4 To NVMe `$STORE_FAST` | tous |
+| `recherche` | DEL2304S003 (1) | 3 | EPYC 7413, 48 cœurs | 512 Go | ≈4,4 To NVMe `$STORE_FAST` | membres de la recherche ; autres en `--qos=preemptible` |
+| `jz-cpu` | DEL2212S049 (1) | — | — | — | — | `slurm_admin`, `slurm_user` |
+
+Total GPU accessibles hors `recherche` : 18 A40. Réseau : 2× 10G bond0 LACP, TCP. Lustre TCP uniquement.
+
+Extension prévue : 6 nœuds supplémentaires (DEL2212S0[18-23]), sans date de mise en service, ajouteront des GPU et environ 66 To de capacité Lustre. Ils ne sont pas comptés ici.
+
+Les nœuds sont en BIOS NPS2 : 4 domaines NUMA × 12 cœurs, un GPU par domaine. Le dimensionnement de référence est donc 12 cœurs et 1 GPU par bloc, sans dépasser 44 CPU par nœud. Chaque compte Slurm (`simv`, `recherche`, `others`) fixe ses QOS ; un job sans association valide est refusé à la soumission.
 
 ## 4. Nombre de tâches
 
