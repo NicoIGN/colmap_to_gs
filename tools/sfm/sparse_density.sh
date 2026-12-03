@@ -50,7 +50,7 @@ blocks_record_split_source() {
 
 blocks_check_split_source() {
   local blocks="$1" source="$2" recorded=""
-  [[ "$SFM_FILTER_DENSITY" == true && -s "$blocks/manifest.json" ]] || return 0
+  [[ "${SFM_FILTER_DENSITY:-false}" == true && -s "$blocks/manifest.json" ]] || return 0
   [[ -f "$blocks/.split_source" ]] && IFS= read -r recorded < "$blocks/.split_source"
   [[ "$recorded" == "$source" ]] ||
     die "Blocs découpés depuis ${recorded:-une source inconnue} au lieu de $source (filtre de densité actif) : choisir un nouvel OUTPUT_DIR."
