@@ -22,7 +22,7 @@ from pyproj import Transformer
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "georef"))
 from georef_gps import image_gps  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sfm" / "spirula"))
-from gps_to_metric_positions import read_header_origin, to_enu  # noqa: E402
+from gps_to_metric_positions import read_header_crs, read_header_origin, to_enu, to_local_enu  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "libs" / "python"))
 from crs import epsg_code  # noqa: E402
 
@@ -169,8 +169,21 @@ def select_images(images_dir, epsg, tiles, positions=None, verbose=False, points
     return selection
 
 
+def keep_tiles_with_core_images(selection, points, tiles):
+    """Vide la sélection des dalles dont aucune image n'est dans l'emprise core (zone exportée).
+
+    Une dalle dont les images ne sont que dans la marge de calcul n'est pas calculée.
+    """
+    cores = {tile["id"]: tile["core"] for tile in tiles}
+    result = {}
+    for tile_id, paths in selection.items():
+        has_core_image = any(path.name in points and inside(points[path.name], cores[tile_id]) for path in paths)
+        result[tile_id] = paths if has_core_image else []
+    return result
+
+
 def select_from_metric(images_dir, epsg, tiles, metric_file, verbose=False, points=None):
-    """Sélection à partir de SFM_SP_METRIC_POSITIONS (ENU en mètres autour de l'origine d'en-tête), sans lire les EXIF.
+    """Sélection à partir de SFM_SP_POSITIONS (ENU en mètres autour de l'origine d'en-tête), sans lire les EXIF.
 
     Les images absentes du fichier métrique sont ignorées et comptées dans le message.
     """
@@ -184,6 +197,8 @@ def select_from_metric(images_dir, epsg, tiles, metric_file, verbose=False, poin
             continue
         name, x, y, z = line.split()
         rows[name] = (float(x), float(y), float(z))
+    crs = read_header_crs(Path(metric_file))
+    rows = {name: to_local_enu(xyz, crs, origin) for name, xyz in rows.items()}
 
     lat0, lon0, h0 = origin
     to_ecef = Transformer.from_crs("EPSG:4326", "EPSG:4978", always_xy=True)
@@ -223,7 +238,7 @@ def select_from_metric(images_dir, epsg, tiles, metric_file, verbose=False, poin
             print(f"[verbose] {path.name} METRIC enu=({east:.3f}, {north:.3f}, {up:.3f}) "
                   f"x={x:.3f} y={y:.3f} -> {hits or 'aucune dalle'}", flush=True)
     if skipped:
-        print(f"[select-images] {skipped} image(s) absente(s) de SFM_SP_METRIC_POSITIONS, ignorée(s)", flush=True)
+        print(f"[select-images] {skipped} image(s) absente(s) de SFM_SP_POSITIONS, ignorée(s)", flush=True)
     return selection
 
 
@@ -253,7 +268,7 @@ def positions_geojson(points, tiles, epsg, out_epsg=4326):
 
 
 def write_tile_metric(selection, tiles, epsg, output_dir, positions=None, global_metric=None):
-    """Écrit work/<dalle>/metric_positions.txt (SFM_SP_METRIC_POSITIONS) pour chaque dalle non vide.
+    """Écrit work/<dalle>/metric_positions.txt (SFM_SP_POSITIONS) pour chaque dalle non vide.
 
     - positions externes : repère ENU centré sur le centre de la dalle, convention de
       gps_to_metric_positions (en-tête `# origin_lat/lon/alt`, lignes `image X Y Z`).
@@ -274,12 +289,13 @@ def write_tile_metric(selection, tiles, epsg, output_dir, positions=None, global
     for tile in tiles:
         names = [path.name for path in selection[tile["id"]]]
         if not names:
+            (Path(output_dir) / tile["id"] / "metric_positions.txt").unlink(missing_ok=True)
             continue
         if positions is not None:
             x0, y0, x1, y1 = tile["core"]
             lon, lat = to_wgs84.transform((x0 + x1) / 2, (y0 + y1) / 2)
             origin = (lat, lon, 0.0)
-            lines = [f"# origin_lat {origin[0]:.9f}", f"# origin_lon {origin[1]:.9f}", f"# origin_alt {origin[2]:.3f}"]
+            lines = [f"# origin_lat {origin[0]:.9f}", f"# origin_lon {origin[1]:.9f}", f"# origin_alt {origin[2]:.3f}", "# crs local_ENU"]
             for name in names:
                 if name not in positions:
                     raise ValueError(f"{name} : absente de GRID_POSITIONS (requise pour le fichier métrique de la dalle)")
@@ -288,7 +304,7 @@ def write_tile_metric(selection, tiles, epsg, output_dir, positions=None, global
         else:
             missing = [name for name in names if name not in global_rows]
             if missing:
-                raise ValueError(f"{missing[0]} : absente de SFM_SP_METRIC_POSITIONS")
+                raise ValueError(f"{missing[0]} : absente de SFM_SP_POSITIONS")
             lines = global_header + [global_rows[name] for name in names]
         target = Path(output_dir) / tile["id"] / "metric_positions.txt"
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -298,10 +314,18 @@ def write_tile_metric(selection, tiles, epsg, output_dir, positions=None, global
 
 
 def link_selection(selection, output_dir):
-    """Crée output_dir/<tile>/images/ avec des liens symboliques vers les images retenues."""
+    """Crée output_dir/<tile>/images/ avec des liens symboliques vers les images retenues.
+
+    Les liens d'une sélection précédente qui n'est plus retenue sont supprimés (sinon une dalle
+    garde des images de marge posées par un run antérieur).
+    """
     for tile_id, paths in selection.items():
         target = Path(output_dir) / tile_id / "images"
         target.mkdir(parents=True, exist_ok=True)
+        wanted = {path.name for path in paths}
+        for stale in target.iterdir():
+            if stale.name not in wanted and stale.is_symlink():
+                stale.unlink()
         for path in paths:
             link = target / path.name
             if not link.exists():
@@ -322,7 +346,7 @@ def main():
     plan.add_argument("--output", required=True, type=Path)
     plan.add_argument("--out-crs", dest="out_crs", type=int, default=4326, help="EPSG de tiles.geojson (défaut 4326)")
     plan.add_argument("--global-metric", type=Path, default=None,
-                      help="SFM_SP_METRIC_POSITIONS : ajoute image_count à chaque dalle (sans --images)")
+                      help="SFM_SP_POSITIONS : ajoute image_count à chaque dalle (sans --images)")
     plan.add_argument("--images", type=Path, default=None,
                       help="Dossier d'images : compte les images, positions via --positions, sinon --global-metric, sinon GPS EXIF")
     plan.add_argument("--positions", type=Path, default=None, help="Positions WGS84 externes, avec --images")
@@ -337,7 +361,7 @@ def main():
     select.add_argument("--output-dir", required=True, type=Path)
     select.add_argument("--positions", type=Path, default=None, help="Positions WGS84 externes (prioritaires sur EXIF)")
     select.add_argument("--global-metric", type=Path, default=None,
-                        help="SFM_SP_METRIC_POSITIONS global, filtré par dalle si --positions est absent")
+                        help="SFM_SP_POSITIONS global, filtré par dalle si --positions est absent")
     select.add_argument("--verbose", action="store_true", help="Journal par image : source de position et dalles trouvées")
 
     args = parser.parse_args()
@@ -350,7 +374,7 @@ def main():
         if args.images is not None or global_metric is not None:
             positions = read_positions(positions_file) if positions_file else None
             if args.images is None and positions is not None:
-                raise ValueError("--positions WGS84 nécessite --images (ou passer le fichier SFM_SP_METRIC_POSITIONS)")
+                raise ValueError("--positions WGS84 nécessite --images (ou passer le fichier SFM_SP_POSITIONS)")
             points = {}
             if args.images is None:
                 selection = select_from_metric(None, args.epsg, tiles, global_metric, args.verbose, points)
@@ -381,7 +405,9 @@ def main():
         manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
         print(f"[select-images] {len(manifest['tiles'])} dalle(s), lecture des positions...", flush=True)
         positions = read_positions(args.positions) if args.positions else None
-        selection = run_selection(args.images, manifest["epsg"], manifest["tiles"], positions, args.global_metric, args.verbose)
+        points = {}
+        selection = run_selection(args.images, manifest["epsg"], manifest["tiles"], positions, args.global_metric, args.verbose, points)
+        selection = keep_tiles_with_core_images(selection, points, manifest["tiles"])
         print("[select-images] sélection faite, écriture des liens et positions...", flush=True)
         counts = link_selection(selection, args.output_dir)
         write_tile_metric(selection, manifest["tiles"], manifest["epsg"], args.output_dir,

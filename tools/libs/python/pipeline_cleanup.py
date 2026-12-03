@@ -51,6 +51,8 @@ def cleanup(workspace, final, *, protected=(), environ=None, grid_tile=False):
     for path in (*protected, *input_paths(environment)):
         path = Path(path).expanduser()
         keep.update((path.absolute(), path.resolve()))
+    # Un dossier d'entrée qui contient le workspace (ex. grille dans le dossier des images) ne protège pas son contenu.
+    keep -= set(root.parents) | set(workspace.parents)
 
     def is_protected(path):
         return any(path == saved or saved in path.parents for saved in keep)

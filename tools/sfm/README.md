@@ -121,7 +121,7 @@ correspondantes, mais ne transpose pas la politique de perte robuste Spirula.
 et transmis aussi à `ns-process-data`. Les variables `TRAIN_SP_*` / `TRAIN_NS_*`
 ne concernent pas cette préparation autonome : aucun entraînement 3DGS n'est lancé.
 
-**Positions métriques Spirula (`SFM_SP_METRIC_POSITIONS`).** Fichier texte remplaçant
+**Positions métriques Spirula (`SFM_SP_POSITIONS`).** Fichier texte remplaçant
 le GPS EXIF pour fixer l'échelle et le repère du SfM Spirula. Une ligne par image :
 `nom_image X Y Z`, avec X, Y, Z en mètres (4 champs exactement). Le nom doit correspondre
 à celui du modèle SfM : nom de fichier, avec ou sans extension, relatif au dossier
@@ -131,7 +131,7 @@ l'option est incompatible avec `SFM_SP_PAIR_MAX_DISTANCE`. Pour le produire depu
 GPS externe (événements et `.pos`), voir `spirula/gps_to_metric_positions.py`, qui
 écrit ce format et peut filtrer par bbox (`--bbox`, `--crs`, `--links-dir`).
 Le fichier commence par `# origin_lat`, `# origin_lon`, `# origin_alt` : moyenne des
-positions retenues, qui est l'origine GPS du repère. `--gauge gauge.txt` écrit alors un
+positions retenues, qui est l'origine GPS du repère. Le fichier porte aussi `# crs` : `# crs local_ENU` (défaut si absent : X Y Z en mètres ENU autour de l'origine) ou `# crs EPSG:4326` (cas courant : X = longitude, Y = latitude, Z = altitude ellipsoïdale ; `epsg:2154` ou `EPSG:2154` pour une projection, Z en hauteur absolue). Les lecteurs convertissent en ENU. `--gauge gauge.txt` écrit alors un
 `gauge.txt` au format de Spirula (`writeGauge`), lisible comme des EXIF GPS (`up`/`scale`
 = `positions`, origine et `alt_source pos`). `--check-gauge gauge.txt --output positions.txt`
 valide un `gauge.txt` existant et vérifie sa cohérence avec l'en-tête du fichier de positions.
@@ -141,15 +141,15 @@ Les tests `MetricPositionsFormatTest` de `spirula/test_sfm_spirula.py` contrôle
 **Mode `prior` (défaut, `SFM_SP_POSITIONS_MODE`).** Le backend Spirula écrit un sidecar XMP
 `<image>.xmp` à côté de chaque image lue (`spirula/positions_to_xmp.py`) : `exif:GPSLatitude`,
 `GPSLongitude`, `GPSAltitude`, `GPSAltitudeRef`. Spirula utilise alors ces positions comme a priori
-GPS pendant l'ajustement (`--metric-gps` = `SFM_SP_POSITIONS_GPS`, `horizontal` par défaut, ou `full`),
-sans `--sensor-pairs`. Ce mode demande le binaire patché (`install/spirula/patch/0002-read-xmp-sidecar-gps.patch`) :
+GPS pendant l'ajustement (`--metric-gps` = `SFM_SP_POSITIONS_GPS`, `full` par défaut, ou `horizontal`),
+sans `--sensor-pairs`. Ce mode demande le binaire patché (`install/spirula/patch/v2026.11.27/0002-read-xmp-sidecar-gps.patch`) :
 relancer `install/spirula/install_spirula.sh --clean`. Le géoréférencement final lit toujours le fichier.
 `SFM_SP_POSITIONS_MODE=gauge` rétablit `--metric-positions` (repère de sortie seul, sans a priori).
 
 **Géoréférencement après SfM (mode `positions`).** Après la production du sparse, quel que
 soit le backend (COLMAP, HLOC, Spirula…), la phase `georef`
 ([`tools/georef`](../georef/)) recale le sparse sur ce fichier si `GEOREF_GPX_FILE` est vide
-et que `SFM_SP_METRIC_POSITIONS` existe (`georef_positions.py`). Le recalage est une
+et que `SFM_SP_POSITIONS` existe (`georef_positions.py`). Le recalage est une
 similitude 3D robuste sur les centres caméra (médiane par image), avec erreur maximale
 de 20 m. Sorties : `georef/0` (sparse recalé en ENU local), `gauge.txt` à l'origine de
 l'en-tête, et `georef_stats.json` avec `"status": "georeferenced"`. Les noms d'images
@@ -201,7 +201,7 @@ modèles au niveau du parent.
 |---|---|
 | `run_standard_images.sh`, `sfm_run.sh`, `param.default.sh` | Entrée commune, cœur SfM (reprise, split, vérification), défauts |
 | `backends/` | Un script par méthode : `spirula.sh`, `colmap.sh`, `nerfstudio.sh`, `hloc.sh`, `orientations.sh`. Étapes via `SFM_BACKEND_STEP` : `recover`, `reconstruct`, `refine` (les méthodes sans objet sortent à `recover`/`refine`) |
-| `prepare_panoramax.py`, `sparse_density.sh`, `filter_sparse_density.py`, `sfm_geometry_policy.py` | Étapes partagées (préparation, filtre de densité, politique géométrique) |
+| `prepare_panoramax.py`, `sparse_density.sh`, `sparse_ground.sh`, `filter_sparse_density.py`, `sfm_geometry_policy.py` | Étapes partagées (préparation, filtre de densité, enrichissement sol expérimental, politique géométrique) |
 | `colmap_split_blocks.py`, `diagnose_colmap_models.py` | Découpage en blocs, diagnostic |
 | `spirula/` | Scripts qui appellent Spirula (`sfm_spirula.sh`, `camera_split.py`, `spirula_progress.py`) |
 | `colmap/` | Outils COLMAP seul, sans Spirula (`reconstruct.py`, `hloc_reconstruct.py`, `mvs_densify.py`, conversions d'orientations et LAS) |

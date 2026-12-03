@@ -27,7 +27,7 @@ def filter_bbox(images, bbox, epsg, margin, metric_path):
     from pyproj import CRS, Transformer
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "georef"))
-    from positions_to_geojson import enu_to_geodetic, read_header_origin
+    from positions_to_geojson import enu_to_geodetic, read_header_crs, read_header_origin, to_local_enu
 
     bounds = [float(value) for value in bbox.split(",")]
     margin = float(margin)
@@ -53,6 +53,8 @@ def filter_bbox(images, bbox, epsg, margin, metric_path):
             if not all(math.isfinite(value) for value in coordinates):
                 raise ValueError(f"Position métrique non finie : {metric_path}:{number}")
             rows[fields[0]] = coordinates
+        crs = read_header_crs(Path(metric_path))
+        rows = {name: to_local_enu(xyz, crs, origin) for name, xyz in rows.items()}
     selected = []
     skipped = 0
     for image in images:
@@ -323,7 +325,7 @@ def prepare(check=False, phase="prepare"):
         print("[BBOX] Sélection des images avant lecture de leur contenu...", flush=True)
         images = filter_bbox(images, bbox, epsg_code(os.environ.get("GEOREF_CRS", "EPSG:2154")),
                              os.environ.get("BBOX_MARGIN", "0"),
-                             os.environ.get("SFM_SP_METRIC_POSITIONS", ""))
+                             os.environ.get("SFM_SP_POSITIONS", ""))
     print(f"[images] Calcul des empreintes : 0/{len(images)}", flush=True)
     for index, image in enumerate(images, 1):
         path = Path(image[1])
@@ -368,7 +370,7 @@ def prepare(check=False, phase="prepare"):
             "bbox": bbox, "crs": normalize_crs(os.environ.get("GEOREF_CRS", "EPSG:2154")),
             "margin": os.environ.get("BBOX_MARGIN", "0"),
         }
-        metric = os.environ.get("SFM_SP_METRIC_POSITIONS", "")
+        metric = os.environ.get("SFM_SP_POSITIONS", "")
         if metric:
             record["bbox_selection"]["metric_sha256"] = file_sha256(Path(metric))
     record["gps_exif"] = gps_exif_metadata(

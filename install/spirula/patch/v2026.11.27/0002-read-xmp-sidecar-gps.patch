@@ -24,10 +24,10 @@ index a8ed33b4..7a9c85d5 100644
          // As the metric gauge reads it: a fix with no altitude sits at sea level.
          fixes[i] = Geodetic{e.lat_deg, e.lon_deg, e.alt_m};
 diff --git a/src/sfm/core/Exif.h b/src/sfm/core/Exif.h
-index 9eda5544..d5c576c7 100644
+index 9eda5544..74781bb6 100644
 --- a/src/sfm/core/Exif.h
 +++ b/src/sfm/core/Exif.h
-@@ -27,8 +27,12 @@
+@@ -27,9 +27,14 @@
  #include <cmath>
  #include <cstdint>
  #include <cstdio>
@@ -38,9 +38,11 @@ index 9eda5544..d5c576c7 100644
  #include <limits>
 +#include <stdexcept>
  #include <string>
++#include <unordered_set>
  #include <vector>
  
-@@ -382,6 +386,115 @@ inline ExifData readTiffFileExif(const std::string& path) {
+ namespace sfm {
+@@ -382,6 +387,122 @@ inline ExifData readTiffFileExif(const std::string& path) {
      return out;
  }
  
@@ -120,6 +122,12 @@ index 9eda5544..d5c576c7 100644
 +}  // namespace detail
 +
 +inline bool readSidecarGps(const std::string& image, ExifData& out) {
++    // Compte les sidecars GPS distincts lus ; le total est écrit à la fin de l'exécution.
++    static std::unordered_set<std::string> sidecars_read;
++    static const struct SidecarReport {
++        const std::unordered_set<std::string>& read;
++        ~SidecarReport() { std::fprintf(stderr, "[XMP] %zu sidecar(s) GPS lu(s)\n", read.size()); }
++    } report{sidecars_read};
 +    const size_t slash = image.find_last_of('/');
 +    const size_t dot = image.find_last_of('.');
 +    const std::string stem = (dot != std::string::npos && (slash == std::string::npos || dot > slash))
@@ -135,6 +143,7 @@ index 9eda5544..d5c576c7 100644
 +            !detail::parseXmpCoordinate(lat, lat_deg) || !detail::parseXmpCoordinate(lon, lon_deg) ||
 +            std::fabs(lat_deg) > 90 || std::fabs(lon_deg) > 180)
 +            return false;
++        sidecars_read.insert(path);
 +        out.has_gps = true;
 +        out.gps_zero = false;
 +        out.lat_deg = lat_deg;

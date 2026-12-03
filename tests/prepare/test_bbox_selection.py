@@ -28,7 +28,7 @@ class BboxSelectionTest(unittest.TestCase):
             x, y = Transformer.from_crs(4326, 2154, always_xy=True).transform(2, 48)
             env = dict(os.environ, SFM_IMAGES_DIR=str(source), OUTPUT_DIR=str(output),
                        SFM_IMAGES_RECURSIVE="false", SFM_MASKS="off", TRAIN_MASKS="off",
-                       COLMAP_METHOD="spirula", SFM_SP_METRIC_POSITIONS=str(metric),
+                       COLMAP_METHOD="spirula", SFM_SP_POSITIONS=str(metric),
                        BBOX=f"{x-10},{y-10},{x+10},{y+10}", GEOREF_CRS="EPSG:2154",
                        BBOX_MARGIN="0", PIPELINE_RESUME="true")
             script = Path(__file__).resolve().parents[2] / "tools/prepare/prepare_images.py"

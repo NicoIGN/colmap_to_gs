@@ -978,6 +978,22 @@ export function rootPlacementParts(placement) {
   return { origin, scale, columns };
 }
 
+// gauge.txt : `metric 1` et origine lat/lon présentes (repère ENU géoréférencé).
+export async function gaugeIsMetric(file) {
+  try {
+    const values = {};
+    for (const raw of (await file.text()).split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line || line.startsWith("#")) continue;
+      const [key, ...rest] = line.split(/\s+/);
+      values[key] = rest.join(" ");
+    }
+    return values.metric === "1" && "origin_lat" in values && "origin_lon" in values;
+  } catch {
+    return false;
+  }
+}
+
 export function createColmapLayer({
   app,
   setStatus,
@@ -992,6 +1008,7 @@ export function createColmapLayer({
   registerGroup,
   onBoundsChanged,
   onGauge,
+  isGeoreferenced = () => false,
   getRootPlacement,
 }) {
   const sceneColmapInfo = document.getElementById("sceneColmapInfo");
@@ -1784,6 +1801,9 @@ export function createColmapLayer({
         id,
         name: `COLMAP · ${label}`,
         compact: true,
+        getFocus: () => (model.bounds
+          ? colmapBounds([model.bounds.min, model.bounds.max], Boolean(getFlipUp?.()))
+          : null),
         children,
         onRemove: () => removeModel(id),
       });
@@ -2059,6 +2079,25 @@ export function createColmapLayer({
         true
       );
       return;
+    }
+
+    // Dans une vue géoréférencée, un sparse n'est accepté que s'il a un repère métrique (gauge.txt metric 1) :
+    // sinon il serait posé à l'identité, donc décalé.
+    if (isGeoreferenced()) {
+      const refused = [];
+      const accepted = [];
+      for (const candidate of candidates) {
+        const metric = candidate.gauge ? await gaugeIsMetric(candidate.gauge) : false;
+        (metric ? accepted : refused).push(candidate.dir || "(racine)");
+      }
+      if (refused.length) {
+        setStatus(
+          `Sparse refusé dans une vue géoréférencée (gauge.txt métrique absent ou non métrique) : ${refused.join(", ")}`,
+          true
+        );
+      }
+      if (!accepted.length) return;
+      candidates.splice(0, candidates.length, ...candidates.filter((c) => accepted.includes(c.dir || "(racine)")));
     }
 
     const shouldFrame = models.size === 0;

@@ -64,3 +64,22 @@ test("layer manager rejects duplicate identifiers", () => {
     /Couche déjà enregistrée/
   );
 });
+
+test("double-click on a layer name focuses its extent, not on its checkbox", () => {
+  const container = new Element();
+  const focused = [];
+  const manager = createLayerManager(container, { onFocus: (focus) => focused.push(focus) });
+  const extent = { min: [0, 0, 0], max: [1, 2, 3], recenter: false };
+  manager.add({ id: "gpx-1", name: "track.gpx", setVisible() {}, getFocus: () => extent });
+
+  const head = container.children[0];
+  const checkbox = head.children[0].children[0];
+  const label = head.children[0];
+  const dblclick = (target) => head.listeners.get("dblclick")({
+    target: { closest: (selector) => (target === checkbox && selector.includes("input") ? checkbox : null) },
+  });
+  dblclick(checkbox);
+  assert.equal(focused.length, 0);
+  dblclick(label);
+  assert.deepEqual(focused, [extent]);
+});

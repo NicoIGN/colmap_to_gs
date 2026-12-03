@@ -80,7 +80,7 @@ GEOREF_CRS="EPSG:2154"
 BBOX_MARGIN="30"
 ```
 
-La sélection utilise `SFM_SP_METRIC_POSITIONS` si renseigné, sinon les GPS EXIF,
+La sélection utilise `SFM_SP_POSITIONS` si renseigné, sinon les GPS EXIF,
 et inclut les images situées dans la marge. Un GPX seul ne fournit pas de position
 par image pour cette sélection. Les images non localisables sont ignorées ; le
 calcul exige un géoréférencement réussi. Cette BBOX ne découpe pas le splat final.
@@ -166,7 +166,7 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
 - `OUTPUT_DIR` : workspace de sortie, distinct et extérieur au dossier d'images. Changer d'images ou de paramètres SfM impose un nouveau workspace.
 - `BBOX` : hors grille, emprise `xmin,ymin,xmax,ymax` dans `GEOREF_CRS`. Obligatoire pour Panoramax ; optionnelle pour images, où elle sélectionne les positions des images sans découper le résultat.
 - `GEOREF_CRS` : CRS commun à `BBOX`, `GRID_BBOX` et au géoréférencement. Accepte `2154`, `epsg:2154` ou `EPSG:2154` (insensible à la casse) ; normalisé en `EPSG:2154` (défaut).
-- `BBOX_MARGIN` : marge autour de `BBOX` pour la sélection des images hors grille, dans les unités du CRS (défaut `0`). Les images sans position sont ignorées avec un avertissement ; une sélection vide échoue. Positions métriques `SFM_SP_METRIC_POSITIONS` si fournies, sinon EXIF GPS. Le géoréférencement doit réussir.
+- `BBOX_MARGIN` : marge autour de `BBOX` pour la sélection des images hors grille, dans les unités du CRS (défaut `0`). Les images sans position sont ignorées avec un avertissement ; une sélection vide échoue. Positions métriques `SFM_SP_POSITIONS` si fournies, sinon EXIF GPS. Le géoréférencement doit réussir.
 - Les anciens noms `PANORAMAX_BBOX`, `PANORAMAX_BBOX_EPSG`, `GRID_CRS`, `BBOX_CRS` et `GEOREF_EPSG` sont refusés ; utiliser respectivement `BBOX`, `GEOREF_CRS`, `GEOREF_CRS` et `GEOREF_CRS`.
 - `SPIRULA_BIN` : chemin de l'exécutable Spirula.
 - `NUM_CPUS` : threads du SfM, des masques, de l'entraînement et de la fusion.
@@ -191,7 +191,7 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
 - `SFM_CAMERA_MODEL` : force le modèle de caméra (sinon détecté : `equirectangular` pour le 360°, `opencv` sinon).
 - `SFM_CAMERA_SPLIT` : `true` relance le SfM avec une caméra par modèle si Spirula en détecte plusieurs.
 - `SFM_SP_PAIR_MAX_DISTANCE` : distance GPS maximale entre paires d'images, en mètres (vide = désactivé).
-- `SFM_SP_METRIC_POSITIONS` : fichier de positions en mètres, qui remplace les GPS EXIF pour le SfM et sert ensuite de source au géoréférencement (mode `positions`, quel que soit le backend).
+- `SFM_SP_POSITIONS` : fichier de positions en mètres, qui remplace les GPS EXIF pour le SfM et sert ensuite de source au géoréférencement (mode `positions`, quel que soit le backend).
 - `GEOREF_GPX_FILE` : trace GPX pour géoréférencer le modèle (prioritaire sur les positions et les GPS EXIF).
 - `GEOREF_CRS` : CRS commun, défini avec `BBOX` ci-dessus (`EPSG:2154` par défaut). Il exprime aussi l'origine projetée du rapport.
 

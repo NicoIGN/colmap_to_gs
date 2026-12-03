@@ -21,7 +21,7 @@ import re
 import sys
 from pathlib import Path
 
-from pyproj import Transformer
+from pyproj import Geod, Transformer
 from tqdm import tqdm
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "libs" / "python"))
 from crs import normalize_crs  # noqa: E402
@@ -169,6 +169,66 @@ def write_gauge(path: Path, origin: tuple[float, float, float]) -> None:
     )
 
 
+def read_header_crs(path: Path) -> str:
+    """CRS des coordonnées X Y Z : `# crs local_ENU` (défaut si absent) ou `# crs EPSG:2154` (toléré en minuscules)."""
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        parts = raw.split()
+        if len(parts) == 3 and parts[0] == "#" and parts[1] == "crs":
+            value = parts[2]
+            if value.lower() == "local_enu":
+                return "local_ENU"
+            return normalize_crs(value)
+    return "local_ENU"
+
+
+def read_metric_positions(path: Path):
+    """(origine, crs, {nom: (X, Y, Z)}) du fichier SFM_SP_POSITIONS, coordonnées brutes dans leur CRS."""
+    origin = read_header_origin(path)
+    if origin is None:
+        raise ValueError(f"en-tête origin_lat/origin_lon/origin_alt absent : {path}")
+    crs = read_header_crs(path)
+    positions = {}
+    for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        parts = raw.split("#", 1)[0].split()
+        if not parts:
+            continue
+        if len(parts) != 4:
+            raise ValueError(f"{path} ligne {number} : attendu `image X Y Z`")
+        if parts[0] in positions:
+            raise ValueError(f"{path} ligne {number} : {parts[0]} en double")
+        try:
+            values = tuple(float(v) for v in parts[1:])
+        except ValueError as error:
+            raise ValueError(f"{path} ligne {number} : {error}") from error
+        if not all(math.isfinite(v) for v in values):
+            raise ValueError(f"{path} ligne {number} : valeur non finie")
+        positions[parts[0]] = values
+    if not positions:
+        raise ValueError(f"aucune position dans {path}")
+    return origin, crs, positions
+
+
+def to_local_enu(xyz, crs: str, origin):
+    """Convertit (X, Y, Z) en ENU local autour de l'origine. local_ENU : inchangé. EPSG : Z = hauteur absolue."""
+    if crs == "local_ENU":
+        return tuple(float(v) for v in xyz)
+    lat0, lon0, h0 = origin
+    to_projected = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
+    geod = Geod(ellps="GRS80")
+    ox, oy = to_projected.transform(lon0, lat0)
+    # Jacobienne : déplacement projeté pour 1 m géodésique vers l'Est puis vers le Nord (échelle exacte).
+    lon_e, lat_e, _ = geod.fwd(lon0, lat0, 90.0, 1.0)
+    lon_n, lat_n, _ = geod.fwd(lon0, lat0, 0.0, 1.0)
+    e_x, e_y = to_projected.transform(lon_e, lat_e)
+    n_x, n_y = to_projected.transform(lon_n, lat_n)
+    a, b, c, d = e_x - ox, n_x - ox, e_y - oy, n_y - oy  # [[a, b], [c, d]] @ [E, N] = [dX, dY]
+    det = a * d - b * c
+    dx, dy = float(xyz[0]) - ox, float(xyz[1]) - oy
+    east = (d * dx - b * dy) / det
+    north = (-c * dx + a * dy) / det
+    return east, north, float(xyz[2]) - h0
+
+
 def read_header_origin(path: Path) -> tuple[float, float, float] | None:
     """Origine écrite en en-tête (`# origin_lat …`) du fichier de positions, sinon None."""
     values = {}
@@ -260,7 +320,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     args.output.parent.mkdir(parents=True, exist_ok=True)
     header = [f"# origin_lat {origin[0]:.9f}", f"# origin_lon {origin[1]:.9f}",
-              f"# origin_alt {origin[2]:.3f}"]
+              f"# origin_alt {origin[2]:.3f}", "# crs local_ENU"]
     args.output.write_text("\n".join(header + lines) + "\n")
     if args.gauge:
         write_gauge(args.gauge, origin)

@@ -74,13 +74,21 @@ SFM_SP_IMAGE_EXPOSURE=""
 # une ligne par image. Le nom doit correspondre à celui du modèle SfM (avec ou sans extension).
 # Remplace le GPS EXIF ; incompatible avec SFM_SP_PAIR_MAX_DISTANCE. Vide = désactivé.
 # Format décrit dans tools/sfm/README.md ; produit par tools/sfm/spirula/gps_to_metric_positions.py.
-SFM_SP_METRIC_POSITIONS=""
-# Mode d'usage de SFM_SP_METRIC_POSITIONS : prior (défaut) écrit un sidecar XMP GPS par image
-# (a priori GPS dans l'ajustement, patch install/spirula/patch/0002) ; gauge passe --metric-positions
+SFM_SP_POSITIONS=""
+# Mode d'usage de SFM_SP_POSITIONS : prior (défaut) écrit un sidecar XMP GPS par image
+# (a priori GPS dans l'ajustement, patch install/spirula/patch/v2026.11.27/0002) ; gauge passe --metric-positions
 # (repère de sortie seul). Le géoréférencement reçoit le fichier dans les deux cas.
 SFM_SP_POSITIONS_MODE="prior"
 # Mode GPS de Spirula avec SFM_SP_POSITIONS_MODE=prior : horizontal (niveau, échelle) ou full (altitude).
-SFM_SP_POSITIONS_GPS="horizontal"
+SFM_SP_POSITIONS_GPS="full"
+# EXPÉRIMENTAL : ajoute au sparse filtré des points posés sur un sol lisse et conservateur (enveloppe des points
+# bas, sans extrapolation hors de leur enveloppe convexe), avec leurs observations dans les images qui les voient.
+# Appliqué avant découpage. Voir tools/sfm/experimental/enrich_ground.py.
+SFM_GROUND_ENRICH="false"
+SFM_GROUND_DENSITY="4"       # points synthétiques par m² dans les zones sans points au-dessus du sol
+SFM_GROUND_SURFACE_MODEL="poly2"  # poly2 : polynôme de degré 2 (plan si peu d'échantillons) ; gaussian : moyenne à noyau
+SFM_GROUND_OVERSHOOT_TOLERANCE_M="0.02"  # dépassement toléré (m) des points posés au-delà de [Zmin, Zmax] des échantillons
+SFM_GROUND_MAX_CAMERA_DISTANCE_M="4"  # distance planimétrique max (m) d'un point synthétique à un centre de caméra posée
 # Nouveau OUTPUT_DIR nécessaire pour recalculer avec d'autres seuils.
 # folder : intrinsèques partagés par sous-dossier ; single : une caméra ;
 # image : intrinsèques indépendants par image.
@@ -135,9 +143,12 @@ GEOREF_VIEW_PREFIX=""
 # Origine projetée dans le rapport, PAS celui des coordonnées splat.
 # Les splats restent en ENU local, pas en grandes coordonnées Lambert-93.
 GEOREF_CRS="EPSG:2154"
-# Géoréférencement par positions (SFM_SP_METRIC_POSITIONS) : check (défaut) refuse un SfM décalé
-# de plus de 0,5 m ; align recale le SfM sur les positions. Peut venir de l'environnement.
+# Géoréférencement par positions (SFM_SP_POSITIONS) : check (défaut) refuse un SfM décalé
+# de plus de GEOREF_POSITIONS_MAX_SHIFT mètres ; fallback recale sans tolérance seulement un SfM non métrique (gauge.txt metric 0)
+# (repère non métrique) ; align recale toujours. Peut venir de l'environnement.
 GEOREF_POSITIONS_MODE="${GEOREF_POSITIONS_MODE:-check}"
+# Décalage médian maximal (mètres) toléré en check avant refus.
+GEOREF_POSITIONS_MAX_SHIFT="${GEOREF_POSITIONS_MAX_SHIFT:-0.5}"
 # Erreur maximale admise par image (mètres) pour le recalage par positions ; au-delà, l'image est un outlier, retiré en align.
 GEOREF_POSITIONS_MAX_ERROR="${GEOREF_POSITIONS_MAX_ERROR:-5}"
 # false : bloquer si ambigu ou erreur normalisée > 0.08.

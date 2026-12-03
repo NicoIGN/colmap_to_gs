@@ -252,33 +252,6 @@ case "$warp_spherical" in
   ""|true|false) ;;
   *) die "TRAIN_SP_WARP_SPHERICAL doit être vide, true ou false." ;;
 esac
-if [[ -z "$growth_factor" ]]; then
-  # Spirula grows at multiples of 100 strictly after 500 and before the stop.
-  growth_estimate="$(LC_ALL=C awk \
-    -v total="$num_iterations" \
-    -v stop_iter="${refine_stop_iter:-14000}" \
-    -v stop_tail="${refine_stop_num_iter:-2500}" \
-    -v fraction="${min_init_fraction:-0.1}" 'BEGIN {
-      if (fraction <= 0) exit 1
-      if (fraction > 1) fraction = 1
-      stop = total - stop_tail
-      if (stop_iter > stop) stop = stop_iter
-      if (stop > total) stop = total
-      last = int((stop - 1) / 100) * 100
-      cycles = int((last - 600) / 100) + 1
-      if (cycles <= 0) exit 2
-      raw = exp(log(1 / fraction) / cycles)
-      factor = raw
-      if (factor < 1.001) factor = 1.001
-      if (factor > 1.05) factor = 1.05
-      printf "%.12f %.12f %d %d %.12g\n", factor, raw, cycles, stop, fraction
-    }')" || die "Estimation TRAIN_SP_GROWTH_FACTOR impossible : fraction initiale > 0 et au moins un cycle de croissance requis ; définir un facteur explicite ou modifier le calendrier."
-  read -r growth_factor growth_raw growth_cycles growth_stop growth_fraction <<< "$growth_estimate"
-  log "TRAIN_SP_GROWTH_FACTOR estimé : $growth_factor ($growth_cycles cycles avant le pas $growth_stop ; fraction initiale supposée $growth_fraction du budget)."
-  if awk -v x="$growth_raw" 'BEGIN { exit !(x < 1.001 || x > 1.05) }'; then
-    echo "[AVERTISSEMENT] Facteur théorique $growth_raw borné à $growth_factor ; l'arrivée au plafond à l'arrêt de croissance n'est pas garantie." >&2
-  fi
-fi
 case "$mask_mode" in
   ignore|empty) ;;
   *) die "--mask-mode attend ignore ou empty" ;;
@@ -344,6 +317,34 @@ done
 if [[ -n "$splats_per_image" ]]; then
   cap_max="$("$python_bin" "$script_dir/../splat_budget.py" \
     --sparse "$sparse_dir" --cap-max "$cap_max" --splats-per-image "$splats_per_image")"
+fi
+
+if [[ -z "$growth_factor" ]]; then
+  # Spirula grows at multiples of 100 strictly after 500 and before the stop.
+  growth_estimate="$(LC_ALL=C awk \
+    -v total="$num_iterations" \
+    -v stop_iter="${refine_stop_iter:-14000}" \
+    -v stop_tail="${refine_stop_num_iter:-2500}" \
+    -v fraction="${min_init_fraction:-0.1}" 'BEGIN {
+      if (fraction <= 0) exit 1
+      if (fraction > 1) fraction = 1
+      stop = total - stop_tail
+      if (stop_iter > stop) stop = stop_iter
+      if (stop > total) stop = total
+      last = int((stop - 1) / 100) * 100
+      cycles = int((last - 600) / 100) + 1
+      if (cycles <= 0) exit 2
+      raw = exp(log(1 / fraction) / cycles)
+      factor = raw
+      if (factor < 1.001) factor = 1.001
+      if (factor > 1.05) factor = 1.05
+      printf "%.12f %.12f %d %d %.12g\n", factor, raw, cycles, stop, fraction
+    }')" || die "Estimation TRAIN_SP_GROWTH_FACTOR impossible : fraction initiale > 0 et au moins un cycle de croissance requis ; définir un facteur explicite ou modifier le calendrier."
+  read -r growth_factor growth_raw growth_cycles growth_stop growth_fraction <<< "$growth_estimate"
+  log "TRAIN_SP_GROWTH_FACTOR estimé : $growth_factor ($growth_cycles cycles avant le pas $growth_stop ; fraction initiale supposée $growth_fraction du budget ; plafond effectif ${cap_max:-non borné})."
+  if awk -v x="$growth_raw" 'BEGIN { exit !(x < 1.001 || x > 1.05) }'; then
+    echo "[AVERTISSEMENT] Facteur théorique $growth_raw borné à $growth_factor ; l'arrivée au plafond à l'arrêt de croissance n'est pas garantie." >&2
+  fi
 fi
 
 mkdir -p "$output_dir"
@@ -617,6 +618,11 @@ for name in rigs frames; do
     cp "$sparse_dir/$name.$model_ext" "$output_dir/sparse/0/$name.$model_ext"
   fi
 done
+
+# Repère du géoréférencement : sans lui, le bloc entraîné n'est pas recalable dans une vue géoréférencée.
+if [[ -f "$sparse_dir/gauge.txt" ]]; then
+  cp "$sparse_dir/gauge.txt" "$output_dir/sparse/0/gauge.txt"
+fi
 
 if [[ -f "$sparse_dir/image_membership.json" ]]; then
   cp "$sparse_dir/image_membership.json" "$output_dir/image_membership.json"

@@ -222,6 +222,9 @@ export function createCityJsonLayer({ app, setStatus, getFlipUp, getGeoref, getS
       id,
       name,
       visible: true,
+      getFocus: () => (child.bounds
+        ? colmapBounds([child.bounds.min, child.bounds.max], Boolean(getFlipUp?.()))
+        : null),
       children: [
         {
           name: "Toits",

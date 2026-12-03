@@ -1,5 +1,16 @@
-export function createLayerManager(container) {
+// getFocus() renvoie { min, max, recenter } en repère scène, ou null. recenter = true : pas d'emprise (splats),
+// la vue se recentre sur le point sans changer de cadrage.
+export function createLayerManager(container, { onFocus } = {}) {
   const layers = new Map();
+
+  // Double-clic sur une ligne : clics sur case ou bouton exclus (ils modifient la couche).
+  function bindFocus(element, layer) {
+    element.addEventListener("dblclick", (event) => {
+      if (event.target.closest("input, button")) return;
+      const focus = layer.getFocus?.() ?? null;
+      if (focus) onFocus?.(focus);
+    });
+  }
 
   function makeToggle(name, visible, onChange, className = "check") {
     const label = document.createElement("label");
@@ -51,6 +62,7 @@ export function createLayerManager(container) {
         const head = document.createElement("div");
         head.className = "layer-head";
         head.append(master, makeRemoveButton(layer));
+        bindFocus(head, layer);
         group.appendChild(head);
 
         const options = document.createElement("div");
@@ -62,11 +74,13 @@ export function createLayerManager(container) {
             render();
           });
           if (!child.setHighlight) {
+            bindFocus(toggle, layer);
             options.appendChild(toggle);
             continue;
           }
           const row = document.createElement("div");
           row.className = "layer-option";
+          bindFocus(row, layer);
           const button = document.createElement("button");
           button.type = "button";
           button.className = "highlight-btn";
@@ -93,6 +107,7 @@ export function createLayerManager(container) {
           }),
           makeRemoveButton(layer)
         );
+        bindFocus(head, layer);
         container.appendChild(head);
       }
     }
@@ -106,9 +121,9 @@ export function createLayerManager(container) {
   }
 
   return {
-    add({ id, name, visible = true, setVisible, onRemove }) {
+    add({ id, name, visible = true, setVisible, onRemove, getFocus }) {
       if (layers.has(id)) throw new Error(`Couche déjà enregistrée : ${id}`);
-      const layer = { id, name, visible, setVisible, onRemove };
+      const layer = { id, name, visible, setVisible, onRemove, getFocus };
       layers.set(id, layer);
       render();
       return () => {
@@ -118,7 +133,7 @@ export function createLayerManager(container) {
         }
       };
     },
-    addGroup({ id, name, children, visible = true, compact = false, onRemove }) {
+    addGroup({ id, name, children, visible = true, compact = false, onRemove, getFocus }) {
       if (layers.has(id)) throw new Error(`Couche déjà enregistrée : ${id}`);
       const group = {
         id,
@@ -126,6 +141,7 @@ export function createLayerManager(container) {
         visible,
         compact,
         onRemove,
+        getFocus,
         children: children.map((child) => ({
           ...child,
           visible: child.visible ?? true,

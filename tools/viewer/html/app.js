@@ -12,6 +12,7 @@ import { createMemoryWatchdog } from "./viewer/memory.js";
 import { createCollisionSystem } from "./viewer/collision.js";
 import { createGifRecorder } from "./viewer/gif.js";
 import { createNavigationSystem } from "./viewer/navigation.js";
+import { createCompass } from "./viewer/compass.js";
 import { createMeasurementSystem } from "./viewer/measurement.js";
 import { createSceneTools } from "./viewer/scene-tools.js";
 import { splatPlacement } from "./viewer/splat-alignment.js";
@@ -21,7 +22,8 @@ import { isImageFileName } from "./viewer/colmap-images.js";
 import { createLayerManager } from "./viewer/layers.js";
 import { createGpsLayer } from "./viewer/gps-layer.js";
 import { createLidarLayer } from "./viewer/lidar-layer.js";
-import { findPivotAtPixel, findVertexAtPixel } from "./viewer/pivot.js";
+import { findFarthestAxisDepth, findPivotAtPixel, findVertexAtPixel } from "./viewer/pivot.js";
+import { fitDistanceToPoints } from "./viewer/point-fit.js";
 import { createFeaturePanel } from "./viewer/feature-panel.js";
 import { setOverlayOcclusion } from "./viewer/overlay-depth.js";
 import { createGpkgLayer, DEFAULT_WIRE_COLOR } from "./viewer/gpkg-layer.js";
@@ -110,6 +112,7 @@ let pivotSerial = 0;
 let picking = false;
 
 let navigation = null;
+let compass = null;
 let collision = null;
 let gifRecorder = null;
 let measurement = null;
@@ -259,7 +262,7 @@ function updateKeyboardHelp() {
       "Clic droit-glisser : déplacement latéral · " +
       "Ctrl + clic droit-glisser : regarder sur place · " +
       "Clic milieu-glisser : déplacement latéral · " +
-      "Ctrl + clic gauche-glisser : zoom sur une zone (vers le bas = zoom, vers le haut = dézoom) · " +
+      "Ctrl + clic gauche-glisser : zoom sur les points 3D du rectangle · " +
       "Molette : avancer/reculer · Maj + clic : mesurer · R : cadrer";
   }
 }
@@ -408,6 +411,7 @@ function syncCamera() {
   camera.lookAt(target);
   camera.updateMatrixWorld(true);
   updateClipping();
+  compass?.update(navigation?.getNorthScreenAngle() ?? 0);
 
   if (!cameraEntity) return;
 
@@ -627,6 +631,8 @@ function applyFreeBounds(box, bounds, frame) {
       sceneCenter.set(0, 0, 0);
       sceneRadius = 1;
     }
+  } else {
+    computeSceneBounds();
   }
   refreshUI();
 }
@@ -641,6 +647,62 @@ function keepPivotOnCenter(previousCenter, previousTarget) {
   target.add(delta);
   camera.position.add(delta);
   syncCamera();
+}
+
+// Double-clic sur une couche : recadrage sur son emprise (vue 3D, orientation conservée),
+// ou recentrage seul pour un splat, qui n'a pas d'emprise.
+function focusOnLayer(focus) {
+  if (!navigation) return;
+  navigation.clearNavigation();
+  if (focus.recenter) {
+    navigation.recenterTarget(new THREE.Vector3(...focus.min));
+    return;
+  }
+  navigation.fitToView(new THREE.Box3(
+    new THREE.Vector3(...focus.min),
+    new THREE.Vector3(...focus.max)
+  ));
+}
+
+// Emprise d'un splat : extent de metadata.json (repère du splat, transformé par son entité) si présente,
+// sinon centre moyen seul (recentrage).
+function splatFocus(layer) {
+  if (layer.extent) return splatExtentBox(layer);
+  return splatCentroid(layer);
+}
+
+function splatExtentBox(layer) {
+  const m = layer.entity.getWorldTransform().data;
+  const { min, max } = layer.extent;
+  const min3 = [Infinity, Infinity, Infinity];
+  const max3 = [-Infinity, -Infinity, -Infinity];
+  for (const x of [min[0], max[0]]) for (const y of [min[1], max[1]]) for (const z of [min[2], max[2]]) {
+    const p = [
+      m[0] * x + m[4] * y + m[8] * z + m[12],
+      m[1] * x + m[5] * y + m[9] * z + m[13],
+      m[2] * x + m[6] * y + m[10] * z + m[14],
+    ];
+    for (let axis = 0; axis < 3; axis++) {
+      min3[axis] = Math.min(min3[axis], p[axis]);
+      max3[axis] = Math.max(max3[axis], p[axis]);
+    }
+  }
+  return { min: min3, max: max3, recenter: false };
+}
+
+// Centre moyen des centres d'un splat dans le repère de la vue.
+function splatCentroid(layer) {
+  const points = worldSplatCenters(layer);
+  const count = points.length / 3;
+  if (!count) return null;
+  const center = [0, 0, 0];
+  for (let i = 0; i < points.length; i += 3) {
+    center[0] += points[i];
+    center[1] += points[i + 1];
+    center[2] += points[i + 2];
+  }
+  const mean = center.map((value) => value / count);
+  return { min: mean, max: mean, recenter: true };
 }
 
 // Centres d'un splat dans le repère de la vue (même transformation que son entité).
@@ -716,21 +778,21 @@ function getVisibleSceneCenter() {
   return percentileBox(coordinates, new THREE.Box3()).getCenter(new THREE.Vector3());
 }
 
+// Cadrage de la scène : union de tous les calques (splats, emprises métadonnées, COLMAP, LiDAR, données filaires, CityJSON).
 function computeSceneBounds() {
   const valid = gatherSplatCoordinates(splatLayers)[0].length;
-
-  if (!splatLayers.length && hasFreeData()) {
-    sceneBox.makeEmpty();
-    for (const box of [colmapBox, lidarBox, wireBox]) {
-      if (!box.isEmpty()) sceneBox.union(box);
-    }
-  } else if (!valid) {
-    sceneBox.set(
-      new THREE.Vector3(-1, -1, -1),
-      new THREE.Vector3(1, 1, 1)
-    );
-  } else {
-    percentileBox(gatherSplatCoordinates(splatLayers), sceneBox);
+  sceneBox.makeEmpty();
+  if (valid) percentileBox(gatherSplatCoordinates(splatLayers), sceneBox);
+  for (const layer of splatLayers) {
+    if (!layer.extent) continue;
+    const { min, max } = splatExtentBox(layer);
+    sceneBox.union(new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max)));
+  }
+  for (const box of [colmapBox, lidarBox, wireBox]) {
+    if (!box.isEmpty()) sceneBox.union(box);
+  }
+  if (sceneBox.isEmpty()) {
+    sceneBox.set(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1));
   }
 
   sceneBox.getCenter(sceneCenter);
@@ -808,6 +870,7 @@ async function loadSceneInternal(source, name, { append = false } = {}) {
       name: `${name} (${count.toLocaleString("fr-FR")} splats)`,
       setVisible(visible) { entity.enabled = visible; },
       onRemove: () => removeSplatLayer(newLayer),
+      getFocus: () => splatFocus(newLayer),
     });
     splatLayers.push(newLayer);
     cityLayer?.refreshNearSplats();
@@ -1008,6 +1071,9 @@ async function appendSceneWithGeoref(file, georefFile) {
   if (hasReference) {
     try {
       layer.alignment = await sceneTools.attachSplatReference(georefFile);
+      if (/metadata\.json$/i.test(georefFile.name)) {
+        layer.extent = JSON.parse(await georefFile.text()).extent ?? null;
+      }
       applySplatPlacement(layer);
     } catch (error) {
       await removeSplatLayer(layer);
@@ -1277,6 +1343,40 @@ function currentColmapPlacement() {
   return colmapPlacement;
 }
 
+// Profondeur du point le plus éloigné dans l'axe de vue, tous calques confondus (splats, COLMAP, LiDAR,
+// GeoPackage, CityJSON, trace GPS). Sans point dans le disque central, la recherche couvre tout l'écran ;
+// retourne null si aucun point n'est visible.
+function getViewAxisDepth() {
+  if (!canvas || !cameraEntity) return null;
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  camera.updateMatrixWorld(true);
+  const sources = [
+    ...splatLayers
+      .filter((layer) => layer.entity.enabledInHierarchy)
+      .map((layer) => ({
+        positions: layer.centers,
+        matrix: layer.entity.getWorldTransform().data,
+      })),
+    ...collectPivotSources(),
+  ];
+  const track = sceneTools?.getGpsTrack?.();
+  if (track?.pointsWorld?.length) {
+    sources.push({
+      positions: Float32Array.from(track.pointsWorld.flatMap((p) => [p.x, p.y, p.z])),
+      matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    });
+  }
+  const viewCamera = {
+    matrix: camera.matrixWorld.elements,
+    fov: camera.fov,
+    horizontalFov: false,
+  };
+  const size = { width: rect.width, height: rect.height };
+  return findFarthestAxisDepth({ sources, camera: viewCamera, ...size }) ??
+    findFarthestAxisDepth({ sources, camera: viewCamera, ...size, radiusRatio: Infinity });
+}
+
 function collectPivotSources() {
   const layers = [lidarLayer, colmapLayer, gpkgLayer, cityLayer];
   return layers.flatMap((layer) =>
@@ -1287,6 +1387,63 @@ function collectPivotSources() {
       attributes: source.attributes,
     }))
   );
+}
+
+// Zoom sur un rectangle : recadre la caméra (orientation conservée) pour que les points 3D
+// retenus (splats, COLMAP, LiDAR, GPKG, CityJSON) remplissent la vue. isInside(point) teste le rectangle.
+function fitViewToPointsInside(isInside) {
+  camera.updateMatrixWorld(true);
+  const coordinates = [[], [], []];
+  const point = new THREE.Vector3();
+  const sources = [
+    ...splatLayers.map((layer) => ({
+      positions: layer.centers,
+      matrix: layer.entity.getWorldTransform().data,
+    })),
+    ...collectPivotSources(),
+  ];
+  for (const source of sources) {
+    const m = new THREE.Matrix4().fromArray(source.matrix);
+    const count = source.positions.length / 3;
+    for (let i = 0; i < count; i++) {
+      point.set(
+        source.positions[i * 3],
+        source.positions[i * 3 + 1],
+        source.positions[i * 3 + 2]
+      ).applyMatrix4(m);
+      if (!Number.isFinite(point.x + point.y + point.z) || !isInside(point)) continue;
+      coordinates[0].push(point.x);
+      coordinates[1].push(point.y);
+      coordinates[2].push(point.z);
+    }
+  }
+  if (!coordinates[0].length) return false;
+
+  // percentileBox trie les tableaux : on lui passe des copies pour garder les triplets alignés.
+  const center = percentileBox(coordinates.map((values) => values.slice()), new THREE.Box3())
+    .getCenter(new THREE.Vector3());
+  const q = camera.quaternion;
+  const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
+  const distance = fitDistanceToPoints(
+    coordinates,
+    center,
+    {
+      forward,
+      right: new THREE.Vector3(1, 0, 0).applyQuaternion(q),
+      up: new THREE.Vector3(0, 1, 0).applyQuaternion(q),
+    },
+    {
+      fovDeg: camera.fov,
+      aspect: camera.aspect,
+      zoom: camera.zoom,
+      minDistance: Math.max(sceneRadius, 1e-3) * 1e-4,
+    }
+  );
+  if (!distance) return false;
+  target.copy(center);
+  camera.position.copy(center).addScaledVector(forward, -distance);
+  syncCamera();
+  return true;
 }
 
 async function selectPointInView(key, button) {
@@ -1893,7 +2050,7 @@ async function initialize() {
   $("splatPoints").addEventListener("change", () => setSplatPointsMode($("splatPoints").checked));
   $("colmapOcclusion").addEventListener("change", applyOverlayOcclusion);
   $("facadeNearSplats").addEventListener("change", () => cityLayer?.setFacadeNearSplats($("facadeNearSplats").checked));
-    layerManager = createLayerManager($("layerList"));
+    layerManager = createLayerManager($("layerList"), { onFocus: focusOnLayer });
 
     cameraEntity = new pc.Entity("Camera");
     cameraEntity.addComponent("camera", {
@@ -1942,6 +2099,7 @@ async function initialize() {
       getSceneRadius: () => sceneRadius,
       getSceneCenter: getVisibleSceneCenter,
       getSceneBox: () => sceneBox,
+      fitToPoints: fitViewToPointsInside,
       getCanNavigate: canNavigate,
       getCanDefineVertical: canDefineVertical,
       getPrincipalAxis,
@@ -1973,8 +2131,15 @@ async function initialize() {
       requestGifCapture,
       selectPointInView,
       selectPivotAt: selectPivotAtPixel,
+      getViewAxisDepth,
       pickImageAt: pickImageAtPixel,
       setStatus,
+    });
+
+    compass = createCompass({
+      container,
+      onReset: () => navigation?.setTopDownNorthUp(),
+      onYaw: (dx) => navigation?.yawFromCompass(dx),
     });
 
     sceneTools = createSceneTools({
@@ -2064,6 +2229,7 @@ async function initialize() {
         app,
         setStatus,
         getRootPlacement: currentColmapPlacement,
+        isGeoreferenced: () => Boolean(sceneTools?.getGeoref?.()),
         getSceneRadius: () => sceneRadius,
         getFlipUp: () => $("flipUp").checked,
         getViewerPosition: () => camera.position.toArray(),

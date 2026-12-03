@@ -1,7 +1,7 @@
 # Phase de géoréférencement optionnelle, appelée après le SfM et avant le filtrage, le découpage et l'entraînement.
 # Requiert repo_root, PYTHON_BIN, OUTPUT_DIR, GEOREF_*, COLMAP_USE_MVS et die.
 #
-# Modes : gpx si GEOREF_GPX_FILE est défini ; positions si SFM_SP_METRIC_POSITIONS existe ;
+# Modes : gpx si GEOREF_GPX_FILE est défini ; positions si SFM_SP_POSITIONS existe ;
 # exif si GEOREF_FROM_EXIF=true et des coordonnées EXIF existent ; none sinon.
 # Le mode est figé dans $OUTPUT_DIR/.georef_mode ; le changer exige un nouvel OUTPUT_DIR.
 # Sortie commune : $OUTPUT_DIR/georef/0.
@@ -9,7 +9,7 @@
 georef_resolved_mode() {
   if [[ -n "$GEOREF_GPX_FILE" ]]; then
     echo gpx
-  elif [[ -n "$SFM_SP_METRIC_POSITIONS" && -f "$SFM_SP_METRIC_POSITIONS" ]]; then
+  elif [[ -n "$SFM_SP_POSITIONS" && -f "$SFM_SP_POSITIONS" ]]; then
     echo positions
   elif [[ "$GEOREF_FROM_EXIF" == true && -f "$OUTPUT_DIR/inputs.json" ]] &&
        "$PYTHON_BIN" -c 'import json, sys
@@ -27,6 +27,11 @@ georef_stored_mode() {
   else
     echo none
   fi
+}
+
+# Repère du sparse : gauge écrit les centres dans le repère des positions ; prior (Spirula) les centre sur ses images.
+georef_sparse_origin() {
+  if [[ "${SFM_SP_POSITIONS_MODE:-prior}" == gauge ]]; then echo positions; else echo registered-mean; fi
 }
 
 georef_check_mode() {
@@ -58,8 +63,8 @@ georef_run() {
       ;;
     positions)
       "$PYTHON_BIN" "$repo_root/tools/georef/georef_positions.py" --sparse "$input" --output "$output" \
-        --positions "$SFM_SP_METRIC_POSITIONS" --crs "$GEOREF_CRS" --mode "$GEOREF_POSITIONS_MODE" \
-        --max-error "$GEOREF_POSITIONS_MAX_ERROR"
+        --positions "$SFM_SP_POSITIONS" --crs "$GEOREF_CRS" --mode "$GEOREF_POSITIONS_MODE" \
+        --max-error "$GEOREF_POSITIONS_MAX_ERROR" --max-shift "$GEOREF_POSITIONS_MAX_SHIFT" --sparse-origin "$(georef_sparse_origin)"
       "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$output"
       ;;
   esac
@@ -80,8 +85,8 @@ georef_check() {
       ;;
     positions)
       "$PYTHON_BIN" "$repo_root/tools/georef/georef_positions.py" --sparse "$input" \
-        --positions "$SFM_SP_METRIC_POSITIONS" --crs "$GEOREF_CRS" --mode check \
-        --max-error "$GEOREF_POSITIONS_MAX_ERROR"
+        --positions "$SFM_SP_POSITIONS" --crs "$GEOREF_CRS" --mode check \
+        --max-error "$GEOREF_POSITIONS_MAX_ERROR" --max-shift "$GEOREF_POSITIONS_MAX_SHIFT" --sparse-origin "$(georef_sparse_origin)"
       ;;
   esac
 }
@@ -93,7 +98,7 @@ georef_export() {
     gpx) "$PYTHON_BIN" "$repo_root/tools/georef/georeference.py" export ;;
     exif | positions)
       source=georef/0/gps_positions.json
-      [[ "$(georef_stored_mode)" == exif ]] || source="$SFM_SP_METRIC_POSITIONS"
+      [[ "$(georef_stored_mode)" == exif ]] || source="$SFM_SP_POSITIONS"
       "$PYTHON_BIN" - "$OUTPUT_DIR/georef/0/georef_stats.json" "$OUTPUT_DIR" "$splat" "$source" <<'PY'
 import json, sys
 from pathlib import Path

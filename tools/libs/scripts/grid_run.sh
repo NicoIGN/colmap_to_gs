@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Mode GRID des lanceurs launch_images_to_3dgs.sh et launch_panoramax_to_3dgs.sh (--grid).
 # Sourcé, pas exécuté. Local par défaut ; --slurm soumet un job tableau Slurm (une tâche gpu:1 par
-# dalle, au plus NUM_GPUS tâches simultanées). Chaque tâche relance le lanceur avec --tile INDEX.
+# dalle, au plus NUM_GPUS tâches simultanées). Chaque tâche relance le lanceur avec --tile ID.
 #
 # Chaque dalle est une exécution indépendante du pipeline (images ou Panoramax), calculée avec
 # une marge puis clippée à l'emprise de la dalle. Sorties : GRID_OUTPUT_DIR/splats/<dalle>.splat,
@@ -12,11 +12,34 @@ source "$(dirname -- "${BASH_SOURCE[0]}")/pipeline_config.sh"
 source "$(dirname -- "${BASH_SOURCE[0]}")/pipeline_slurm.sh"
 source "$(dirname -- "${BASH_SOURCE[0]}")/../../export/export.sh"
 
+# Valide la configuration avec les mêmes contrôles que les lanceurs mono-dalle, avant toute soumission Slurm.
+# Chaque validation tourne dans un sous-shell : un échec affiche les erreurs puis arrête la soumission.
+grid_validate_config() {
+  local repo_root="$1" grid_source="$2" config="$3"
+  case "$grid_source" in
+    images)
+      (
+        source "$repo_root/tools/libs/common.sh"
+        load_config "$config" ""
+      ) || die "Configuration invalide : aucune tâche Slurm soumise."
+      ;;
+    panoramax)
+      (
+        source "$repo_root/tools/libs/scripts/pipeline_config.sh"
+        load_pipeline_defaults "$repo_root" panoramax
+        source "$config"
+        source "$repo_root/tools/panoramax/validate_config.sh"
+        GRID_VALIDATE=true validate_config slurm
+      ) || die "Configuration invalide : aucune tâche Slurm soumise."
+      ;;
+  esac
+}
+
 # grid_run REPO_ROOT SOURCE CONFIG [--plan-only] [--merge-only] [--redo] [--slurm]
 # SOURCE : panoramax | images.
 grid_run() {
   local repo_root="$1" grid_source="$2" config plan_only=false redo=false slurm=false tile=""
-  local merge_only=false
+  local merge_only=false phase=""
   shift 2
   [[ $# -ge 1 ]] || die "CONFIG requis avec --grid."
   config="$(resolve_path "$1")"
@@ -26,8 +49,10 @@ grid_run() {
       --plan-only) plan_only=true ;;
       --merge-only) merge_only=true ;;
       --redo) redo=true ;;
+      --phase) [[ $# -ge 2 && -n "$2" ]] || die "--phase : étape attendue."
+        phase="$2"; shift ;;
       --slurm) slurm=true ;;
-      --tile) [[ $# -ge 2 && "$2" =~ ^[0-9]+$ ]] || die "--tile : indice de dalle entier attendu."
+      --tile) [[ $# -ge 2 && "$2" =~ ^tile_[0-9]{3}_[0-9]{3}$ ]] || die "--tile : identifiant de dalle attendu (ex. tile_009_008)."
         tile="$2"; shift ;;
       *) die "Option inconnue avec --grid : $1" ;;
     esac
@@ -37,6 +62,7 @@ grid_run() {
   if [[ "$merge_only" == true ]]; then
     [[ "$grid_source" == images ]] || die "--merge-only est réservé au mode GRID images."
     [[ "$redo" != true ]] || die "--merge-only et --redo sont incompatibles."
+    [[ -z "$phase" ]] || die "--merge-only et --phase sont incompatibles."
   fi
 
   load_pipeline_defaults "$repo_root" libs
@@ -52,7 +78,7 @@ grid_run() {
     panoramax)
       [[ -z "${BBOX+x}" ]] || die "Mode GRID panoramax : retirer BBOX de la configuration ; utiliser GRID_BBOX pour l'emprise globale."
       [[ -z "${GRID_POSITIONS:-}" ]] || die "Mode GRID panoramax : les positions viennent de l'EXIF ; GRID_POSITIONS n'est pas utilisé."
-      [[ -z "${SFM_SP_METRIC_POSITIONS:-}" ]] || die "Mode GRID panoramax : SFM_SP_METRIC_POSITIONS global n'est pas compatible avec les dalles ; les positions viennent de l'EXIF."
+      [[ -z "${SFM_SP_POSITIONS:-}" ]] || die "Mode GRID panoramax : SFM_SP_POSITIONS global n'est pas compatible avec les dalles ; les positions viennent de l'EXIF."
       ;;
     images) reject_panoramax_params
       [[ -z "${BBOX+x}" ]] || die "Mode GRID images : retirer BBOX ; utiliser GRID_BBOX pour l'emprise globale."
@@ -67,6 +93,7 @@ grid_run() {
     [[ -n "${SLURM_PARTITION:-}" ]] || die "--slurm : SLURM_PARTITION est vide ; le renseigner dans la configuration."
     [[ -n "${SLURM_MEMORY:-}" ]] || die "--slurm : SLURM_MEMORY est vide ; le renseigner dans la configuration."
     [[ -n "${SLURM_TIME_LIMIT:-}" ]] || die "--slurm : SLURM_TIME_LIMIT est vide ; le renseigner dans la configuration."
+    grid_validate_config "$repo_root" "$grid_source" "$config"
   fi
 
   local grid_py="$repo_root/tools/grid/grid_tiles.py"
@@ -90,25 +117,25 @@ grid_run() {
     return 0
   fi
 
-  [[ -z "$tile" || "$slurm" != true ]] || die "--tile et --slurm sont incompatibles."
   if [[ -n "$tile" ]]; then
-    (( tile < ${#tile_lines[@]} )) || die "--tile : indice $tile hors plage (0 à $(( ${#tile_lines[@]} - 1 )))."
+    printf '%s\n' "${tile_lines[@]}" | cut -f1 | grep -qx "$tile" || die "--tile : dalle $tile absente du manifest."
     NUM_GPUS=1
   fi
 
   if [[ "$slurm" == true ]]; then
-    grid_submit "$repo_root" "$grid_source" "$config" "$log_dir" "$redo" "${#tile_lines[@]}" "$manifest" "$work_dir" "$merge_only"
+    grid_submit "$repo_root" "$grid_source" "$config" "$log_dir" "$redo" "${#tile_lines[@]}" "$manifest" "$work_dir" "$merge_only" "$tile" "$phase"
     return 0
   fi
 
   # Listes d'images par dalle, faites une seule fois avant les workers (la soumission Slurm les fait dans grid-prep).
-  if [[ "$grid_source" == images && -z "$tile" && "$merge_only" != true ]]; then
+  if [[ "$grid_source" == images && "$merge_only" != true ]]; then
     python3 "$grid_py" select-images --manifest "$manifest" --images "$SFM_IMAGES_DIR" --output-dir "$work_dir" \
-      ${GRID_POSITIONS:+--positions "$GRID_POSITIONS"} ${SFM_SP_METRIC_POSITIONS:+--global-metric "$SFM_SP_METRIC_POSITIONS"}
+      ${GRID_POSITIONS:+--positions "$GRID_POSITIONS"} ${SFM_SP_POSITIONS:+--global-metric "$SFM_SP_POSITIONS"}
   fi
 
   local pipeline_args=()
   [[ "$redo" != true ]] || pipeline_args=(--redo)
+  [[ -z "$phase" ]] || pipeline_args+=(--phase "$phase")
   [[ "$merge_only" != true ]] || pipeline_args=(--phase merge)
 
   grid_run_tile() {
@@ -125,7 +152,7 @@ grid_run() {
       return 0
     fi
     if [[ "$grid_source" == images && "$merge_only" != true && -z "$(ls -A "$tile_dir/images" 2>/dev/null)" ]]; then
-      echo "[WARN] $id : aucune image dans l'emprise de calcul, dalle ignorée"
+      echo "[WARN] $id : aucune image dans la dalle (ou seulement dans la marge), dalle non calculée"
       return 0
     fi
 
@@ -133,7 +160,7 @@ grid_run() {
     # Fichier métrique propre à la dalle (images seulement) : utilisé par Spirula et par le géoréférencement.
     local metric_line="" panoramax_lines=""
     if [[ "$grid_source" == images && -f "$tile_dir/metric_positions.txt" ]]; then
-      metric_line="SFM_SP_METRIC_POSITIONS=\"$tile_dir/metric_positions.txt\""
+      metric_line="SFM_SP_POSITIONS=\"$tile_dir/metric_positions.txt\""
     fi
     if [[ "$grid_source" == panoramax ]]; then
       panoramax_lines="BBOX=\"$cx0,$cy0,$cx1,$cy1\"
@@ -162,6 +189,10 @@ EOF
       --input "$run_dir/$id.splat" --output "$splat_out" --format splat \
       --georef "$run_dir/$id.metadata.json" --crs "$GEOREF_CRS" \
       --bbox "$x0,$y0,$x1,$y1" --overwrite || return 1
+    if [[ ! -f "$splat_out" ]]; then
+      echo "[SKIP] $id : aucun splat dans la dalle après découpage, rien exporté"
+      return 0
+    fi
     "${PYTHON_BIN:-python3}" "$repo_root/tools/libs/python/pipeline_report.py" merge-grid \
       --workspace "$tile_dir" --output "$splat_dir/$id.pipeline_report.json" || return 1
     cleanup_pipeline_artifacts "$tile_dir" "$splat_out" true || return 1
@@ -178,8 +209,8 @@ EOF
       export CUDA_VISIBLE_DEVICES="$worker"
       for index in "${!tile_lines[@]}"; do
         (( index % NUM_GPUS == worker )) || continue
-        [[ -z "$tile" || "$index" == "$tile" ]] || continue
         IFS=$'\t' read -r id x0 y0 x1 y1 cx0 cy0 cx1 cy1 <<< "${tile_lines[$index]}"
+        [[ -z "$tile" || "$id" == "$tile" ]] || continue
         mkdir -p "$work_dir/$id"
         echo "[START] $id (GPU $worker) : log $work_dir/$id/tile.log" | tee -a "$log_dir/grid.log"
         if grid_run_tile "$id" "$x0" "$y0" "$x1" "$y1" "$cx0" "$cy0" "$cx1" "$cy1" > "$work_dir/$id/tile.log" 2>&1; then
@@ -204,10 +235,10 @@ EOF
 }
 
 # Job Slurm en tableau : une tâche par dalle (gpu:1), au plus NUM_GPUS tâches simultanées.
-# Chaque tâche relance le lanceur --grid --tile <indice> en local dans son allocation.
+# Chaque tâche relance le lanceur --grid --tile <identifiant de dalle> en local dans son allocation.
 grid_submit() {
   local repo_root="$1" grid_source="$2" config="$3" log_dir="$4" redo="$5" tiles="$6" manifest="$7" work_dir="$8"
-  local merge_only="${9:-false}"
+  local merge_only="${9:-false}" only_tile="${10:-}" only_phase="${11:-}"
   local launcher="$repo_root/scripts/launch_${grid_source}_to_3dgs.sh" gres="gpu:1" cmd
   command -v sbatch >/dev/null || die "sbatch introuvable."
   [[ -z "${SLURM_GPU_TYPE:-}" ]] || gres="gpu:$SLURM_GPU_TYPE:1"
@@ -217,7 +248,13 @@ grid_submit() {
   printf -v cmd '%sbash %q %q --grid' "$cmd" "$launcher" "$config"
   [[ "$redo" != true ]] || cmd+=" --redo"
   [[ "$merge_only" != true ]] || cmd+=" --merge-only"
-  cmd+=' --tile "$SLURM_ARRAY_TASK_ID"'
+  [[ -z "$only_phase" ]] || printf -v cmd '%s --phase %q' "$cmd" "$only_phase"
+  if [[ -n "$only_tile" ]]; then
+    printf -v cmd '%s --tile %q' "$cmd" "$only_tile"
+    tiles=1
+  else
+    cmd+=' --tile "$(python3 '"$(printf %q "$repo_root/tools/grid/grid_tiles.py")"' tiles --manifest '"$(printf %q "$manifest")"' | sed -n "$((SLURM_ARRAY_TASK_ID + 1))p" | cut -f1)"'
+  fi
 
   local common=(--parsable --nodes=1 --ntasks=1 --export=ALL "--partition=$SLURM_PARTITION"
     "--mem=$SLURM_MEMORY" "--time=$SLURM_TIME_LIMIT" "--chdir=$PWD")
@@ -231,7 +268,7 @@ grid_submit() {
     printf -v select_cmd 'python3 %q select-images --manifest %q --images %q --output-dir %q' \
       "$repo_root/tools/grid/grid_tiles.py" "$manifest" "$SFM_IMAGES_DIR" "$work_dir"
     [[ -z "${GRID_POSITIONS:-}" ]] || printf -v select_cmd '%s --positions %q' "$select_cmd" "$GRID_POSITIONS"
-    [[ -z "${SFM_SP_METRIC_POSITIONS:-}" ]] || printf -v select_cmd '%s --global-metric %q' "$select_cmd" "$SFM_SP_METRIC_POSITIONS"
+    [[ -z "${SFM_SP_POSITIONS:-}" ]] || printf -v select_cmd '%s --global-metric %q' "$select_cmd" "$SFM_SP_POSITIONS"
     printf -v prep_cmd 'export PYTHONUNBUFFERED=1; '
     [[ -z "${SLURM_ENV_SETUP:-}" ]] || printf -v prep_cmd '%s. %q; ' "$prep_cmd" "$SLURM_ENV_SETUP"
     prep_cmd+="$select_cmd"

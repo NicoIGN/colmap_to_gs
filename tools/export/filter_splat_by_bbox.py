@@ -200,6 +200,17 @@ def filter_file(args):
         means, scales, quats = gaussian_batch(data, args.format, start, stop)
         keep[start:stop] = inside_mask(means, scales, quats, to_projected, args.sigma, box, z_range)
 
+    kept = int(keep.sum())
+    if kept == 0:
+        # Aucun splat dans la boîte : rien n'est exporté (une sortie d'une exécution précédente est retirée).
+        output.unlink(missing_ok=True)
+        metadata_path.unlink(missing_ok=True)
+        return dict(
+            input=str(source), output=None, format=args.format, epsg=epsg, georef_type=ref["type"],
+            bbox=box, zmin=args.zmin, zmax=args.zmax, sigma=args.sigma, total=count, kept=0,
+            removed=count, written=False,
+        )
+
     if args.format == "splat":
         write_records(output, data, keep, batch_size=args.batch_size)
     else:
@@ -208,7 +219,7 @@ def filter_file(args):
     report = dict(
         input=str(source), output=str(output), format=args.format, epsg=epsg,
         georef_type=ref["type"], bbox=box, zmin=args.zmin, zmax=args.zmax,
-        sigma=args.sigma, total=count, kept=int(keep.sum()), removed=int(count - keep.sum()),
+        sigma=args.sigma, total=count, kept=kept, removed=int(count - kept), written=True,
     )
     metadata = build_metadata(output, "filter_splat_by_bbox", stats)
     metadata["filter"] = {key: report[key] for key in (

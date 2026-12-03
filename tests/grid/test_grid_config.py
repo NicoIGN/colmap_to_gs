@@ -164,6 +164,24 @@ class GridConfigTest(unittest.TestCase):
                       (root / "output/grid/work/tile_000_000/tile.log").read_text())
         self.assertFalse((root / "training_called").exists())
 
+    def test_slurm_single_tile_submits_one_task_with_its_identifier(self):
+        def prepare(root):
+            (root / "images").mkdir()
+            sbatch = root / "sbatch"
+            sbatch.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" >> "{root / "submitted"}"\necho 123\n')
+            sbatch.chmod(0o755)
+
+        result, root = self.run_grid(
+            "images", self.merge_config()
+            + 'SLURM_PARTITION=test\nPATH="$(dirname -- "${BASH_SOURCE[0]}"):$PATH"\n',
+            "--merge-only", "--slurm", "--tile", "tile_000_000", prepare=prepare,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        submitted = (root / "submitted").read_text()
+        self.assertIn("--array=0-0%1", submitted)
+        self.assertIn("--tile tile_000_000", submitted)
+        self.assertNotIn("SLURM_ARRAY_TASK_ID", submitted)
+
     def test_slurm_merge_only_skips_preparation_and_forwards_option(self):
         def prepare(root):
             (root / "images").mkdir()
@@ -179,7 +197,8 @@ class GridConfigTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         submitted = (root / "submitted").read_text()
         self.assertIn("--merge-only", submitted)
-        self.assertIn('--tile "$SLURM_ARRAY_TASK_ID"', submitted)
+        self.assertIn('--tile "$(python3 ', submitted)
+        self.assertIn('sed -n "$((SLURM_ARRAY_TASK_ID + 1))p"', submitted)
         self.assertNotIn("grid-prep", submitted)
 
     def test_merge_only_preserves_rejection_of_different_model_frames(self):
@@ -289,7 +308,7 @@ class GridConfigTest(unittest.TestCase):
             "panoramax",
             'GEOREF_CRS=32631\nGRID_BBOX="450000,5400000,450100,5400100"\n'
             'PANORAMAX_QUALITY=invalid\n',
-            "--tile", "0",
+            "--tile", "tile_000_000",
         )
         self.assertNotEqual(result.returncode, 0)
         tile = root / "output/grid/work/tile_000_000"

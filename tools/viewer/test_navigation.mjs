@@ -4,6 +4,7 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 
 const source = (await readFile(new URL("./html/viewer/navigation.js", import.meta.url), "utf8"))
+  .replace('import { northAxis, northScreenAngleDeg } from "./compass.js";', "")
   .replace('import * as THREE from "three";', `
     const THREE = {
       MathUtils: { degToRad: (degrees) => degrees * Math.PI / 180 },
@@ -372,4 +373,17 @@ test("selection zoom clamps to the canvas and ignores tiny or degenerate selecti
   assert.equal(selectionZoom({ x: 100, y: 50 }, { x: 800, y: 50 }, viewport), null);
   assert.equal(selectionZoom({ x: 0, y: 0 }, { x: 100, y: 100 },
     { ...viewport, width: 0 }), null);
+});
+
+test("boussole : le nord est +Y projeté sur le plan horizontal, et l'aiguille suit l'écran", async () => {
+  const { northAxis, northScreenAngleDeg } = await import("./html/viewer/compass.js");
+  const north = northAxis({ x: 0, y: 0, z: 1 });
+  assert.deepEqual(north, { x: 0, y: 1, z: 0 });
+  // Axe principal incliné : le nord reste horizontal (perpendiculaire à l'axe).
+  const tilted = northAxis({ x: 0, y: 1, z: 1 });
+  assert.ok(Math.abs(tilted.y + tilted.z) < 1e-12);
+  // Vue de dessus, X écran = X monde, Y écran = Y monde : nord vers le haut → 0°.
+  assert.equal(northScreenAngleDeg({ x: 0, y: 1, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }), 0);
+  // Nord vers la droite de l'écran → 90°.
+  assert.equal(northScreenAngleDeg({ x: 1, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }), 90);
 });

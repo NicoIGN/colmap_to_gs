@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { northAxis, northScreenAngleDeg } from "./compass.js";
 
 export function selectionZoom(start, end, viewport) {
   const x0 = Math.max(0, Math.min(viewport.width, start.x - viewport.left));
@@ -18,11 +19,27 @@ export function selectionZoom(start, end, viewport) {
   };
 }
 
+export function selectionContains(camera, box, viewport) {
+  const minX = box.left, maxX = box.left + box.width;
+  const minY = box.top, maxY = box.top + box.height;
+  const view = new THREE.Vector3();
+  const ndc = new THREE.Vector3();
+  return (point) => {
+    view.copy(point).applyMatrix4(camera.matrixWorldInverse);
+    if (view.z >= 0) return false;
+    ndc.copy(view).applyMatrix4(camera.projectionMatrix);
+    const x = viewport.left + (ndc.x + 1) / 2 * viewport.width;
+    const y = viewport.top + (1 - ndc.y) / 2 * viewport.height;
+    return x >= minX && x <= maxX && y >= minY && y <= maxY;
+  };
+}
+
 export function createNavigationSystem({
   canvas,
   camera,
   target,
   inputBindings = {},
+  fitToPoints,
   getSceneRadius,
   getSceneCenter,
   getSceneBox,
@@ -40,6 +57,7 @@ export function createNavigationSystem({
   requestGifCapture,
   selectPointInView,
   selectPivotAt,
+  getViewAxisDepth = () => null,
   pickImageAt,
   setStatus,
 }) {
@@ -118,21 +136,13 @@ export function createNavigationSystem({
     drag.overlay?.remove();
 
     if (commitZoom && drag.mode === "zoom" && getCanNavigate()) {
-      const box = selectionZoom(drag.start, drag, canvas.getBoundingClientRect());
+      const rect = canvas.getBoundingClientRect();
+      const box = selectionZoom(drag.start, drag, rect);
       if (!box) {
         setStatus("Zone trop petite pour zoomer : tracez un rectangle plus grand.");
+      } else if (!fitToPoints?.(selectionContains(camera, box, rect))) {
+        setStatus("Aucun point 3D dans la zone tracée.");
       } else {
-        const distance = camera.position.distanceTo(target);
-        const halfHeight = distance * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / camera.zoom;
-        const delta = new THREE.Vector3(box.x * halfHeight * camera.aspect, box.y * halfHeight, 0)
-          .applyQuaternion(camera.quaternion);
-        target.add(delta);
-        camera.position.add(delta);
-        // Glisser vers le bas : zoom avant ; vers le haut : dézoom.
-        const zoomIn = drag.y > drag.start.y;
-        const factor = zoomIn ? box.scale : 1 / box.scale;
-        camera.position.sub(target).multiplyScalar(factor).add(target);
-        syncCamera();
         requestGifCapture();
       }
     }
@@ -296,6 +306,17 @@ export function createNavigationSystem({
     axis.normalize();
     const roll = new THREE.Quaternion().setFromAxisAngle(axis, angle);
     camera.up.applyQuaternion(roll).normalize();
+    camera.lookAt(target);
+    camera.updateMatrixWorld(true);
+  }
+
+  // Centre d'orbite : point le plus éloigné dans l'axe de vue, pris au début de la rotation.
+  // Le centre reste sur l'axe, donc l'orientation de la vue ne change pas.
+  function setOrbitCenterFromView() {
+    const depth = getViewAxisDepth();
+    if (depth === null) return;
+    const forward = camera.getWorldDirection(new THREE.Vector3());
+    target.copy(camera.position).addScaledVector(forward, depth);
     camera.lookAt(target);
     camera.updateMatrixWorld(true);
   }
@@ -523,14 +544,60 @@ export function createNavigationSystem({
     setStatus(`${axis} vertical · vue conservée.`);
   }
 
-  function recenterTarget() {
+  // Vue de dessus : caméra sur l'axe principal au-dessus de la cible, nord en haut de l'écran.
+  function setTopDownNorthUp() {
+    if (!getCanNavigate()) return;
+
+    clearNavigation();
+
+    if (isRotationLocked()) {
+      setStatus("Orientation verrouillée : la vue de dessus n'est pas disponible.", true);
+      return;
+    }
+
+    const axis = getPrincipalAxis().clone().normalize();
+    const north = northAxis(axis);
+    if (!north) return;
+
+    const offset = camera.position.clone().sub(target);
+    const distance = offset.length();
+    if (distance < 1e-12) return;
+
+    const sign = offset.dot(axis) < 0 ? -1 : 1;
+
+    camera.position.copy(target).addScaledVector(axis, sign * distance);
+    camera.up.set(north.x, north.y, north.z);
+
+    syncCamera();
+    requestGifCapture();
+    setStatus("Vue de dessus, nord en haut.");
+  }
+
+  // Angle du nord à l'écran (0 = haut), pour l'aiguille de la boussole.
+  function getNorthScreenAngle() {
+    const north = northAxis(getPrincipalAxis().clone().normalize());
+    if (!north) return 0;
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    return northScreenAngleDeg(north, right, up);
+  }
+
+  // Glisser sur la boussole : rotation autour de l'axe principal (0,01 rad par pixel).
+  function yawFromCompass(dx) {
+    if (!getCanNavigate() || !dx) return;
+    rotateAroundAxis(getPrincipalAxis().clone().normalize(), -dx * 0.01);
+    syncCamera();
+    requestGifCapture();
+  }
+
+  function recenterTarget(center = getSceneCenter()) {
     if (!getCanNavigate()) return;
 
     clearNavigation();
 
     const offset = camera.position.clone().sub(target);
 
-    target.copy(getSceneCenter());
+    target.copy(center);
     camera.position.copy(target).add(offset);
 
     syncCamera();
@@ -697,6 +764,10 @@ export function createNavigationSystem({
       } else if (drag.mode === "centerOrbit") {
         if (drag.pivotReady) orbitScene(dx, dy, true);
       } else if (drag.mode === "orbit") {
+        if (!drag.orbitCenterSet) {
+          drag.orbitCenterSet = true;
+          setOrbitCenterFromView();
+        }
         orbitScene(dx, dy);
       } else if (drag.mode === "look") {
         orbitLook(-dx * 0.005, -dy * 0.005);
@@ -1041,7 +1112,9 @@ export function createNavigationSystem({
     dollyToCursor,
     fitToView,
     setView,
-    recenterTarget,
+    setTopDownNorthUp,
+    getNorthScreenAngle,
+    yawFromCompass,    recenterTarget,
     frame,
   };
 }

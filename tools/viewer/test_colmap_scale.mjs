@@ -30,7 +30,7 @@ globalThis.testPlayCanvas = {
   Mesh: class { setPositions() {} setColors() {} update() {} destroy() {} },
   MeshInstance: class {},
 };
-const { cameraFrustumDepth, colmapPointPixels, thickenLineSegments, colmapBounds, createColmapLayer, rootPlacementParts, equirectToCubeAtlas, coversViewCenter, rayFrustumEntry, rayHitsFarFace, rayBoxHit, alignCubeToView, panoramaSphere, panoramaCube } = await import(
+const { cameraFrustumDepth, colmapPointPixels, thickenLineSegments, colmapBounds, createColmapLayer, gaugeIsMetric, rootPlacementParts, equirectToCubeAtlas, coversViewCenter, rayFrustumEntry, rayHitsFarFace, rayBoxHit, alignCubeToView, panoramaSphere, panoramaCube } = await import(
   `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`
 );
 delete globalThis.testPlayCanvas;
@@ -335,4 +335,11 @@ test("the COLMAP ENU sparse is posed with the same linear map as the LAZ (rotati
   const expected = [0, 1, 2].map((r) => origin[r] + linear[r][0] * p[0] + linear[r][1] * p[1] + linear[r][2] * p[2]);
   mapped.forEach((v, r) => assert.ok(Math.abs(v - expected[r]) < 1e-9, `axe ${r} : ${v} ≠ ${expected[r]}`));
   assert.deepEqual(rootPlacementParts(null).origin, [0, 0, 0]);
+});
+
+test("gauge.txt is accepted for a georeferenced view only when metric and placed", async () => {
+  const gauge = (text) => ({ text: async () => text });
+  assert.equal(await gaugeIsMetric(gauge("oriented 1\nmetric 1\norigin_lat 48.8\norigin_lon 2.3\n")), true);
+  assert.equal(await gaugeIsMetric(gauge("oriented 1\nmetric 0\norigin_lat 48.8\norigin_lon 2.3\n")), false);
+  assert.equal(await gaugeIsMetric(gauge("metric 1\n")), false);
 });

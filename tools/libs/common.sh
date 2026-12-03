@@ -133,13 +133,14 @@ load_config() {
   GEOREF_GPX_FILE="${GEOREF_GPX_FILE:-}"
   GEOREF_FROM_EXIF="${GEOREF_FROM_EXIF:-true}"
   if [[ -n "${BBOX:-}" && "$GEOREF_FROM_EXIF" != true &&
-        -z "${GEOREF_GPX_FILE:-}" && -z "${SFM_SP_METRIC_POSITIONS:-}" ]]; then
+        -z "${GEOREF_GPX_FILE:-}" && -z "${SFM_SP_POSITIONS:-}" ]]; then
     die "BBOX exige un géoréférencement : activer GEOREF_FROM_EXIF ou fournir des positions métriques ou un GPX."
   fi
   GEOREF_VIEW_PREFIX="${GEOREF_VIEW_PREFIX:-}"
   GEOREF_CRS="${GEOREF_CRS:-EPSG:2154}"
   GEOREF_ALLOW_UNCERTAIN="${GEOREF_ALLOW_UNCERTAIN:-false}"
   GEOREF_POSITIONS_MODE="${GEOREF_POSITIONS_MODE:-check}"
+  GEOREF_POSITIONS_MAX_SHIFT="${GEOREF_POSITIONS_MAX_SHIFT:-0.5}"
   GEOREF_POSITIONS_MAX_ERROR="${GEOREF_POSITIONS_MAX_ERROR:-5}"
   SFM_MASKS="${SFM_MASKS:-on}"
   TRAIN_MASKS="${TRAIN_MASKS:-on}"
@@ -288,9 +289,11 @@ load_config() {
     config_error "Nerfstudio : utiliser TRAIN_MASKS_BACKEND=segmentation avec Mask2Former ou SegFormer."
   fi
   config_choice GEOREF_ALLOW_UNCERTAIN "$GEOREF_ALLOW_UNCERTAIN" 'true|false'
-  config_choice GEOREF_POSITIONS_MODE "$GEOREF_POSITIONS_MODE" 'check|align'
+  config_choice GEOREF_POSITIONS_MODE "$GEOREF_POSITIONS_MODE" 'check|fallback|align'
   awk -v x="$GEOREF_POSITIONS_MAX_ERROR" 'BEGIN { exit !(x ~ /^[0-9]+([.][0-9]+)?$/ && x + 0 > 0) }' ||
     config_error "GEOREF_POSITIONS_MAX_ERROR='$GEOREF_POSITIONS_MAX_ERROR' doit être un nombre strictement positif (mètres)."
+  awk -v x="$GEOREF_POSITIONS_MAX_SHIFT" 'BEGIN { exit !(x ~ /^[0-9]+([.][0-9]+)?$/ && x + 0 > 0) }' ||
+    config_error "GEOREF_POSITIONS_MAX_SHIFT='$GEOREF_POSITIONS_MAX_SHIFT' doit être un nombre strictement positif (mètres)."
   config_choice GEOREF_FROM_EXIF "$GEOREF_FROM_EXIF" 'true|false'
   config_crs GEOREF_CRS "$GEOREF_CRS"
   if [[ -n "$GEOREF_GPX_FILE" ]]; then
@@ -301,6 +304,12 @@ load_config() {
   config_choice TRAIN_MASKS "$TRAIN_MASKS" 'on|off'
   config_choice MASKS_ACCEPT_LICENSE "$MASKS_ACCEPT_LICENSE" 'true|false'
   config_choice TRAIN_CLEAN "$TRAIN_CLEAN" 'true|false'
+  config_choice SFM_GROUND_ENRICH "$SFM_GROUND_ENRICH" 'true|false'
+  config_choice SFM_GROUND_SURFACE_MODEL "$SFM_GROUND_SURFACE_MODEL" 'poly2|gaussian'
+  awk -v x="$SFM_GROUND_OVERSHOOT_TOLERANCE_M" 'BEGIN { exit !(x ~ /^[0-9]+([.][0-9]+)?$/) }' ||
+    config_error "SFM_GROUND_OVERSHOOT_TOLERANCE_M='$SFM_GROUND_OVERSHOOT_TOLERANCE_M' doit être un nombre positif (mètres)."
+  awk -v x="$SFM_GROUND_MAX_CAMERA_DISTANCE_M" 'BEGIN { exit !(x ~ /^[0-9]+([.][0-9]+)?$/ && x + 0 > 0) }' ||
+    config_error "SFM_GROUND_MAX_CAMERA_DISTANCE_M='$SFM_GROUND_MAX_CAMERA_DISTANCE_M' doit être un nombre strictement positif (mètres)."
   config_choice TRAIN_MASKS_MODE "$TRAIN_MASKS_MODE" 'auto|ignore|empty'
   if [[ -n "$IMAGE_MASK" && "$TRAIN_MASKS" == off && "$TRAIN_MASKS_MODE" == auto ]]; then
     TRAIN_MASKS_MODE=ignore

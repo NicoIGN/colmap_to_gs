@@ -109,7 +109,7 @@ class MetricPositionsFormatTest(unittest.TestCase):
                 "290762.6659 48.880204265 2.351204295 54.294 0 0 0 0 0 0 0 0 0\n"
                 "290762.9992 48.880204268 2.351204239 54.294 0 0 0 0 0 0 0 0 0\n"
             )
-            output = root / "SFM_SP_METRIC_POSITIONS.txt"
+            output = root / "SFM_SP_POSITIONS.txt"
             result = subprocess.run(
                 [sys.executable, str(converter), "--events", str(root / "events.txt"),
                  "--pos", str(root / "traj.pos"), "--images-dir", str(images),
@@ -141,7 +141,7 @@ class MetricPositionsFormatTest(unittest.TestCase):
             (root / "events.txt").write_text("29020 290762.3325332\n")
             (root / "traj.pos").write_text("290762.3325 48.880204272 2.351204386 54.294 0 0 0\n"
                                            "290762.9992 48.880204268 2.351204239 54.294 0 0 0\n")
-            output = root / "SFM_SP_METRIC_POSITIONS.txt"
+            output = root / "SFM_SP_POSITIONS.txt"
             gauge = root / "gauge.txt"
             base = [sys.executable, str(converter), "--events", str(root / "events.txt"),
                     "--pos", str(root / "traj.pos"), "--images-dir", str(images), "--output", str(output)]

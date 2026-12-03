@@ -6,6 +6,7 @@ source "$repo_root/tools/export/export.sh"
 source "$repo_root/tools/libs/scripts/redo.sh"
 source "$repo_root/tools/georef/georef.sh"
 source "$repo_root/tools/sfm/sparse_density.sh"
+source "$repo_root/tools/sfm/sparse_ground.sh"
 
 usage() {
   echo "Usage : bash scripts/local/images_to_3dgs.sh CONFIG [--images DIR] [--validate-only] [--phase all|prepare|mask-setup|mask-sfm|mask-train|train-block|merge] [--block INDEX] [--redo]"
@@ -41,7 +42,7 @@ elif [[ -n "$block" ]]; then
   die "--block nécessite --phase train-block."
 fi
 if [[ "$redo" == true ]]; then
-  redo_check_phase "$phase"
+  redo_check_full_phase "$phase"
 fi
 command -v "$PYTHON_BIN" >/dev/null || die "Python introuvable : $PYTHON_BIN"
 lidar_pipeline_hook preflight
@@ -246,11 +247,20 @@ prepare() {
   fi
   "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$OUTPUT_DIR" --partition prepare
   if [[ ! -s "$blocks/manifest.json" ]]; then
+    if [[ "$SFM_GROUND_ENRICH" == true ]]; then
+      set_stage "enrichissement sol expérimental"
+    fi
+    sparse_ground_stage "$sparse" "$OUTPUT_DIR/sparse_ground"
+    sparse="$ground_sparse"
     set_stage "découpage COLMAP"
     "$PYTHON_BIN" "$repo_root/tools/sfm/colmap_split_blocks.py" \
       --input "$sparse" --output "$blocks" --num-blocks "$SPLIT_NUM_BLOCKS" \
       --overlap-max-fraction "$SPLIT_OVERLAP_MAX_FRACTION" --export-binary
     blocks_record_split_source "$blocks" "$sparse"
+  elif [[ "$SFM_GROUND_ENRICH" == true && -d "$OUTPUT_DIR/sparse_ground" ]] &&
+       "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$OUTPUT_DIR/sparse_ground" >/dev/null 2>&1; then
+    # Reprise : réutiliser sparse_ground seulement s'il est un modèle COLMAP valide.
+    sparse="$OUTPUT_DIR/sparse_ground"
   fi
   blocks_check_split_source "$blocks" "$sparse"
   "$PYTHON_BIN" - "$blocks/manifest.json" "$SPLIT_NUM_BLOCKS" <<'PY'
@@ -269,6 +279,10 @@ PY
 }
 
 if [[ "$phase" == all || "$phase" == prepare ]]; then
+  if [[ "$redo" == true ]]; then
+    set_stage "nettoyage SfM et entraînement (masques conservés)"
+    redo_clean_prepare_outputs "$OUTPUT_DIR" "$EXPORT_SPLAT_NAME"
+  fi
   prepare
 elif [[ "$phase" == mask-setup ]]; then
   set_stage "préparation des entrées pour les masques"

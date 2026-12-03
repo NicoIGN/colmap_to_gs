@@ -69,6 +69,42 @@ class GeorefPositionsTest(unittest.TestCase):
         for name, target in zip(names, self.target):
             np.testing.assert_allclose(centers[name], target, atol=1e-6)
 
+    def test_epsg_header_positions_are_converted_to_local_enu(self):
+        from pyproj import Geod, Transformer
+        from tools.sfm.spirula.gps_to_metric_positions import read_metric_positions, to_local_enu
+        lat0, lon0 = self.origin[0], self.origin[1]
+        geod = Geod(ellps="GRS80")
+        east_lon, east_lat, _ = geod.fwd(lon0, lat0, 90.0, 100.0)
+        lon, lat, _ = geod.fwd(east_lon, east_lat, 0.0, 50.0)
+        to_lambert = Transformer.from_crs("EPSG:4326", "EPSG:2154", always_xy=True)
+        x, y = to_lambert.transform(lon, lat)
+        path = self.root / "positions_epsg.txt"
+        path.write_text(f"# origin_lat {lat0}\n# origin_lon {lon0}\n# origin_alt {self.origin[2]}\n"
+                        f"# crs epsg:2154\np0.jpg {x} {y} {self.origin[2] + 3.0}\n")
+        origin, crs, raw = read_metric_positions(path)
+        self.assertEqual(crs, "EPSG:2154")
+        east, north, up = to_local_enu(raw["p0.jpg"], crs, origin)
+        self.assertLess(abs(east - 100.0), 0.05)
+        self.assertLess(abs(north - 50.0), 0.05)
+        self.assertAlmostEqual(up, 3.0, places=6)
+
+    def test_geographic_header_positions_are_converted_to_local_enu(self):
+        from pyproj import Geod
+        from tools.sfm.spirula.gps_to_metric_positions import read_metric_positions, to_local_enu
+        lat0, lon0 = self.origin[0], self.origin[1]
+        geod = Geod(ellps="GRS80")
+        east_lon, east_lat, _ = geod.fwd(lon0, lat0, 90.0, 100.0)
+        lon, lat, _ = geod.fwd(east_lon, east_lat, 0.0, 50.0)
+        path = self.root / "positions_wgs84.txt"
+        path.write_text(f"# origin_lat {lat0}\n# origin_lon {lon0}\n# origin_alt {self.origin[2]}\n"
+                        f"# crs EPSG:4326\np0.jpg {lon} {lat} {self.origin[2] + 3.0}\n")
+        origin, crs, raw = read_metric_positions(path)
+        self.assertEqual(crs, "EPSG:4326")
+        east, north, up = to_local_enu(raw["p0.jpg"], crs, origin)
+        self.assertLess(abs(east - 100.0), 0.01)
+        self.assertLess(abs(north - 50.0), 0.01)
+        self.assertAlmostEqual(up, 3.0, places=6)
+
     def test_sparse_is_aligned_on_positions_and_gauge_is_written(self):
         sparse, output = self.root / "sparse", self.root / "georef"
         write_sparse(sparse, self.local)
@@ -84,6 +120,78 @@ class GeorefPositionsTest(unittest.TestCase):
         sparse = self.root / "sparse"
         write_sparse(sparse, self.target)
         run(sparse, None, self.write_positions(self.target), 2154, 20.0)
+
+    def test_spirula_frame_centred_on_registered_images_is_accepted_with_registered_mean(self):
+        sparse = self.root / "sparse"
+        write_sparse(sparse, self.target - self.target.mean(axis=0))
+        positions = self.write_positions(self.target)
+        with self.assertRaisesRegex(ValueError, "décalé de"):
+            run(sparse, None, positions, 2154, 20.0)
+        with contextlib.redirect_stdout(io.StringIO()):
+            run(sparse, None, positions, 2154, 20.0, sparse_origin="registered-mean")
+        output = self.root / "georef_spirula"
+        with contextlib.redirect_stdout(io.StringIO()):
+            run(sparse, output, positions, 2154, 20.0, mode="align", sparse_origin="registered-mean")
+        aligned = pycolmap.Reconstruction(str(output))
+        centers = np.array([aligned.images[i + 1].projection_center() for i in range(len(self.local))])
+        np.testing.assert_allclose(centers, self.target, atol=1e-6)
+
+    def test_check_accepted_registered_mean_sfm_is_written_in_enu_frame(self):
+        sparse, output = self.root / "sparse", self.root / "georef_check"
+        write_sparse(sparse, self.target - self.target.mean(axis=0))
+        with contextlib.redirect_stdout(io.StringIO()):
+            run(sparse, output, self.write_positions(self.target), 2154, 20.0, sparse_origin="registered-mean")
+        aligned = pycolmap.Reconstruction(str(output))
+        centers = np.array([aligned.images[i + 1].projection_center() for i in range(len(self.local))])
+        np.testing.assert_allclose(centers, self.target, atol=1e-6)
+        self.assertEqual(check_gauge(output / "gauge.txt", self.origin), [])
+
+    def write_gauge_metric(self, sparse, metric):
+        (sparse / "gauge.txt").write_text(f"oriented 1\nmetric {metric}\n")
+
+    def test_fallback_realigns_non_metric_sfm_without_tolerance(self):
+        sparse, output = self.root / "sparse", self.root / "georef"
+        write_sparse(sparse, self.target + [1.0, 0.0, 0.0])
+        self.write_gauge_metric(sparse, 0)
+        with contextlib.redirect_stdout(io.StringIO()):
+            run(sparse, output, self.write_positions(self.target), 2154, 20.0, mode="fallback")
+        stats = json.loads((output / "georef_stats.json").read_text())
+        self.assertTrue(stats["fallback_applied"])
+        self.assertFalse(stats["metric_frame"])
+        aligned = pycolmap.Reconstruction(str(output))
+        centers = np.array([aligned.images[i + 1].projection_center() for i in range(len(self.local))])
+        np.testing.assert_allclose(centers, self.target, atol=1e-6)
+        self.assertEqual(check_gauge(output / "gauge.txt", self.origin), [])
+        self.assertIn("metric 1", (output / "gauge.txt").read_text())
+
+    def test_fallback_still_rejects_shifted_metric_sfm(self):
+        sparse, output = self.root / "sparse", self.root / "georef"
+        write_sparse(sparse, self.target + [1.0, 0.0, 0.0])
+        self.write_gauge_metric(sparse, 1)
+        with self.assertRaisesRegex(ValueError, "décalé de 1.00 m"):
+            run(sparse, output, self.write_positions(self.target), 2154, 20.0, mode="fallback")
+        self.assertFalse(output.exists())
+
+    def test_fallback_without_gauge_behaves_like_check(self):
+        sparse, output = self.root / "sparse", self.root / "georef"
+        write_sparse(sparse, self.target + [1.0, 0.0, 0.0])
+        with self.assertRaisesRegex(ValueError, "décalé de"):
+            run(sparse, output, self.write_positions(self.target), 2154, 20.0, mode="fallback")
+
+    def test_check_accepts_small_yaw_about_cluster_far_from_enu_origin(self):
+        sparse = self.root / "sparse"
+        angle = np.radians(0.8)
+        yaw = np.array([[np.cos(angle), -np.sin(angle), 0], [np.sin(angle), np.cos(angle), 0], [0, 0, 1]])
+        centred = self.target - self.target.mean(axis=0)
+        write_sparse(sparse, centred @ yaw)
+        with contextlib.redirect_stdout(io.StringIO()):
+            run(sparse, None, self.write_positions(self.target), 2154, 20.0, sparse_origin="registered-mean")
+
+    def test_check_accepts_shift_below_configured_max_shift(self):
+        sparse = self.root / "sparse"
+        write_sparse(sparse, self.target + [1.0, 0.0, 0.0])
+        with contextlib.redirect_stdout(io.StringIO()):
+            run(sparse, None, self.write_positions(self.target), 2154, 20.0, max_shift=2.0)
 
     def test_check_rejects_sfm_shifted_by_more_than_50_cm(self):
         sparse, output = self.root / "sparse", self.root / "georef"

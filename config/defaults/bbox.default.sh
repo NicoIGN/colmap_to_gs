@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
-# CRS commun défini dans sfm.default.sh (GEOREF_CRS), utilisé par BBOX et GRID_BBOX.
-# Marge de sélection autour de BBOX pour les images hors grille, en unités du CRS.
+# Marge de sélection autour de BBOX pour les images hors grille, en unités du CRS (GEOREF_CRS).
 BBOX_MARGIN="0"
+# Emprise de sélection hors grille : xmin,ymin,xmax,ymax dans GEOREF_CRS. Absente des défauts volontairement (interdite en mode grille) ; à renseigner dans config.sh. Sélectionne les images, ne découpe pas le splat.
+# BBOX="xmin,ymin,xmax,ymax"

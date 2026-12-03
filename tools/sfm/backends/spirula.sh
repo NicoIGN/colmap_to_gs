@@ -51,16 +51,16 @@ if [[ -n "${SFM_SP_PAIR_MAX_DISTANCE:-}" ]]; then
     --metadata-dir "${SFM_SP_METADATA_DIR:?SFM_SP_METADATA_DIR requis avec SFM_SP_PAIR_MAX_DISTANCE}")
 fi
 positions_args=()
-if [[ -n "$SFM_SP_METRIC_POSITIONS" && "${SFM_SP_POSITIONS_MODE:-prior}" == gauge ]]; then
-  positions_args=(--metric-positions "$SFM_SP_METRIC_POSITIONS")
-  echo "[COLMAP] Spirula, positions métriques : $SFM_SP_METRIC_POSITIONS (GPS EXIF ignoré)."
+if [[ -n "$SFM_SP_POSITIONS" && "${SFM_SP_POSITIONS_MODE:-prior}" == gauge ]]; then
+  positions_args=(--metric-positions "$SFM_SP_POSITIONS")
+  echo "[COLMAP] Spirula, positions métriques : $SFM_SP_POSITIONS (GPS EXIF ignoré)."
 elif [[ -z "$GEOREF_GPX_FILE" && -f "$OUTPUT_DIR/inputs.json" ]]; then
   metric_gps="$("$PYTHON_BIN" -c \
     'import json,sys; print(json.load(open(sys.argv[1]))["gps_exif"]["metric_gps"])' \
     "$OUTPUT_DIR/inputs.json")"
   [[ "$metric_gps" == none ]] || sensor_args=(--sensor-pairs --sensor-pair-radius 30)
 fi
-[[ -n "$SFM_SP_METRIC_POSITIONS" ]] ||
+[[ -n "$SFM_SP_POSITIONS" ]] ||
   echo "[COLMAP] Spirula, GPS EXIF=$metric_gps ; GPX configuré=${GEOREF_GPX_FILE:-non}."
 reuse_matches=redo
 [[ "${PIPELINE_RESUME:-false}" != true ]] || reuse_matches=auto
@@ -68,14 +68,14 @@ reuse_matches="${SFM_SP_REUSE_MATCHES:-$reuse_matches}"
 reuse_features_args=()
 [[ -z "${SFM_SP_REUSE_FEATURES:-}" ]] || reuse_features_args=(--reuse-features "$SFM_SP_REUSE_FEATURES")
 source_dir="${SFM_RECONSTRUCT_SOURCE:-$SFM_BACKEND_IMAGES}"
-if [[ -n "$SFM_SP_METRIC_POSITIONS" && "${SFM_SP_POSITIONS_MODE:-prior}" == prior ]]; then
+if [[ -n "$SFM_SP_POSITIONS" && "${SFM_SP_POSITIONS_MODE:-prior}" == prior ]]; then
   # Sidecars à côté des images lues par Spirula ; ils remplacent --metric-positions pour le BA.
   "$PYTHON_BIN" "$repo_root/tools/sfm/spirula/positions_to_xmp.py" \
-    --positions "$SFM_SP_METRIC_POSITIONS" --images-dir "$source_dir" ||
-    die "Sidecars XMP impossibles depuis $SFM_SP_METRIC_POSITIONS."
+    --positions "$SFM_SP_POSITIONS" --images-dir "$source_dir" ||
+    die "Sidecars XMP impossibles depuis $SFM_SP_POSITIONS."
   metric_gps="${SFM_SP_POSITIONS_GPS:-horizontal}"
   sensor_args=(--no-sensor-pairs)
-  echo "[COLMAP] Spirula, positions GPS en sidecars XMP (--metric-gps $metric_gps) : $SFM_SP_METRIC_POSITIONS."
+  echo "[COLMAP] Spirula, positions GPS en sidecars XMP (--metric-gps $metric_gps) : $SFM_SP_POSITIONS."
 fi
 images_dir_args=()
 [[ -z "${SFM_SP_IMAGES_DIR:-}" ]] || images_dir_args=(--images-dir "$SFM_SP_IMAGES_DIR")

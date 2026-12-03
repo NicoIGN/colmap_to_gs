@@ -26,7 +26,7 @@ Les [masques](../masks/README.md) et le
 - `SFM_IMAGES_RECURSIVE=true` : parcourt les sous-dossiers ordinaires.
 - `GEOREF_GPX_FILE` : fichier GPX facultatif ; s'il est renseigné, il est
   utilisé à la place du GPS EXIF pour géoréférencer le résultat.
-- `SFM_SP_METRIC_POSITIONS` : fichier de positions métriques ; sans GPX, il sert
+- `SFM_SP_POSITIONS` : fichier de positions métriques ; sans GPX, il sert
   de source au géoréférencement (mode `positions`, voir `tools/sfm/README.md`).
 - Liens : les liens vers des fichiers sont acceptés, mais pas le parcours des
   dossiers symboliques.
@@ -238,13 +238,15 @@ GEOREF_GPX_FILE="/chemin/absolu/parcours.gpx"
 GEOREF_VIEW_PREFIX="h00_y0"  # vide : sélection automatique du dossier
 GEOREF_CRS="EPSG:2154"
 GEOREF_ALLOW_UNCERTAIN="false"
-# Avec SFM_SP_METRIC_POSITIONS : check (défaut) refuse un SfM décalé de plus de 0,5 m ; align recale.
+# Avec SFM_SP_POSITIONS : check (défaut) refuse un SfM décalé de plus de GEOREF_POSITIONS_MAX_SHIFT (0.5 m) ;
+# fallback recale sans tolérance uniquement les SfM non métriques (gauge.txt metric 0) ; align recale.
 GEOREF_POSITIONS_MODE="check"
+GEOREF_POSITIONS_MAX_SHIFT="0.5"
 # Erreur maximale admise par image (m) : au-delà, image signalée comme outlier (retirée en align).
 GEOREF_POSITIONS_MAX_ERROR="5"
 ```
 
-Si `GEOREF_GPX_FILE` est absent ou vide et que `SFM_SP_METRIC_POSITIONS` existe,
+Si `GEOREF_GPX_FILE` est absent ou vide et que `SFM_SP_POSITIONS` existe,
 le mode `positions` est utilisé (recalage sur les positions métriques, sans GPX).
 Le recalage est estimé par consensus : les images dont l'erreur dépasse `--max-error` (5 m) sont
 signalées ; en `align`, elles sont retirées du sparse écrit. Il faut au moins 4 images et 50 % des images en consensus.

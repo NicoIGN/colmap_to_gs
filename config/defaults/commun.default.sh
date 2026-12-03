@@ -9,6 +9,14 @@
 # Dossier contenant les images, sans téléchargement Panoramax.
 # --images /chemin peut remplacer cette valeur pour les deux lanceurs.
 SFM_IMAGES_DIR=""
+# Vidéo source du lanceur vidéo (chemin absolu) ; absente des défauts volontairement, à renseigner dans config.sh.
+# VIDEO="/chemin/absolu/video.mp4"
+# Nombre d'images extraites de VIDEO, réparties sur sa durée ; absente des défauts, à renseigner dans config.sh.
+# NUM_FRAMES="300"
+# true active --skip-training de run.sh (sortie après le SfM).
+# SKIP_TRAINING="false"
+# true active --skip-export de run.sh (sortie après l'entraînement).
+# SKIP_EXPORT="false"
 
 # true : scanner aussi les sous-dossiers ; false : fichiers de premier niveau.
 # Les chemins relatifs sont conservés (pas d'aplatissement ni de collision de noms).

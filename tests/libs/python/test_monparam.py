@@ -18,6 +18,14 @@ class HelperTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("IMAGE_MASK", result.stdout)
 
+    def test_bbox_documented_without_default_is_listed(self):
+        result = subprocess.run(
+            ["bash", str(HELPER), "BBOX"], text=True, capture_output=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("non définie", result.stdout)
+        self.assertNotIn("usr/bin/env", result.stdout)
+
     def test_direct_helper_loads_defaults_outside_repository(self):
         with tempfile.TemporaryDirectory() as directory:
             result = subprocess.run(

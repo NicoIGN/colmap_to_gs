@@ -3,9 +3,9 @@
 
 Le fichier de positions porte l'origine en en-tête (`# origin_lat/lon/alt`) et une ligne `image X Y Z` (ENU, m).
 Les sidecars donnent à Spirula les positions GPS de chaque image (exif:GPSLatitude/Longitude/Altitude, ISO 16684-1),
-lues par le patch install/spirula/patch/0002-read-xmp-sidecar-gps.patch.
+lues par le patch install/spirula/patch/v2026.11.27/0002-read-xmp-sidecar-gps.patch.
 
-Usage : python positions_to_xmp.py --positions SFM_SP_METRIC_POSITIONS.txt --images-dir DIR
+Usage : python positions_to_xmp.py --positions SFM_SP_POSITIONS.txt --images-dir DIR
 Les images absentes du fichier ne reçoivent pas de sidecar. Les sidecars existants sont remplacés.
 """
 
@@ -18,7 +18,7 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "tools" / "georef"))
 sys.path.insert(0, str(REPO / "tools" / "sfm" / "spirula"))
 
-from gps_to_metric_positions import read_header_origin  # noqa: E402
+from gps_to_metric_positions import read_header_crs, read_header_origin, to_local_enu  # noqa: E402
 from positions_to_geojson import enu_to_geodetic  # noqa: E402
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
@@ -59,6 +59,8 @@ def read_positions(path):
         positions[parts[0]] = tuple(float(v) for v in parts[1:])
     if not positions:
         raise ValueError(f"aucune position dans {path}")
+    crs = read_header_crs(Path(path))
+    positions = {name: to_local_enu(xyz, crs, origin) for name, xyz in positions.items()}
     return origin, positions
 
 
@@ -93,7 +95,7 @@ def write_sidecars(positions_file, images_dir):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--positions", required=True, help="Fichier de positions ENU (SFM_SP_METRIC_POSITIONS)")
+    parser.add_argument("--positions", required=True, help="Fichier de positions ENU (SFM_SP_POSITIONS)")
     parser.add_argument("--images-dir", required=True, help="Dossier d'images lu par Spirula")
     args = parser.parse_args()
     try:

@@ -56,6 +56,10 @@ TRAIN_SP_BILAGRID_TYPE=""
 
 # --- TRAIN_BACKEND=nerfstudio uniquement ---
 # Ces paramètres sont ignorés par Spirula ; Nerfstudio requiert NVIDIA/CUDA.
+# Profil d'entraînement requis avec nerfstudio (config/profiles) ; absent des défauts, à renseigner dans config.sh.
+# GSPLAT_PROFILE="balanced"
+# Dossier de profils personnalisés, optionnel ; absent des défauts.
+# GSPLAT_PROFILE_PATH="/chemin/absolu/profils"
 # Commandes Nerfstudio (chemin absolu ou nom dans le PATH).
 TRAIN_NS_TRAIN_BIN="ns-train"
 TRAIN_NS_EXPORT_BIN="ns-export"

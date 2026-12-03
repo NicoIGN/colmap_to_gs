@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { findPivotAtPixel, findVertexAtPixel } from "./html/viewer/pivot.js";
+import { findFarthestAxisDepth, findPivotAtPixel, findVertexAtPixel } from "./html/viewer/pivot.js";
 
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const CAMERA = { matrix: IDENTITY, fov: 90, horizontalFov: false };
@@ -86,4 +86,27 @@ test("mesure : le sommet le plus proche du clic est retenu avec son label", () =
     camera: CAMERA, px: 400, py: 300, ...SIZE,
   });
   assert.equal(none, null);
+});
+
+test("centre d'orbite : profondeur maximale parmi les points du disque central", () => {
+  const depth = findFarthestAxisDepth({
+    sources: [{
+      label: "LiDAR",
+      positions: new Float32Array([0, 0, -10, 0, 0, -30, 40, 0, -50]),
+      matrix: IDENTITY,
+    }],
+    camera: CAMERA, ...SIZE,
+  });
+  // Le point à x = 5 est hors du disque central (rayon 0,25 × 600 px) ; le plus loin retenu est à 30.
+  assert.equal(depth, 30);
+  assert.equal(findFarthestAxisDepth({
+    sources: [{ label: "LiDAR", positions: new Float32Array([5, 0, -10]), matrix: IDENTITY }],
+    camera: CAMERA, ...SIZE,
+  }), null);
+});
+
+test("centre d'orbite : sans point dans le cône, le repli sur tout l'écran retient le point visible", () => {
+  const sources = [{ label: "LiDAR", positions: new Float32Array([5, 0, -10]), matrix: IDENTITY }];
+  assert.equal(findFarthestAxisDepth({ sources, camera: CAMERA, ...SIZE, radiusRatio: 0.01 }), null);
+  assert.equal(findFarthestAxisDepth({ sources, camera: CAMERA, ...SIZE, radiusRatio: Infinity }), 10);
 });

@@ -44,6 +44,7 @@ validate_config() {
     config_error "SFM_SP_IMAGE_EXPOSURE n'est pas disponible avec le filtrage GPS des paires (SFM_SP_PAIR_MAX_DISTANCE)."
   fi
   for name in OUTPUT_DIR BBOX SPLIT_NUM_BLOCKS TRAIN_NUM_ITER; do
+    if [[ "$name" == BBOX && "${GRID_VALIDATE:-false}" == true ]]; then continue; fi
     [[ -n "${!name:-}" ]] || config_error "$name doit être défini et non vide."
   done
   if [[ "$train_backend" == spirula ]]; then

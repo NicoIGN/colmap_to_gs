@@ -59,6 +59,7 @@ trap 'on_error $LINENO' ERR
 
 CLEAN=0
 UPDATE=0
+KEEP_ARTIFACTS=0
 
 usage() {
     cat <<EOF
@@ -69,6 +70,7 @@ Sans option : ne fait rien si l'exécutable spirula existe, sinon compile.
 Options :
   --update   Met à jour le dépôt et recompile en conservant les artefacts existants
   --clean    Supprime la compilation existante, puis met à jour le dépôt et recompile tout
+  --keep-artifacts  Conserve les fichiers objets (.o) après compilation (défaut : supprimés)
   --help     Affiche cette aide
 
 Variables :
@@ -86,6 +88,9 @@ while [[ $# -gt 0 ]]; do
             ;;
         --update)
             UPDATE=1
+            ;;
+        --keep-artifacts)
+            KEEP_ARTIFACTS=1
             ;;
         --help|-h)
             usage
@@ -406,7 +411,14 @@ fi
 # Correctifs locaux (install/spirula/patch/*.patch)
 # ===============================================================
 
-PATCH_DIR="${SCRIPT_DIR}/patch"
+# Un dossier par version : patch/<SPIRULA_GIT_TAG> (ex. v2026.11.27, master) ; sinon patch/other_git_tag.
+PATCH_ROOT="${SCRIPT_DIR}/patch"
+if [[ -d "${PATCH_ROOT}/${SPIRULA_GIT_TAG}" ]]; then
+    PATCH_DIR="${PATCH_ROOT}/${SPIRULA_GIT_TAG}"
+else
+    PATCH_DIR="${PATCH_ROOT}/other_git_tag"
+fi
+log "Correctifs : ${PATCH_DIR}"
 
 patches_apply() {
     local p files changed
@@ -431,17 +443,6 @@ patches_apply() {
     done
 }
 
-
-patches_revert() {
-    local p
-    for p in "${PATCH_DIR}"/*.patch; do
-        [[ -e "${p}" ]] || continue
-        if git -C "${REPO_DIR}" apply --reverse --check "${p}" >/dev/null 2>&1; then
-            log "Retrait du correctif avant mise à jour : $(basename "${p}")"
-            git -C "${REPO_DIR}" apply --reverse "${p}"
-        fi
-    done
-}
 
 REPO_HEAD_BEFORE_PULL=""
 
@@ -472,7 +473,6 @@ if [[ -d "${REPO_DIR}/.git" ]]; then
         log "Branche propre : aucune modification locale"
     fi
 
-    patches_revert
     leftovers="$(git -C "${REPO_DIR}" status --porcelain --untracked-files=no -- . ":(exclude)${BUILD_DIR}")"
     [[ -z "${leftovers}" ]] ||
         die "Modifications suivies encore présentes dans ${REPO_DIR} (avant checkout) : $(tr '\n' ' ' <<<"${leftovers}")"
@@ -524,6 +524,7 @@ BUILD_CMD=(
     -DSS_BACKEND=vulkan
     -DSS_BUILD_SAM=ON
     "-DSS_BUILD_GUI=${SPIRULA_BUILD_GUI}"
+    -DSS_BUILD_BACKEND_TESTS=OFF
     -DCMAKE_BUILD_TYPE=Release
 )
 
@@ -589,6 +590,14 @@ print_build_command
 log "Parallélisme CMake : ${CMAKE_BUILD_PARALLEL_LEVEL}"
 
 "${BUILD_CMD[@]}"
+
+# Après compilation réussie seulement (errexit) : fichiers objets intermédiaires, recréés au prochain --update.
+if [[ "${KEEP_ARTIFACTS}" -eq 0 ]]; then
+    before="$(du -sk "${BUILD_PATH}" | awk '{print $1}')"
+    find "${BUILD_PATH}/CMakeFiles" -type f -name '*.o' -delete 2>/dev/null || true
+    after="$(du -sk "${BUILD_PATH}" | awk '{print $1}')"
+    log "Artefacts de compilation supprimés : $(( (before - after) / 1024 )) Mo (binaire et bibliothèques conservés)."
+fi
 
 # ===============================================================
 # Vérification de l'exécutable

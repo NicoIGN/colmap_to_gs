@@ -3,6 +3,8 @@
 
 const MAX_SAMPLES_PER_SOURCE = 200000;
 const CLICK_RADIUS_PX = 40;
+// Rayon du disque central (fraction de la plus petite dimension) utilisé pour l'axe de vue.
+const AXIS_CONE_RATIO = 0.25;
 
 // camera : { matrix, fov (degrés), horizontalFov } où matrix est la pose monde de la caméra.
 function screenRay(camera, px, py, width, height) {
@@ -104,4 +106,38 @@ export function findPivotAtPixel({ sources, camera, px, py, width, height }) {
     };
   }
   return null;
+}
+
+// Point le plus éloigné dans l'axe de vue (centre d'orbite), parmi les points dont la projection
+// tombe dans un disque central autour du centre de l'écran. Retourne la profondeur ou null.
+export function findFarthestAxisDepth({ sources, camera, width, height, radiusRatio = AXIS_CONE_RATIO }) {
+  const { origin, right, up, forward, sx, sy, ndcX, ndcY } =
+    screenRay(camera, width / 2, height / 2, width, height);
+  const radiusPx = radiusRatio * Math.min(width, height);
+  let best = null;
+
+  for (const source of sources) {
+    const count = source.positions.length / 3;
+    if (!count) continue;
+    const w = source.matrix;
+    const stride = Math.max(1, Math.ceil(count / MAX_SAMPLES_PER_SOURCE));
+
+    for (let i = 0; i < count; i += stride) {
+      const x = source.positions[i * 3];
+      const y = source.positions[i * 3 + 1];
+      const z = source.positions[i * 3 + 2];
+      const vx = w[0] * x + w[4] * y + w[8] * z + w[12] - origin[0];
+      const vy = w[1] * x + w[5] * y + w[9] * z + w[13] - origin[1];
+      const vz = w[2] * x + w[6] * y + w[10] * z + w[14] - origin[2];
+      const depth = vx * forward[0] + vy * forward[1] + vz * forward[2];
+      if (depth <= 1e-6) continue;
+      const px2 = (vx * right[0] + vy * right[1] + vz * right[2]) / (depth * sx);
+      const py2 = (vx * up[0] + vy * up[1] + vz * up[2]) / (depth * sy);
+      const dxPx = ((px2 - ndcX) * width) / 2;
+      const dyPx = ((py2 - ndcY) * height) / 2;
+      if (dxPx * dxPx + dyPx * dyPx > radiusPx * radiusPx) continue;
+      if (best === null || depth > best) best = depth;
+    }
+  }
+  return best;
 }

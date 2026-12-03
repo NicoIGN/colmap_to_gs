@@ -13,11 +13,11 @@ Contraintes vérifiées avant calcul :
 - `NUM_CPUS x NUM_GPUS < 64`.
 - `BBOX` est interdit, même vide : utiliser `GRID_BBOX` avec `GEOREF_CRS`.
 - Images : les paramètres `PANORAMAX_*` sont interdits. La sélection utilise `GRID_POSITIONS`
-  (WGS84, lignes `nom_image lat lon [alt]`) s'il est fourni, sinon `SFM_SP_METRIC_POSITIONS`
+  (WGS84, lignes `nom_image lat lon [alt]`) s'il est fourni, sinon `SFM_SP_POSITIONS`
   s'il est fourni, sinon les GPS EXIF. Avec `GRID_POSITIONS` ou les EXIF, une image sans
   position déclenche une erreur ; avec les positions métriques, elle est ignorée.
 - Panoramax : les positions viennent toujours de l'EXIF. `GRID_POSITIONS` et un
-  `SFM_SP_METRIC_POSITIONS` global sont refusés en mode panoramax, car la liste d'images d'une
+  `SFM_SP_POSITIONS` global sont refusés en mode panoramax, car la liste d'images d'une
   dalle n'est connue qu'au moment du téléchargement.
 
 Configuration (uniquement les surcharges) :
@@ -42,7 +42,7 @@ La source est choisie par le lanceur, pas par la configuration :
 - Images : `launch_images_to_3dgs.sh CONFIG --grid`, avec `SFM_IMAGES_DIR="/chemin/photos"` dans
   la configuration. Les positions peuvent venir d'un fichier externe :
   `GRID_POSITIONS="/chemin/positions.txt"` (lignes `nom_image lat lon [alt]`, WGS84)
-  ou `SFM_SP_METRIC_POSITIONS="/chemin/positions_metriques.txt"` (ENU).
+  ou `SFM_SP_POSITIONS="/chemin/positions_metriques.txt"` (ENU).
 
 Vérifier le découpage sans calcul :
 
@@ -59,7 +59,7 @@ bash "$GIT_ROOT/scripts/launch_panoramax_to_3dgs.sh" "$DATA_ROOT/config-grid.sh"
 
 `--slurm` soumet un job tableau Slurm : une tâche par dalle (`gpu:1`, `NUM_CPUS` CPU), au plus
 `NUM_GPUS` tâches simultanées. Les listes d'images par dalle sont calculées à la soumission ; chaque
-tâche relance le lanceur avec `--tile <indice>`. Il exige `SLURM_PARTITION`, `SLURM_MEMORY` et `SLURM_TIME_LIMIT` renseignés.
+tâche relance le lanceur avec `--tile <identifiant>` (ex. `tile_009_008`). Il exige `SLURM_PARTITION`, `SLURM_MEMORY` et `SLURM_TIME_LIMIT` renseignés.
 Progression : `GRID_OUTPUT_DIR/logs/grid.log` ; logs par dalle : `GRID_OUTPUT_DIR/work/<dalle>/tile.log`.
 
 Une configuration qui contient des `GRID_*` est refusée par les lanceurs sans `--grid` et par
@@ -76,7 +76,7 @@ Sorties, dans `GRID_OUTPUT_DIR` (défaut `OUTPUT_DIR/grid`) :
 - `work/<dalle>/` : calcul intermédiaire, avec `tile.conf` et les liens d'images en mode images.
   En mode images, `work/<dalle>/images/` contient des liens symboliques vers les photos d'origine
   (aucune copie).
-- `work/<dalle>/metric_positions.txt` (mode images avec positions) : fichier `SFM_SP_METRIC_POSITIONS`
+- `work/<dalle>/metric_positions.txt` (mode images avec positions) : fichier `SFM_SP_POSITIONS`
   propre à la dalle, passé au backend Spirula via `tile.conf`. Seules les images de la dalle y figurent.
   Avec `GRID_POSITIONS`, son origine est le centre de la dalle ; avec un fichier métrique global,
   l'origine de celui-ci est conservée.
