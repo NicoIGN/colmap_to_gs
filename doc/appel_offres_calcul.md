@@ -83,7 +83,18 @@ Taille indicative d'un export `.splat` : `nombre de splats × 32 octets`. Exempl
 
 ### 5.3 Intermédiaires
 
-Par défaut, les intermédiaires sont conservés (`PIPELINE_CLEANUP_ON_SUCCESS=false`). Volume par run : [À RENSEIGNER] Go par tranche de [À RENSEIGNER] images. Activer le nettoyage réduit le stockage final mais supprime les intermédiaires connus après succès.
+Par défaut, les intermédiaires sont conservés (`PIPELINE_CLEANUP_ON_SUCCESS=false`). Activer le nettoyage réduit le stockage final mais supprime les intermédiaires connus après succès.
+
+Mesure de référence (RueMartyrs, 430 images 360°) :
+
+| Dossier | Volume | Contenu |
+|---|---|---|
+| `sfm/` | 1,5 Go | Reconstruction COLMAP/HLOC : modèle épars (`sparse/0`, éventuellement `sparse/1`), modèles MVS si activés, fichiers de sélection des modèles représentatifs et de recalage Spirula. |
+| `geom/` | 1,4 Go | **[À CONFIRMER]** : dossier absent du code du dépôt ; contenu à détailler à partir d'un listing. |
+| `gs/` | 1,0 Go | Entraînement 3DGS : un sous-dossier par bloc (`block_<id>`) contenant le splat entraîné, puis les splats fusionnés et exportés. |
+| Autres artefacts | ≈ 0,4 Go | `georef/` (positions GPS, statistiques, trajectoires), `sparse_clean/` et `sparse_rejected/` (points filtrés/rejetés), `blocks/` (manifest des blocs), `feature_masks/` (masques), `logs/`. |
+
+Total des intermédiaires et sorties hors images : 4,1 Go, soit ≈ 9,5 Mo par image.
 
 ### 5.4 Volume total estimé
 
