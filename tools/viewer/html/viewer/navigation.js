@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { northAxis, northScreenAngleDeg } from "./compass.js";
 
 export function selectionZoom(start, end, viewport) {
   const x0 = Math.max(0, Math.min(viewport.width, start.x - viewport.left));
@@ -543,6 +544,52 @@ export function createNavigationSystem({
     setStatus(`${axis} vertical · vue conservée.`);
   }
 
+  // Vue de dessus : caméra sur l'axe principal au-dessus de la cible, nord en haut de l'écran.
+  function setTopDownNorthUp() {
+    if (!getCanNavigate()) return;
+
+    clearNavigation();
+
+    if (isRotationLocked()) {
+      setStatus("Orientation verrouillée : la vue de dessus n'est pas disponible.", true);
+      return;
+    }
+
+    const axis = getPrincipalAxis().clone().normalize();
+    const north = northAxis(axis);
+    if (!north) return;
+
+    const offset = camera.position.clone().sub(target);
+    const distance = offset.length();
+    if (distance < 1e-12) return;
+
+    const sign = offset.dot(axis) < 0 ? -1 : 1;
+
+    camera.position.copy(target).addScaledVector(axis, sign * distance);
+    camera.up.set(north.x, north.y, north.z);
+
+    syncCamera();
+    requestGifCapture();
+    setStatus("Vue de dessus, nord en haut.");
+  }
+
+  // Angle du nord à l'écran (0 = haut), pour l'aiguille de la boussole.
+  function getNorthScreenAngle() {
+    const north = northAxis(getPrincipalAxis().clone().normalize());
+    if (!north) return 0;
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    return northScreenAngleDeg(north, right, up);
+  }
+
+  // Glisser sur la boussole : rotation autour de l'axe principal (0,01 rad par pixel).
+  function yawFromCompass(dx) {
+    if (!getCanNavigate() || !dx) return;
+    rotateAroundAxis(getPrincipalAxis().clone().normalize(), -dx * 0.01);
+    syncCamera();
+    requestGifCapture();
+  }
+
   function recenterTarget(center = getSceneCenter()) {
     if (!getCanNavigate()) return;
 
@@ -1065,7 +1112,9 @@ export function createNavigationSystem({
     dollyToCursor,
     fitToView,
     setView,
-    recenterTarget,
+    setTopDownNorthUp,
+    getNorthScreenAngle,
+    yawFromCompass,    recenterTarget,
     frame,
   };
 }

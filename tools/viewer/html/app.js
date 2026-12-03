@@ -12,6 +12,7 @@ import { createMemoryWatchdog } from "./viewer/memory.js";
 import { createCollisionSystem } from "./viewer/collision.js";
 import { createGifRecorder } from "./viewer/gif.js";
 import { createNavigationSystem } from "./viewer/navigation.js";
+import { createCompass } from "./viewer/compass.js";
 import { createMeasurementSystem } from "./viewer/measurement.js";
 import { createSceneTools } from "./viewer/scene-tools.js";
 import { splatPlacement } from "./viewer/splat-alignment.js";
@@ -111,6 +112,7 @@ let pivotSerial = 0;
 let picking = false;
 
 let navigation = null;
+let compass = null;
 let collision = null;
 let gifRecorder = null;
 let measurement = null;
@@ -409,6 +411,7 @@ function syncCamera() {
   camera.lookAt(target);
   camera.updateMatrixWorld(true);
   updateClipping();
+  compass?.update(navigation?.getNorthScreenAngle() ?? 0);
 
   if (!cameraEntity) return;
 
@@ -2131,6 +2134,12 @@ async function initialize() {
       getViewAxisDepth,
       pickImageAt: pickImageAtPixel,
       setStatus,
+    });
+
+    compass = createCompass({
+      container,
+      onReset: () => navigation?.setTopDownNorthUp(),
+      onYaw: (dx) => navigation?.yawFromCompass(dx),
     });
 
     sceneTools = createSceneTools({
