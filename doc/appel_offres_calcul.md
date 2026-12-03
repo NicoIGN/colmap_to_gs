@@ -67,6 +67,7 @@ nombre de tâches GPU ≈ nombre de dalles × SPLIT_NUM_BLOCKS
 ### 5.1 Entrées
 
 - Images : 29 019 images dans `panoramas/` (uniquement des images), soit 119 Gio au total ; poids moyen ≈ 4,2 Mio (≈ 4,4 Mo). Résolution [À RENSEIGNER].
+- Trajectoire GPS (`positions_l93.geojson`, Lambert-93) : 29 018 points, soit 29 017 segments. Seuil de rejet à 2,00 m : 27 049 segments retenus, 1 968 rejetés. Longueur cumulée des segments retenus : **14,54 km linéaires** (médiane 0,19 m, moyenne 0,54 m, minimum 0,00 m, maximum 2,00 m, écart-type 0,63 m). Le nombre de points (29 018) est inférieur d'une unité au nombre d'images (29 019).
 - Vidéos : [À RENSEIGNER] h, `NUM_FRAMES` trames extraites par vidéo.
 - Panoramax : [À RENSEIGNER] images téléchargées.
 
