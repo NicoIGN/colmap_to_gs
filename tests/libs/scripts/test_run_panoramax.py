@@ -93,7 +93,7 @@ class BlockPipelineTest(unittest.TestCase):
                 name = f"img{index}.jpg"
                 Image.new("RGB", (40, 20)).save(source / "images" / name)
                 (source / "metadata" / f"img{index}.json").write_text(json.dumps({
-                    "feature": {"geometry": {"type": "Point", "coordinates": [lon, lat]},
+                    "feature": {"geometry": {"type": "Point", "coordinates": [lon, lat, 0.]},
                                 "properties": {"type": "equirectangular"}}
                 }))
                 image = pycolmap.Image(name=f"front/{name}.jpg", camera_id=1, image_id=index + 1)
@@ -131,7 +131,7 @@ class BlockPipelineTest(unittest.TestCase):
             self.assertEqual(hloc_calls[0][hloc_calls[0].index("--work") + 1],
                              str(data / "sfm/hloc/work"))
             stats = json.loads((data / "sfm/sparse/0/georef_stats.json").read_text())
-            self.assertEqual(stats["mode"], "horizontal")
+            self.assertEqual(stats["mode"], "align")
             commands = [json.loads(line) for line in log.read_text().splitlines()]
             self.assertIn("hloc", [command[0] for command in commands])
             self.assertNotIn(["spirula", "sfm"], [command[:2] for command in commands])
