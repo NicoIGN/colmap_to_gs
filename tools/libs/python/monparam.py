@@ -70,9 +70,9 @@ def inline_comment(raw):
 def parse_value(raw):
     raw = raw.strip()
     quoted = re.match(r'^"([^"]*)"', raw)
-    if quoted:
-        return quoted.group(1)
-    return raw.split(" #")[0].strip()
+    value = quoted.group(1) if quoted else raw.split(" #")[0].strip()
+    expansion = re.fullmatch(r"\$\{[A-Z0-9_]+:-([^}]*)\}", value)
+    return expansion.group(1) if expansion else value
 
 
 def load_params(path):
@@ -234,7 +234,7 @@ def show_unknown(params, name):
     if suggestions:
         print("Paramètres les plus proches :")
         for key in suggestions:
-            print(f"  {key} : {summary(params[key])}")
+            print(f"  {key} = {params[key].default_text()} : {summary(params[key])}")
     return 1
 
 
