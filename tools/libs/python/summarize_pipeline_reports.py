@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Résume les pipeline_report.json : temps total, temps par stage, temps moyen par image.
 
-Usage : python summarize_pipeline_reports.py <fichier_ou_dossier> [...] [--images N]
+Usage : python summarize_pipeline_reports.py [<fichier_ou_dossier> ...] [--images N] [--grid-dir GRID_OUTPUT_DIR]
 
 Les dossiers sont parcourus récursivement. Les runs sont dédupliqués par identifiant
 (les rapports consolidés de grille répètent des runs). Le temps total additionne les
@@ -9,8 +9,11 @@ runs racines uniquement : un parent inclut déjà le temps de ses enfants.
 """
 import argparse
 import json
+import re
 from collections import defaultdict
 from pathlib import Path
+
+TILE_ID = re.compile(r"tile_\d{3}_\d{3}")
 
 def find_reports(paths):
     for raw in paths:
@@ -69,11 +72,79 @@ def fmt(seconds):
     return f"{hours}h{minutes:02d}m{secs:02d}s" if hours else f"{minutes}m{secs:02d}s"
 
 
+def grid_progress(grid_dir):
+    """Avancement d'un calcul grid à partir de manifest.json, splats/, work/*/tile.log et logs/grid.log.
+
+    Une dalle vide n'a pas de journal de dalle exploitable dans grid.log (elle y est notée OK) : son
+    statut vient de work/<dalle>/tile.log, où grid_run.sh écrit le WARN ou le SKIP.
+    """
+    grid_dir = Path(grid_dir)
+    manifest = grid_dir / "manifest.json"
+    if not manifest.is_file():
+        raise SystemExit(f"manifest.json absent : {manifest}")
+    ids = [tile["id"] for tile in json.loads(manifest.read_text())["tiles"]]
+
+    exported = set()
+    for splat in (grid_dir / "splats").glob("*.splat"):
+        match = TILE_ID.search(splat.name)
+        if match:
+            exported.add(match.group(0))
+
+    empty_images, empty_splat = set(), set()
+    for tile_id in ids:
+        log = grid_dir / "work" / tile_id / "tile.log"
+        text = log.read_text(errors="replace") if log.is_file() else ""
+        if f"[WARN] {tile_id} : aucune image" in text:
+            empty_images.add(tile_id)
+        if f"[SKIP] {tile_id} : aucun splat" in text:
+            empty_splat.add(tile_id)
+
+    last_status = {}
+    grid_log = grid_dir / "logs" / "grid.log"
+    if grid_log.is_file():
+        for line in grid_log.read_text(errors="replace").splitlines():
+            match = re.match(r"\[END\] (tile_\d{3}_\d{3}) : (OK|ÉCHEC)", line)
+            if match:
+                last_status[match.group(1)] = match.group(2)
+
+    exported &= set(ids)
+    empty = (empty_images | empty_splat) - exported
+    failed = {i for i, status in last_status.items() if status == "ÉCHEC"} - exported - empty
+    remaining = [i for i in ids if i not in exported and i not in empty]
+    return {
+        "total": len(ids), "exported": len(exported),
+        "empty_images": len(empty_images - exported), "empty_splat": len(empty_splat - exported - empty_images),
+        "empty": len(empty), "remaining": len(remaining),
+        "failed": len(failed & set(remaining)), "not_started": len(remaining) - len(failed & set(remaining)),
+    }
+
+
+def print_grid_progress(progress):
+    print("Avancement grid :")
+    print(f"  Dalles totales (manifest) : {progress['total']}")
+    print(f"  Calculées (splat exporté) : {progress['exported']}")
+    print(f"  Ignorées car vides : {progress['empty']} "
+          f"(sans image : {progress['empty_images']}, splat vide après découpage : {progress['empty_splat']})")
+    print(f"  Restantes : {progress['remaining']} "
+          f"(en échec : {progress['failed']}, non calculées : {progress['not_started']})")
+    print()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("paths", nargs="+", help="pipeline_report.json ou dossiers à parcourir")
+    parser.add_argument("paths", nargs="*", help="pipeline_report.json ou dossiers à parcourir")
     parser.add_argument("--images", type=int, help="nombre d'images si absent des statistiques")
+    parser.add_argument("--grid-dir", help="GRID_OUTPUT_DIR : ajoute l'avancement des dalles (manifest, logs/grid.log)")
     args = parser.parse_args()
+    if not args.paths and not args.grid_dir:
+        parser.error("indiquer des rapports ou --grid-dir")
+
+    if args.grid_dir:
+        print_grid_progress(grid_progress(args.grid_dir))
+        if not args.paths:
+            args.paths = [args.grid_dir]
+            if not any(find_reports(args.paths)):
+                return
 
     reports = load_reports(args.paths)
     runs = load_runs(reports)
