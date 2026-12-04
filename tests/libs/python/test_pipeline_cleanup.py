@@ -37,6 +37,8 @@ class PipelineCleanupTest(unittest.TestCase):
         (workspace / "sfm/sparse.bin").write_bytes(b"model")
         (workspace / "sparse_clean").mkdir()
         (workspace / "sparse_clean/density_report.json").write_text('{"bbox_clean": {}}')
+        (workspace / "sparse_rejected").mkdir()
+        (workspace / "sparse_rejected/points3D.bin").write_bytes(b"rejected")
         (workspace / "logs").mkdir()
         (workspace / "logs/pipeline.out").write_text("completed")
         (workspace / "panoramax").mkdir()
@@ -47,6 +49,7 @@ class PipelineCleanupTest(unittest.TestCase):
         self.assertTrue(final.is_file())
         self.assertTrue(final.with_suffix(".metadata.json").is_file())
         self.assertFalse((workspace / "gs").exists())
+        self.assertFalse((workspace / "sparse_rejected").exists())
         self.assertFalse((workspace / "sfm").exists())
         self.assertEqual((workspace / "logs/artifacts/gs/block_000/train.log").read_text(), "training completed")
         self.assertEqual((workspace / "logs/artifacts/sparse_clean/density_report.json").read_text(),
