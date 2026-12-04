@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Résume les pipeline_report.json : temps total, temps par stage, temps moyen par image.
+
+Usage : python summarize_pipeline_reports.py <fichier_ou_dossier> [...] [--images N]
+
+Les dossiers sont parcourus récursivement. Les runs sont dédupliqués par identifiant
+(les rapports consolidés de grille répètent des runs). Le temps total additionne les
+runs racines uniquement : un parent inclut déjà le temps de ses enfants.
+"""
+import argparse
+import json
+from collections import defaultdict
+from pathlib import Path
+
+REPORT_NAME = "pipeline_report.json"
+
+
+def find_reports(paths):
+    for raw in paths:
+        path = Path(raw)
+        if path.is_dir():
+            yield from sorted(path.rglob(REPORT_NAME))
+        elif path.is_file():
+            yield path
+        else:
+            raise SystemExit(f"Chemin introuvable : {raw}")
+
+
+def load_runs(paths):
+    runs = {}
+    for report in find_reports(paths):
+        for run in json.loads(report.read_text()).get("runs", []):
+            runs.setdefault(run["id"], run)
+    return list(runs.values())
+
+
+def selected_images(runs):
+    for run in runs:
+        count = (run.get("statistics") or {}).get("selected_images")
+        if count:
+            return count
+    return None
+
+
+def fmt(seconds):
+    if seconds is None:
+        return "-"
+    hours, rest = divmod(int(round(seconds)), 3600)
+    minutes, secs = divmod(rest, 60)
+    return f"{hours}h{minutes:02d}m{secs:02d}s" if hours else f"{minutes}m{secs:02d}s"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("paths", nargs="+", help="pipeline_report.json ou dossiers à parcourir")
+    parser.add_argument("--images", type=int, help="nombre d'images si absent des statistiques")
+    args = parser.parse_args()
+
+    runs = load_runs(args.paths)
+    if not runs:
+        raise SystemExit("Aucun run trouvé.")
+    finished = [r for r in runs if r.get("duration_seconds") is not None]
+    roots = [r for r in finished if not r.get("parent_id")]
+    total = sum(r["duration_seconds"] for r in roots)
+
+    stages = defaultdict(lambda: [0.0, 0])
+    for run in finished:
+        for phase in run.get("phases", []):
+            if phase.get("duration_seconds") is not None:
+                stages[phase["name"]][0] += phase["duration_seconds"]
+                stages[phase["name"]][1] += 1
+
+    images = selected_images(runs) or args.images
+    failed = sum(1 for r in runs if r.get("status") == "failed")
+    running = sum(1 for r in runs if r.get("status") == "running")
+
+    print(f"Runs : {len(runs)} (racines terminées : {len(roots)}, échecs : {failed}, en cours : {running})")
+    print(f"Images : {images if images else 'inconnu (utiliser --images)'}")
+    print(f"Temps total (runs racines) : {fmt(total)} ({total:.0f} s)")
+    if images:
+        print(f"Temps moyen par image : {fmt(total / images)} ({total / images:.1f} s)")
+    print()
+    print(f"{'Stage':<32}{'Exécutions':>11}{'Total':>14}{'% total':>9}{'s/image':>10}")
+    for name, (seconds, count) in sorted(stages.items(), key=lambda item: -item[1][0]):
+        share = 100 * seconds / total if total else 0
+        per_image = f"{seconds / images:.2f}" if images else "-"
+        print(f"{name:<32}{count:>11}{fmt(seconds):>14}{share:>8.1f}%{per_image:>10}")
+    print()
+    print("Note : la somme des stages peut dépasser le total si un parent et ses enfants ont des phases de même nom.")
+
+
+if __name__ == "__main__":
+    main()
