@@ -239,6 +239,10 @@ load_config() {
     config_error "SFM_DENSITY_FAR_SUPPORT_RATE='$SFM_DENSITY_FAR_SUPPORT_RATE' doit être dans ]0,1]."
   fi
   config_choice COLMAP_METHOD "$COLMAP_METHOD" 'spirula|colmap|nerfstudio|orientations|hloc'
+  if [[ "${COLMAP_USE_MVS:-false}" == true ]] &&
+     [[ "$(printf '%s' "${SFM_CAMERA_MODEL:-}" | tr '[:upper:]' '[:lower:]')" == equirectangular ]]; then
+    config_error "COLMAP_USE_MVS=true est incompatible avec SFM_CAMERA_MODEL=equirectangular (panoramas 360°) : COLMAP ne dé-distord pas ce modèle."
+  fi
   [[ -z "$IMAGE_MASK" || -f "$IMAGE_MASK" ]] ||
     config_error "IMAGE_MASK doit être un fichier existant."
   config_positive_integer SFM_EQUIRECTANGULAR_VIEW_SIZE "$SFM_EQUIRECTANGULAR_VIEW_SIZE"

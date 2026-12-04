@@ -615,6 +615,13 @@ if "--wait" in args:
         self.assertIn("Mask2Former ou SegFormer", result.stdout + result.stderr)
         self.assertFalse((self.output / "inputs.json").exists())
 
+    def test_mvs_refuses_equirectangular_camera_model_at_validation(self):
+        self.append("COLMAP_USE_MVS=true\nSFM_CAMERA_MODEL=equirectangular")
+        result = self.run_pipeline("--validate-only")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("COLMAP_USE_MVS=true est incompatible avec SFM_CAMERA_MODEL=equirectangular",
+                      result.stdout + result.stderr)
+
     def test_missing_exif_altitude_rejects_georeferencing(self):
         self.add_gps(altitude_images=("root.jpg",))
         result = self.run_pipeline("--phase", "prepare")
