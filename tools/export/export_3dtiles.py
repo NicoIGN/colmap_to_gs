@@ -5,6 +5,7 @@ import argparse
 from collections import namedtuple
 import json
 import math
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -15,6 +16,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+DEFAULT_CONVERTER_ROOT = ROOT.parent / "3dtiles"
 
 from tools.export.filter_splat_by_bbox import enu_to_projected_function  # noqa: E402
 
@@ -289,8 +291,8 @@ def main():
     parser.add_argument("--output-dir", required=True, type=Path, help="Dossier de sortie 3D Tiles")
     parser.add_argument(
         "--converter",
-        default="3dgs-ply-3dtiles-converter",
-        help="Commande du convertisseur Node.js installé (défaut: 3dgs-ply-3dtiles-converter)",
+        default=None,
+        help="Commande du convertisseur installé dans le PATH (remplace PLY_3DTILES_CONVERTER_ROOT)",
     )
     parser.add_argument("--overwrite", action="store_true", help="Autorise le convertisseur à remplacer le dossier de sortie")
     parser.add_argument("--no-open-inspector", action="store_true", help="N'ouvre pas le visualiseur après conversion")
@@ -301,12 +303,20 @@ def main():
     if output_dir.exists() and not args.overwrite:
         parser.error(f"Le dossier de sortie existe déjà : {output_dir} (utiliser --overwrite pour le remplacer)")
 
-    converter = shutil.which(args.converter)
-    if converter is None:
-        parser.error(
-            f"Convertisseur introuvable : {args.converter}. "
-            "Installer 3dgs-ply-3dtiles-converter (voir README.md)."
-        )
+    if args.converter is not None:
+        converter = [shutil.which(args.converter)]
+        if converter[0] is None:
+            parser.error(f"Convertisseur introuvable : {args.converter}.")
+    else:
+        converter_root = Path(os.environ.get("PLY_3DTILES_CONVERTER_ROOT") or DEFAULT_CONVERTER_ROOT).expanduser()
+        entry = converter_root / "bin" / "3dgs-ply-3dtiles-converter.js"
+        node = shutil.which("node")
+        if node is None or not entry.is_file():
+            parser.error(
+                f"Convertisseur 3D Tiles introuvable : {entry}. "
+                "Lancer install/3dtiles/install_3dtiles.sh ou définir PLY_3DTILES_CONVERTER_ROOT."
+            )
+        converter = [node, str(entry)]
 
     try:
         if source.is_dir():
@@ -348,7 +358,7 @@ def main():
             body_path.unlink(missing_ok=True)
 
         command = [
-            converter,
+            *converter,
             str(ply_path),
             str(output_dir),
             "--coordinate",

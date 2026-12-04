@@ -40,11 +40,13 @@ Toutes les dalles sont fusionnées dans un seul PLY, converti en un seul tileset
 
 - Python 3.10+ avec NumPy, pyproj, SciPy et plyfile (requis par `tools/export/filter_splat_by_bbox.py`, importé pour la projection des dalles).
 - Node.js 18+ et npm.
-- Le convertisseur 3D Tiles installé et accessible dans le `PATH` :
+- Le convertisseur [3dgs-ply-3dtiles-converter](https://github.com/razor-ai/3dgs-ply-3dtiles-converter), installé à côté du dépôt :
 
 ```bash
-npm install --global 3dgs-ply-3dtiles-converter
+bash install/3dtiles/install_3dtiles.sh
 ```
+
+Le dossier par défaut est `<colmap_to_gs>/../3dtiles`. Une autre installation se désigne avec `PLY_3DTILES_CONVERTER_ROOT` (le dossier contient `bin/3dgs-ply-3dtiles-converter.js`).
 
 Le premier lancement du convertisseur peut ouvrir son inspecteur ; la commande ci-dessous le désactive pour un traitement batch.
 
@@ -53,7 +55,7 @@ Options de `export_3dtiles.py` :
 - `--input PATH` : fichier `.splat`, ou dossier de dalles `.splat` + `metadata.json` (voir section 2).
 - `--georef-summary PATH` : `georef_summary.json` de `georef_colmap_from_gpx.py` (fichier seulement). Facultatif : sans lui, le convertisseur cherche `georef/georef_summary.json`, puis `georef_summary.json` dans le dossier du `.splat`.
 - `--model NAME` : modèle du résumé géographique (fichier seulement) ; facultatif avec un seul modèle, requis s'il y en a plusieurs.
-- `--converter COMMAND` : commande du convertisseur installé ; défaut `3dgs-ply-3dtiles-converter`.
+- `--converter COMMAND` : commande du convertisseur installé dans le `PATH` ; sans elle, l'exporteur utilise `PLY_3DTILES_CONVERTER_ROOT` (défaut `<colmap_to_gs>/../3dtiles`).
 - `--overwrite` : autorise le remplacement du dossier de sortie.
 - `--no-open-inspector` : désactive l'ouverture de l'inspecteur après conversion.
 
