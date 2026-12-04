@@ -12,34 +12,53 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
-REPORT_NAME = "pipeline_report.json"
-
-
 def find_reports(paths):
     for raw in paths:
         path = Path(raw)
         if path.is_dir():
-            yield from sorted(path.rglob(REPORT_NAME))
+            yield from sorted(path.rglob("*pipeline_report.json"))
         elif path.is_file():
             yield path
         else:
             raise SystemExit(f"Chemin introuvable : {raw}")
 
 
-def load_runs(paths):
+def load_reports(paths):
+    return [(report, json.loads(report.read_text())) for report in find_reports(paths)]
+
+
+def load_runs(reports):
     runs = {}
-    for report in find_reports(paths):
-        for run in json.loads(report.read_text()).get("runs", []):
+    for _, data in reports:
+        for run in data.get("runs", []):
             runs.setdefault(run["id"], run)
     return list(runs.values())
 
 
-def selected_images(runs):
-    for run in runs:
-        count = (run.get("statistics") or {}).get("selected_images")
-        if count:
-            return count
-    return None
+def count_images(reports):
+    """Compte les images sans double comptage.
+
+    Un rapport consolidé de dalle (champ `tile`) fait foi pour sa dalle. Un rapport brut
+    dont les runs racines sont déjà couverts par un consolidé est ignoré. Par unité, on
+    prend la plus grande valeur `selected_images` parmi ses runs racines (un resume ou
+    un redo répète les mêmes images).
+    """
+    covered = {run["id"] for _, data in reports if data.get("tile")
+               for run in data.get("runs", []) if not run.get("parent_id")}
+    units = {}
+    for report, data in reports:
+        roots = [run for run in data.get("runs", []) if not run.get("parent_id")]
+        if data.get("tile"):
+            key = ("tile", data["tile"])
+        elif roots and all(run["id"] in covered for run in roots):
+            continue
+        else:
+            key = ("file", str(report))
+        for run in roots:
+            count = (run.get("statistics") or {}).get("selected_images") or 0
+            units[key] = max(units.get(key, 0), count)
+    total = sum(units.values())
+    return total or None
 
 
 def fmt(seconds):
@@ -56,7 +75,8 @@ def main():
     parser.add_argument("--images", type=int, help="nombre d'images si absent des statistiques")
     args = parser.parse_args()
 
-    runs = load_runs(args.paths)
+    reports = load_reports(args.paths)
+    runs = load_runs(reports)
     if not runs:
         raise SystemExit("Aucun run trouvé.")
     finished = [r for r in runs if r.get("duration_seconds") is not None]
@@ -70,7 +90,7 @@ def main():
                 stages[phase["name"]][0] += phase["duration_seconds"]
                 stages[phase["name"]][1] += 1
 
-    images = selected_images(runs) or args.images
+    images = count_images(reports) or args.images
     failed = sum(1 for r in runs if r.get("status") == "failed")
     running = sum(1 for r in runs if r.get("status") == "running")
 
