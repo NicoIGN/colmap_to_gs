@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Densifie le SfM avec COLMAP MVS (undistort, PatchMatch, fusion) et écrit un modèle sparse/0.
 
-Cameras et poses sont copiées du SfM d'origine. points3D.bin contient les points denses ; chacun
+Cameras et poses sont copiées du SfM d'origine, ainsi que gauge.txt, rigs.bin et frames.bin s'ils existent. points3D.bin contient les points denses ; chacun
 reçoit la track de son point épars le plus proche, pour que le découpage et le filtrage restent valides.
 """
 import argparse
@@ -98,6 +98,9 @@ def main():
     model.mkdir(parents=True, exist_ok=True)
     for name in ("cameras.bin", "images.bin"):
         shutil.copy2(args.sparse / name, model / name)
+    for name in ("gauge.txt", "rigs.bin", "frames.bin"):
+        if (args.sparse / name).is_file():
+            shutil.copy2(args.sparse / name, model / name)
     write_points3d(model / "points3D.bin", dense_xyz, dense_rgb, tracks)
     print(f"[MVS] {len(sparse_xyz)} points épars -> {len(dense_xyz)} points denses : {model}")
 

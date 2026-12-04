@@ -8,7 +8,7 @@ import pycolmap
 from PIL import Image
 from scipy.spatial.transform import Rotation
 
-from tools.georef.georef_gps import horizontal_fit, apply_sim, run, geodetic_to_ecef, enu_rotation
+from tools.georef.georef_gps import horizontal_fit, apply_sim, run_exif as run, geodetic_to_ecef, enu_rotation
 from tools.sfm.resume import validate_sparse
 
 if not hasattr(pycolmap.Reconstruction, "add_camera_with_trivial_rig"):

@@ -1,5 +1,5 @@
-# Phase de géoréférencement optionnelle, appelée après le SfM et avant le filtrage, le découpage et l'entraînement.
-# Requiert repo_root, PYTHON_BIN, OUTPUT_DIR, GEOREF_*, COLMAP_USE_MVS et die.
+# Phase de géoréférencement optionnelle, appelée après le SfM (et la densification MVS éventuelle) et avant le filtrage, le découpage et l'entraînement.
+# Requiert repo_root, PYTHON_BIN, OUTPUT_DIR, GEOREF_*, et die.
 #
 # Modes : gpx si GEOREF_GPX_FILE est défini ; positions si SFM_SP_POSITIONS existe ;
 # exif si GEOREF_FROM_EXIF=true et des coordonnées EXIF existent ; none sinon.
@@ -62,9 +62,7 @@ georef_run() {
   rm -f -- "$marker"
   case "$georef_mode" in
     gpx)
-      [[ "$COLMAP_USE_MVS" != true ]] ||
-        die "COLMAP_USE_MVS=true est incompatible avec GEOREF_GPX_FILE (le recalage lit le sparse, pas le dense)."
-      "$PYTHON_BIN" "$repo_root/tools/georef/georeference.py" prepare
+      GEOREF_SPARSE_DIR="$(dirname -- "$input")" "$PYTHON_BIN" "$repo_root/tools/georef/georeference.py" prepare
       ;;
     exif)
       rm -rf -- "$output"
@@ -75,9 +73,9 @@ georef_run() {
       "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$output"
       ;;
     positions)
-      # georef_positions.py réutilise un georef/0 existant : on le supprime pour recalculer (align compris).
+      # georef_gps.py --positions réutilise un georef/0 existant : on le supprime pour recalculer (align compris).
       rm -rf -- "$output"
-      "$PYTHON_BIN" "$repo_root/tools/georef/georef_positions.py" --sparse "$input" --output "$output" \
+      "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" --sparse "$input" --output "$output" \
         --positions "$SFM_SP_POSITIONS" --crs "$GEOREF_CRS" --mode "$GEOREF_POSITIONS_MODE" \
         --max-error "$GEOREF_POSITIONS_MAX_ERROR" --max-shift "$GEOREF_POSITIONS_MAX_SHIFT" --sparse-origin "$(georef_sparse_origin)"
       "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$output"
@@ -102,11 +100,11 @@ georef_check() {
     positions)
       # Avec align/fallback, le recalage a déjà été appliqué : on vérifie le résultat georef/0 (repère positions).
       if [[ "$GEOREF_POSITIONS_MODE" == check ]]; then
-        "$PYTHON_BIN" "$repo_root/tools/georef/georef_positions.py" --sparse "$input" \
+        "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" --sparse "$input" \
           --positions "$SFM_SP_POSITIONS" --crs "$GEOREF_CRS" --mode check \
           --max-error "$GEOREF_POSITIONS_MAX_ERROR" --max-shift "$GEOREF_POSITIONS_MAX_SHIFT" --sparse-origin "$(georef_sparse_origin)"
       else
-        "$PYTHON_BIN" "$repo_root/tools/georef/georef_positions.py" --sparse "$OUTPUT_DIR/georef/0" \
+        "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" --sparse "$OUTPUT_DIR/georef/0" \
           --positions "$SFM_SP_POSITIONS" --crs "$GEOREF_CRS" --mode check \
           --max-error "$GEOREF_POSITIONS_MAX_ERROR" --max-shift "$GEOREF_POSITIONS_MAX_SHIFT" --sparse-origin positions
       fi

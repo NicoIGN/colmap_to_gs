@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pycolmap
 
-from tools.georef.georef_positions import run, read_positions
+from tools.georef.georef_gps import read_positions, run_positions as run
 from tools.sfm.spirula.gps_to_metric_positions import check_gauge
 
 if not hasattr(pycolmap.Reconstruction, "add_camera_with_trivial_rig"):

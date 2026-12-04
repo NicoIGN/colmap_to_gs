@@ -7,6 +7,7 @@ source "$repo_root/tools/libs/scripts/redo.sh"
 source "$repo_root/tools/georef/georef.sh"
 source "$repo_root/tools/sfm/sparse_density.sh"
 source "$repo_root/tools/sfm/sparse_ground.sh"
+source "$repo_root/tools/sfm/mvs_stage.sh"
 
 usage() {
   echo "Usage : bash scripts/local/images_to_3dgs.sh CONFIG [--images DIR] [--validate-only] [--phase all|prepare|mask-setup|mask-sfm|mask-train|train-block|merge] [--block INDEX] [--redo]"
@@ -233,6 +234,8 @@ prepare() {
     bash "$repo_root/tools/sfm/run_standard_images.sh" "$config" --images "$SFM_IMAGES_DIR"
     select_models_for_blocks
   fi
+  [[ "$COLMAP_USE_MVS" != true ]] || set_stage "densification MVS"
+  mvs_stage "$sfm/sparse/0" "$selected" "$sfm/mvs"
   set_stage "géoréférencement"
   georef_run "$sfm_model"
   if [[ -n "${BBOX:-}" ]] && ! georef_applied; then
