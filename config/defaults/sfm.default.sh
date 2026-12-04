@@ -74,12 +74,16 @@ SFM_SP_IMAGE_EXPOSURE=""
 # bas, sans extrapolation hors de leur enveloppe convexe), avec leurs observations dans les images qui les voient.
 # Appliqué avant découpage. Voir tools/sfm/experimental/enrich_ground.py.
 SFM_GROUND_ENRICH="false"
+# Actifs uniquement si SFM_GROUND_ENRICH=true.
 # Densité de points synthétiques (par m²) dans les zones sans points au-dessus du sol.
 SFM_GROUND_DENSITY="4"
+# Actifs uniquement si SFM_GROUND_ENRICH=true.
 # Modèle de surface : poly2 (polynôme de degré 2, plan si peu d'échantillons) ; gaussian (moyenne à noyau).
 SFM_GROUND_SURFACE_MODEL="poly2"
+# Actifs uniquement si SFM_GROUND_ENRICH=true.
 # Dépassement toléré (m) des points posés au-delà de [Zmin, Zmax] des échantillons.
 SFM_GROUND_OVERSHOOT_TOLERANCE_M="0.02"
+# Actifs uniquement si SFM_GROUND_ENRICH=true.
 # Distance planimétrique max (m) d'un point synthétique à un centre de caméra posée.
 SFM_GROUND_MAX_CAMERA_DISTANCE_M="4"
 # Nouveau OUTPUT_DIR nécessaire pour recalculer avec d'autres seuils.
