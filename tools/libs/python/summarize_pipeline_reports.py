@@ -14,6 +14,7 @@ from collections import defaultdict
 from pathlib import Path
 
 TILE_ID = re.compile(r"tile_\d{3}_\d{3}")
+WRAPPER_PREFIX = "pipeline du sous-workspace"
 
 def find_reports(paths):
     for raw in paths:
@@ -155,11 +156,20 @@ def main():
     total = sum(r["duration_seconds"] for r in roots)
 
     stages = defaultdict(lambda: [0.0, 0])
+    wrappers = [0.0, 0]
     for run in finished:
         for phase in run.get("phases", []):
-            if phase.get("duration_seconds") is not None:
-                stages[phase["name"]][0] += phase["duration_seconds"]
-                stages[phase["name"]][1] += 1
+            if phase.get("duration_seconds") is None:
+                continue
+            name = phase["name"]
+            if name.startswith(WRAPPER_PREFIX):
+                wrappers[0] += phase["duration_seconds"]
+                wrappers[1] += 1
+                continue
+            if name.startswith("entraînement "):
+                name = "entraînement 3DGS (tous blocs)"
+            stages[name][0] += phase["duration_seconds"]
+            stages[name][1] += 1
 
     images = count_images(reports) or args.images
     failed = sum(1 for r in runs if r.get("status") == "failed")
@@ -177,7 +187,9 @@ def main():
         per_image = f"{seconds / images:.2f}" if images else "-"
         print(f"{name:<32}{count:>11}{fmt(seconds):>14}{share:>8.1f}%{per_image:>10}")
     print()
-    print("Note : la somme des stages peut dépasser le total si un parent et ses enfants ont des phases de même nom.")
+    print("Note : les enveloppes « pipeline du sous-workspace » contiennent le temps des phases enfants : elles")
+    print(f"ne sont pas additionnées ({wrappers[1]} enveloppes, {fmt(wrappers[0])}). Les entraînements de tous les blocs")
+    print("sont regroupés. La somme des stages peut dépasser le total si un parent et ses enfants ont des phases de même nom.")
 
 
 if __name__ == "__main__":
