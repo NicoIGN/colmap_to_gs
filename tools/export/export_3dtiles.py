@@ -2,16 +2,26 @@
 """Convert a local-ENU .splat file into a georeferenced 3D Tiles tileset."""
 
 import argparse
+from collections import namedtuple
 import json
 import math
+from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
-from pathlib import Path
 
 import numpy as np
 
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from tools.export.filter_splat_by_bbox import enu_to_projected_function  # noqa: E402
+
 C0 = 0.28209479177387814
+CHUNK_SPLATS = 250_000
+INF = float("inf")
+Tile = namedtuple("Tile", "path bounds project")
 SPLAT_DTYPE = np.dtype(
     [
         ("position", "<f4", (3,)),
@@ -110,7 +120,7 @@ def read_georeference(path, model=None):
         )
     if reference.get("axes") != ["East", "North", "Up"]:
         raise ValueError("Le repère attendu doit avoir les axes East, North, Up.")
-    if reference.get("units") != "meters":
+    if reference.get("units") not in ("meters", "m"):
         raise ValueError("Le repère local_ENU doit être exprimé en mètres.")
 
     origin = reference.get("origin_lat_lon_height")
@@ -129,7 +139,74 @@ def read_georeference(path, model=None):
     return latitude, longitude, height
 
 
-def convert_splat_to_ply(source, destination):
+def load_tiles(directory):
+    """Dalles d'un dossier (.splat + .metadata.json) : chemin, bornes propres et projection ENU -> CRS."""
+    splats = sorted(directory.glob("*.splat"))
+    if not splats:
+        raise ValueError(f"Aucun fichier .splat dans {directory}.")
+    records = []
+    for splat in splats:
+        metadata_path = splat.with_name(f"{splat.stem}.metadata.json")
+        if not metadata_path.is_file():
+            raise ValueError(f"metadata.json absent pour {splat.name}.")
+        origin = read_georeference(metadata_path)
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        bbox = (metadata.get("filter") or {}).get("bbox")
+        records.append((splat, origin, metadata["output_reference"], bbox))
+
+    if len({record[1] for record in records}) != 1:
+        raise ValueError("Les dalles n'ont pas la même origine géographique : fusion impossible.")
+    bounds = owned_bounds([record[3] for record in records])
+    tiles = []
+    for (splat, _, reference, _), tile_bounds in zip(records, bounds):
+        project = None
+        if tile_bounds is not None:
+            epsg = (reference.get("origin_projected") or {}).get("epsg")
+            if not epsg:
+                raise ValueError(f"{splat.name} : EPSG du CRS projeté absent du metadata.json.")
+            project = enu_to_projected_function(reference, int(epsg))
+        tiles.append(Tile(splat, tile_bounds, project))
+    return tiles, records[0][1]
+
+
+def owned_bounds(boxes):
+    """Part de chaque dalle : coupée à mi-chemin de chaque recouvrement avec ses voisines.
+
+    boxes : emprises (xmin, ymin, xmax, ymax) des dalles dans le CRS projeté, ou None partout (pas de découpage).
+    Les dalles d'une grille régulière se partagent ainsi les recouvrements sans doublon ni trou.
+    """
+    if all(box is None for box in boxes):
+        return [None] * len(boxes)
+    if any(box is None for box in boxes):
+        raise ValueError("filter.bbox absent pour certaines dalles seulement : recouvrements impossibles à traiter.")
+    bounds = []
+    for index, (x0, y0, x1, y1) in enumerate(boxes):
+        lo_x, lo_y, hi_x, hi_y = -INF, -INF, INF, INF
+        for other, (cx0, cy0, cx1, cy1) in enumerate(boxes):
+            if other == index:
+                continue
+            y_overlap = min(y1, cy1) - max(y0, cy0) > 0
+            x_overlap = min(x1, cx1) - max(x0, cx0) > 0
+            if y_overlap and cx0 < x0 < cx1 < x1:
+                lo_x = max(lo_x, (x0 + cx1) / 2)
+            if y_overlap and x0 < cx0 < x1 < cx1:
+                hi_x = min(hi_x, (cx0 + x1) / 2)
+            if x_overlap and cy0 < y0 < cy1 < y1:
+                lo_y = max(lo_y, (y0 + cy1) / 2)
+            if x_overlap and y0 < cy0 < y1 < cy1:
+                hi_y = min(hi_y, (cy0 + y1) / 2)
+        bounds.append((lo_x, lo_y, hi_x, hi_y))
+    return bounds
+
+
+def owned_mask(points, bounds):
+    """Splats dont le centre projeté est dans la part de la dalle (intervalle semi-ouvert)."""
+    x, y = points[:, 0], points[:, 1]
+    lo_x, lo_y, hi_x, hi_y = bounds
+    return (x >= lo_x) & (x < hi_x) & (y >= lo_y) & (y < hi_y)
+
+
+def iter_splat_chunks(source):
     size = source.stat().st_size
     if size == 0 or size % SPLAT_DTYPE.itemsize:
         raise ValueError(
@@ -139,52 +216,75 @@ def convert_splat_to_ply(source, destination):
 
     count = size // SPLAT_DTYPE.itemsize
     splats = np.memmap(source, dtype=SPLAT_DTYPE, mode="r", shape=(count,))
-    try:
-        with destination.open("wb") as stream:
-            stream.write(PLY_HEADER.replace(b"{count}", str(count).encode("ascii")))
-            for start in range(0, count, 250_000):
-                raw = splats[start : start + 250_000]
-                result = np.empty(len(raw), dtype=PLY_DTYPE)
-                positions = raw["position"]
-                scales = raw["scale"].astype(np.float64)
-                quaternions = (raw["rotation"].astype(np.float64) - 128.0) / 128.0
-                quaternion_norms = np.linalg.norm(quaternions, axis=1)
+    for start in range(0, count, CHUNK_SPLATS):
+        yield validate_splat_chunk(splats[start : start + CHUNK_SPLATS])
 
-                if not np.isfinite(positions).all():
-                    raise ValueError("Le fichier .splat contient des positions non finies.")
-                if not np.isfinite(scales).all() or np.any(scales <= 0):
-                    raise ValueError("Le fichier .splat contient des échelles invalides.")
-                if np.any(quaternion_norms < 1e-8):
-                    raise ValueError("Le fichier .splat contient un quaternion nul.")
 
-                result["x"], result["y"], result["z"] = positions.T
-                result["f_dc_0"], result["f_dc_1"], result["f_dc_2"] = (
-                    (raw["rgba"][:, :3].astype(np.float64) / 255.0 - 0.5) / C0
-                ).T
-                alpha = np.clip(raw["rgba"][:, 3].astype(np.float64) / 255.0, 1e-6, 1 - 1e-6)
-                result["opacity"] = np.log(alpha / (1.0 - alpha))
-                result["scale_0"], result["scale_1"], result["scale_2"] = np.log(scales).T
-                result["rot_0"], result["rot_1"], result["rot_2"], result["rot_3"] = (
-                    quaternions / quaternion_norms[:, None]
-                ).T
+def validate_splat_chunk(raw):
+    scales = raw["scale"].astype(np.float64)
+    quaternions = (raw["rotation"].astype(np.float64) - 128.0) / 128.0
+    if not np.isfinite(raw["position"]).all():
+        raise ValueError("Le fichier .splat contient des positions non finies.")
+    if not np.isfinite(scales).all() or np.any(scales <= 0):
+        raise ValueError("Le fichier .splat contient des échelles invalides.")
+    if np.any(np.linalg.norm(quaternions, axis=1) < 1e-8):
+        raise ValueError("Le fichier .splat contient un quaternion nul.")
+    return raw
+
+
+def splat_to_ply_records(raw):
+    result = np.empty(len(raw), dtype=PLY_DTYPE)
+    positions = raw["position"]
+    scales = raw["scale"].astype(np.float64)
+    quaternions = (raw["rotation"].astype(np.float64) - 128.0) / 128.0
+    quaternion_norms = np.linalg.norm(quaternions, axis=1)
+
+    result["x"], result["y"], result["z"] = positions.T
+    result["f_dc_0"], result["f_dc_1"], result["f_dc_2"] = (
+        (raw["rgba"][:, :3].astype(np.float64) / 255.0 - 0.5) / C0
+    ).T
+    alpha = np.clip(raw["rgba"][:, 3].astype(np.float64) / 255.0, 1e-6, 1 - 1e-6)
+    result["opacity"] = np.log(alpha / (1.0 - alpha))
+    result["scale_0"], result["scale_1"], result["scale_2"] = np.log(scales).T
+    result["rot_0"], result["rot_1"], result["rot_2"], result["rot_3"] = (
+        quaternions / quaternion_norms[:, None]
+    ).T
+    return result
+
+
+def write_ply_body(tiles, destination):
+    """Écrit les splats retenus de chaque dalle (sans en-tête) ; renvoie leur nombre."""
+    count = 0
+    with destination.open("wb") as stream:
+        for tile in tiles:
+            for raw in iter_splat_chunks(tile.path):
+                if tile.bounds is not None:
+                    centers = tile.project(raw["position"].astype(np.float64))
+                    raw = raw[owned_mask(centers, tile.bounds)]
+                if not len(raw):
+                    continue
+                result = splat_to_ply_records(raw)
                 stream.write(result.tobytes())
-    finally:
-        mmap = getattr(splats, "_mmap", None)
-        if mmap is not None:
-            mmap.close()
+                count += len(result)
+    return count
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", required=True, type=Path, help="Fichier .splat en repère local ENU")
+    parser.add_argument(
+        "--input",
+        required=True,
+        type=Path,
+        help="Fichier .splat en repère local ENU, ou dossier de .splat avec leur metadata.json (dalles grille)",
+    )
     parser.add_argument(
         "--georef-summary",
         type=Path,
-        help="georef_summary.json ; défaut : georef/georef_summary.json ou georef_summary.json à côté du .splat",
+        help="georef_summary.json ; défaut : georef/georef_summary.json ou georef_summary.json à côté du .splat (fichier seulement)",
     )
     parser.add_argument(
         "--model",
-        help="Modèle du résumé à utiliser (requis si le rapport en contient plusieurs)",
+        help="Modèle du résumé à utiliser (requis si le rapport en contient plusieurs ; fichier seulement)",
     )
     parser.add_argument("--output-dir", required=True, type=Path, help="Dossier de sortie 3D Tiles")
     parser.add_argument(
@@ -197,18 +297,7 @@ def main():
     args = parser.parse_args()
 
     source = args.input.expanduser().resolve()
-    if args.georef_summary is not None:
-        georef_path = args.georef_summary.expanduser().resolve()
-    else:
-        candidates = [source.parent / "georef" / "georef_summary.json", source.parent / "georef_summary.json"]
-        georef_path = next((path for path in candidates if path.is_file()), candidates[0])
     output_dir = args.output_dir.expanduser().resolve()
-    if not source.is_file():
-        parser.error(f"Fichier .splat introuvable : {source}")
-    if source.suffix.lower() != ".splat":
-        parser.error("Le fichier d'entrée doit avoir l'extension .splat.")
-    if not georef_path.is_file():
-        parser.error(f"Fichier de géoréférencement introuvable : {georef_path}")
     if output_dir.exists() and not args.overwrite:
         parser.error(f"Le dossier de sortie existe déjà : {output_dir} (utiliser --overwrite pour le remplacer)")
 
@@ -220,17 +309,43 @@ def main():
         )
 
     try:
-        latitude, longitude, height = read_georeference(georef_path, args.model)
-    except (OSError, json.JSONDecodeError, ValueError) as exc:
+        if source.is_dir():
+            if args.georef_summary is not None or args.model is not None:
+                parser.error("--georef-summary et --model ne s'utilisent pas avec un dossier : chaque metadata.json porte son repère.")
+            tiles, (latitude, longitude, height) = load_tiles(source)
+        else:
+            if not source.is_file():
+                parser.error(f"Fichier .splat introuvable : {source}")
+            if source.suffix.lower() != ".splat":
+                parser.error("Le fichier d'entrée doit avoir l'extension .splat ou être un dossier.")
+            if args.georef_summary is not None:
+                georef_path = args.georef_summary.expanduser().resolve()
+            else:
+                candidates = [source.parent / "georef" / "georef_summary.json", source.parent / "georef_summary.json"]
+                georef_path = next((path for path in candidates if path.is_file()), candidates[0])
+            if not georef_path.is_file():
+                parser.error(f"Fichier de géoréférencement introuvable : {georef_path}")
+            latitude, longitude, height = read_georeference(georef_path, args.model)
+            tiles = [Tile(source, None, None)]
+    except (OSError, json.JSONDecodeError, KeyError, ValueError) as exc:
         parser.error(str(exc))
 
     output_dir.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="splat-to-3dtiles-") as temporary_dir:
         ply_path = Path(temporary_dir) / "scene.ply"
+        body_path = Path(temporary_dir) / "body.bin"
         try:
-            convert_splat_to_ply(source, ply_path)
+            count = write_ply_body(tiles, body_path)
+            if count == 0:
+                parser.error("Aucun splat à convertir après suppression des recouvrements.")
+            with ply_path.open("wb") as stream:
+                stream.write(PLY_HEADER.replace(b"{count}", str(count).encode("ascii")))
+                with body_path.open("rb") as body:
+                    shutil.copyfileobj(body, stream)
         except (OSError, ValueError) as exc:
             parser.error(str(exc))
+        finally:
+            body_path.unlink(missing_ok=True)
 
         command = [
             converter,

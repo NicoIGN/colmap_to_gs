@@ -4,7 +4,7 @@
 
 ## 1. Objectif
 
-Convertir un `.splat` local géoréférencé en tileset 3D Tiles 1.1 contenant des Gaussian Splats.
+Convertir un `.splat` local géoréférencé, ou un dossier de dalles `.splat` (avec leur `metadata.json`), en tileset 3D Tiles 1.1 contenant des Gaussian Splats.
 
 Exemple d’invocation :
 
@@ -26,9 +26,19 @@ Le `georef_summary.json` de ce dépôt contient un tableau `models` et pointe ve
 
 Le script valide ces métadonnées et les passe au convertisseur 3D Tiles. Il refuse les fichiers sans rapport géographique compatible au lieu de deviner le placement. Les données altimétriques du dépôt sont les altitudes GPX brutes, sans correction de géoïde ; le placement vertical dans Cesium hérite de cette limite.
 
+### Dossier de dalles
+
+`--input` peut désigner un dossier contenant des `.splat` et, pour chacun, un `<nom>.metadata.json` au même endroit (ex. `grid/splats/` en mode grille). Dans ce cas :
+
+- chaque `metadata.json` fournit son repère (`output_reference`) : `--georef-summary` et `--model` sont refusés ;
+- toutes les dalles doivent partager la même origine géographique, sinon la conversion est refusée ;
+- les dalles se recouvrent (`GRID_OVERLAP`) : chaque splat n'est gardé que par une dalle, celle dont le centre projeté tombe dans sa part de la zone. Les frontières sont placées à mi-chemin de chaque recouvrement, à partir de `filter.bbox` de chaque `metadata.json`. Sans `filter.bbox` (aucune dalle découpée), aucun découpage n'est fait.
+
+Toutes les dalles sont fusionnées dans un seul PLY, converti en un seul tileset.
+
 ## 3. Configuration et utilisation
 
-- Python 3.10+ avec NumPy (déjà requis par le pipeline).
+- Python 3.10+ avec NumPy, pyproj, SciPy et plyfile (requis par `tools/export/filter_splat_by_bbox.py`, importé pour la projection des dalles).
 - Node.js 18+ et npm.
 - Le convertisseur 3D Tiles installé et accessible dans le `PATH` :
 
@@ -40,8 +50,9 @@ Le premier lancement du convertisseur peut ouvrir son inspecteur ; la commande c
 
 Options de `export_3dtiles.py` :
 
-- `--georef-summary PATH` : `georef_summary.json` de `georef_colmap_from_gpx.py`. Facultatif : sans lui, le convertisseur cherche `georef/georef_summary.json`, puis `georef_summary.json` dans le dossier du `.splat`.
-- `--model NAME` : modèle du résumé géographique ; facultatif avec un seul modèle, requis s'il y en a plusieurs.
+- `--input PATH` : fichier `.splat`, ou dossier de dalles `.splat` + `metadata.json` (voir section 2).
+- `--georef-summary PATH` : `georef_summary.json` de `georef_colmap_from_gpx.py` (fichier seulement). Facultatif : sans lui, le convertisseur cherche `georef/georef_summary.json`, puis `georef_summary.json` dans le dossier du `.splat`.
+- `--model NAME` : modèle du résumé géographique (fichier seulement) ; facultatif avec un seul modèle, requis s'il y en a plusieurs.
 - `--converter COMMAND` : commande du convertisseur installé ; défaut `3dgs-ply-3dtiles-converter`.
 - `--overwrite` : autorise le remplacement du dossier de sortie.
 - `--no-open-inspector` : désactive l'ouverture de l'inspecteur après conversion.
@@ -65,6 +76,15 @@ python3 tools/export/export_3dtiles.py \
   --input /chemin/vers/scene.splat \
   --georef-summary /chemin/vers/georef_summary.json \
   --model "." \
+  --output-dir /chemin/vers/scene_tiles \
+  --no-open-inspector
+```
+
+Pour un dossier de dalles grille (chaque `.splat` avec son `metadata.json`) :
+
+```bash
+python3 tools/export/export_3dtiles.py \
+  --input /chemin/vers/grid/splats \
   --output-dir /chemin/vers/scene_tiles \
   --no-open-inspector
 ```
