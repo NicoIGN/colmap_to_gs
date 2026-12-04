@@ -25,8 +25,7 @@ TRAIN_SP_CAP_MAX="2000000"  # PAR BLOC : 4 x 2 M = jusqu'à 8 M avant fusion
 # Vide : plafond TRAIN_SP_CAP_MAX ; sinon limite par bloc à
 # min(TRAIN_SP_CAP_MAX, nombre d'images du bloc x cette valeur).
 TRAIN_SP_SPLATS_PER_IMAGE=""
-# Vide/absent : estimation [1.001,1.05] pour atteindre le cap à l'arrêt.
-# L'estimation n'a lieu que si TRAIN_SP_CONTROLLED_GROWTH=true.
+# Actif uniquement si TRAIN_SP_CONTROLLED_GROWTH=true pour l'estimation. Vide/absent : estimation [1.001,1.05] pour atteindre le cap à l'arrêt.
 # Valeur explicite > 1 : prioritaire, non bornée automatiquement.
 TRAIN_SP_GROWTH_FACTOR=""
 # true : facteur de croissance estimé (vs plafond) ; false : croissance native de Spirula.

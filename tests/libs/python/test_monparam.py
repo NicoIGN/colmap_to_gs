@@ -50,3 +50,21 @@ class HelperTest(unittest.TestCase):
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Phase inconnue", result.stdout)
+
+
+class ConditionAndInlineCommentTest(unittest.TestCase):
+    def test_condition_is_separated_from_explanation(self):
+        result = subprocess.run(
+            ["bash", str(HELPER), "SFM_GROUND_OVERSHOOT_TOLERANCE_M"], text=True, capture_output=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Condition : SFM_GROUND_ENRICH=true", result.stdout)
+        self.assertIn("Dépassement toléré", result.stdout)
+        self.assertNotIn("Actif uniquement", result.stdout.split("Rôle et valeurs")[1])
+
+    def test_inline_comment_is_read(self):
+        result = subprocess.run(
+            ["bash", str(HELPER), "TRAIN_MASKS_BACKEND"], text=True, capture_output=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("spirula|segmentation", result.stdout)

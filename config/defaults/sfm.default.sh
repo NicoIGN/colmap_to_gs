@@ -74,17 +74,13 @@ SFM_SP_IMAGE_EXPOSURE=""
 # bas, sans extrapolation hors de leur enveloppe convexe), avec leurs observations dans les images qui les voient.
 # Appliqué avant découpage. Voir tools/sfm/experimental/enrich_ground.py.
 SFM_GROUND_ENRICH="false"
-# Actifs uniquement si SFM_GROUND_ENRICH=true.
-# Densité de points synthétiques (par m²) dans les zones sans points au-dessus du sol.
+# Actif uniquement si SFM_GROUND_ENRICH=true. Densité de points synthétiques (par m²) dans les zones sans points au-dessus du sol.
 SFM_GROUND_DENSITY="4"
-# Actifs uniquement si SFM_GROUND_ENRICH=true.
-# Modèle de surface : poly2 (polynôme de degré 2, plan si peu d'échantillons) ; gaussian (moyenne à noyau).
+# Actif uniquement si SFM_GROUND_ENRICH=true. Modèle de surface : poly2 (polynôme de degré 2, plan si peu d'échantillons) ; gaussian (moyenne à noyau).
 SFM_GROUND_SURFACE_MODEL="poly2"
-# Actifs uniquement si SFM_GROUND_ENRICH=true.
-# Dépassement toléré (m) des points posés au-delà de [Zmin, Zmax] des échantillons.
+# Actif uniquement si SFM_GROUND_ENRICH=true. Dépassement toléré (m) des points posés au-delà de [Zmin, Zmax] des échantillons.
 SFM_GROUND_OVERSHOOT_TOLERANCE_M="0.02"
-# Actifs uniquement si SFM_GROUND_ENRICH=true.
-# Distance planimétrique max (m) d'un point synthétique à un centre de caméra posée.
+# Actif uniquement si SFM_GROUND_ENRICH=true. Distance planimétrique max (m) d'un point synthétique à un centre de caméra posée.
 SFM_GROUND_MAX_CAMERA_DISTANCE_M="4"
 # Nouveau OUTPUT_DIR nécessaire pour recalculer avec d'autres seuils.
 # folder : intrinsèques partagés par sous-dossier ; single : une caméra ;
@@ -96,8 +92,7 @@ SFM_CAMERA_MODE="folder"
 # Avec PIPELINE_RESUME=true, les sorties dérivées de l'ancien SfM sont archivées
 # dans camera-split-backups/. Spirula uniquement, pas avec SFM_CAMERA_MODE=image.
 SFM_CAMERA_SPLIT="false"
-# Actif uniquement si SFM_CAMERA_SPLIT=true.
-# Entier > 0 : taille minimale d'un modèle caméra pour déclencher le découpage.
+# Actif uniquement si SFM_CAMERA_SPLIT=true. Entier > 0 : taille minimale d'un modèle caméra pour déclencher le découpage.
 SFM_CAMERA_SPLIT_MIN_IMAGES=50
 # Modèles Spirula multiples (sparse/N), code 3 accepté si sparse/0 est valide.
 # Un modèle est représentatif s'il a >= SFM_PARTIAL_MIN_IMAGES images ET
@@ -111,20 +106,16 @@ SFM_PARTIAL_MIN_IMAGES=30
 # Sorties COLMAP binaires sparse_clean et sparse_rejected ; original intact.
 # Activer avant préparation ; changer après découpage exige un nouveau workspace.
 SFM_FILTER_DENSITY="${SFM_FILTER_DENSITY:-false}"
-# Seuils du filtre : augmenter far-support-rate ou baisser vote-fraction = plus strict.
-# Actifs uniquement si SFM_FILTER_DENSITY=true.
+# Actif uniquement si SFM_FILTER_DENSITY=true. Seuils du filtre : augmenter far-support-rate ou baisser vote-fraction = plus strict.
 SFM_DENSITY_VOTE_FRACTION="${SFM_DENSITY_VOTE_FRACTION:-0.75}"   # ]0,1[
-# Actif uniquement si SFM_FILTER_DENSITY=true.
-SFM_DENSITY_FAR_SUPPORT_RATE="${SFM_DENSITY_FAR_SUPPORT_RATE:-0.25}"  # ]0,1]
+SFM_DENSITY_FAR_SUPPORT_RATE="${SFM_DENSITY_FAR_SUPPORT_RATE:-0.25}"  # ]0,1]. Actif uniquement si SFM_FILTER_DENSITY=true.
 # Densification MVS (étape optionnelle après le SfM, avant le géoréférencement), COLMAP (patch_match_stereo + stereo_fusion).
 # Nécessite un COLMAP compilé avec CUDA (usage prévu : Slurm). Les points denses
 # remplacent le sparse en entrée du 3DGS ; incompatible avec SFM_CAMERA_MODEL=equirectangular.
 COLMAP_USE_MVS="${COLMAP_USE_MVS:-false}"
-# Actif uniquement si COLMAP_USE_MVS=true.
-# Entier > 0 : plus grand côté (px) des images passées à la densification MVS.
+# Actif uniquement si COLMAP_USE_MVS=true. Entier > 0 : plus grand côté (px) des images passées à la densification MVS.
 MVS_MAX_IMAGE_SIZE="${MVS_MAX_IMAGE_SIZE:-2000}"
-# Actif uniquement si COLMAP_USE_MVS=true.
-# Entier >= 0 : index du GPU CUDA utilisé par MVS (0 = premier GPU).
+# Actif uniquement si COLMAP_USE_MVS=true. Entier >= 0 : index du GPU CUDA utilisé par MVS (0 = premier GPU).
 MVS_GPU_INDEX="${MVS_GPU_INDEX:-0}"
 # Photos individuelles, sans séquence.
 # Sans GPX, les GPS EXIF de plusieurs images géoréférencent automatiquement le SfM.
