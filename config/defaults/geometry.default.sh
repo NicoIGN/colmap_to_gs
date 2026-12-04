@@ -3,6 +3,7 @@
 
 # true : génère depths/ et normals/ par spirula geometry avant l'entraînement ; false : utilise seulement les cartes présentes.
 TRAIN_SP_GEOMETRY="false"
+# Actif uniquement si TRAIN_SP_GEOMETRY=true.
 # Identifiant Spirula passé à `spirula geometry --model` (sans chemin) : moge2-vits|moge2-vitb|moge2-vitl,
 # metric3d-vit-small|metric3d-vit-large, ou marigold-v2 (installer avec install/spirula/install_marigold.sh).
 # moge2-vitb : défaut, rapide (~0,4 s par image).

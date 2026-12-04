@@ -96,6 +96,7 @@ SFM_CAMERA_MODE="folder"
 # Avec PIPELINE_RESUME=true, les sorties dérivées de l'ancien SfM sont archivées
 # dans camera-split-backups/. Spirula uniquement, pas avec SFM_CAMERA_MODE=image.
 SFM_CAMERA_SPLIT="false"
+# Actif uniquement si SFM_CAMERA_SPLIT=true.
 # Entier > 0 : taille minimale d'un modèle caméra pour déclencher le découpage.
 SFM_CAMERA_SPLIT_MIN_IMAGES=50
 # Modèles Spirula multiples (sparse/N), code 3 accepté si sparse/0 est valide.
@@ -111,14 +112,18 @@ SFM_PARTIAL_MIN_IMAGES=30
 # Activer avant préparation ; changer après découpage exige un nouveau workspace.
 SFM_FILTER_DENSITY="${SFM_FILTER_DENSITY:-false}"
 # Seuils du filtre : augmenter far-support-rate ou baisser vote-fraction = plus strict.
+# Actifs uniquement si SFM_FILTER_DENSITY=true.
 SFM_DENSITY_VOTE_FRACTION="${SFM_DENSITY_VOTE_FRACTION:-0.75}"   # ]0,1[
+# Actif uniquement si SFM_FILTER_DENSITY=true.
 SFM_DENSITY_FAR_SUPPORT_RATE="${SFM_DENSITY_FAR_SUPPORT_RATE:-0.25}"  # ]0,1]
 # Densification MVS (étape optionnelle après le SfM, avant le géoréférencement), COLMAP (patch_match_stereo + stereo_fusion).
 # Nécessite un COLMAP compilé avec CUDA (usage prévu : Slurm). Les points denses
-# remplacent le sparse en entrée du 3DGS ; incompatible avec GEOREF_GPX_FILE.
+# remplacent le sparse en entrée du 3DGS ; incompatible avec SFM_CAMERA_MODEL=equirectangular.
 COLMAP_USE_MVS="${COLMAP_USE_MVS:-false}"
+# Actif uniquement si COLMAP_USE_MVS=true.
 # Entier > 0 : plus grand côté (px) des images passées à la densification MVS.
 MVS_MAX_IMAGE_SIZE="${MVS_MAX_IMAGE_SIZE:-2000}"
+# Actif uniquement si COLMAP_USE_MVS=true.
 # Entier >= 0 : index du GPU CUDA utilisé par MVS (0 = premier GPU).
 MVS_GPU_INDEX="${MVS_GPU_INDEX:-0}"
 # Photos individuelles, sans séquence.
