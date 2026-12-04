@@ -67,6 +67,18 @@ def prepare_partition(output, *, check=False):
     print("[découpage] Nouveau découpage ; SfM global, géoréférencement et masques conservés.", flush=True)
 
 
+def _tar_resumable(path):
+    """Vrai si le tar contient un état complet (state.json avec full_resume, poids du monde)."""
+    with tarfile.open(path) as archive:
+        manifest = archive.extractfile("state.json")
+        if manifest is None:
+            raise ValueError("state.json absent")
+        record = json.load(manifest)
+        names = archive.getnames()
+    return bool(record.get("full_resume", 1)) and any(
+        name in names for name in ("world.means.npy", "world.opacities.npy"))
+
+
 def resumable_checkpoint(splats):
     if not (splats / "config.json").is_file():
         return ""
@@ -76,15 +88,24 @@ def resumable_checkpoint(splats):
         if not state.is_file():
             continue
         try:
-            with tarfile.open(state) as archive:
-                manifest = archive.extractfile("state.json")
-                if manifest is None:
-                    raise ValueError("state.json absent")
-                record = json.load(manifest)
-                names = archive.getnames()
-                if record.get("full_resume", 1) and any(
-                        name in names for name in ("world.means.npy", "world.opacities.npy")):
-                    return str(checkpoint)
+            if _tar_resumable(state):
+                return str(checkpoint)
+        except (tarfile.TarError, OSError, ValueError, KeyError) as error:
+            print(f"[reprise] Checkpoint incomplet ignoré : {checkpoint} ({error})", file=sys.stderr)
+    return resumable_native_checkpoint(splats)
+
+
+def _native_step(path):
+    digits = path.stem.rsplit("step-", 1)[-1]
+    return int(digits) if digits.isdigit() else -1
+
+
+def resumable_native_checkpoint(splats):
+    """Dernier `<nom>_step-N.tar` natif de Spirula (spirula train --resume FICHIER.tar)."""
+    for checkpoint in sorted(splats.glob("*_step-*.tar"), key=_native_step, reverse=True):
+        try:
+            if _tar_resumable(checkpoint):
+                return str(checkpoint)
         except (tarfile.TarError, OSError, ValueError, KeyError) as error:
             print(f"[reprise] Checkpoint incomplet ignoré : {checkpoint} ({error})", file=sys.stderr)
     return ""
