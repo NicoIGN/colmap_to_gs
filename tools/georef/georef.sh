@@ -73,11 +73,15 @@ georef_run() {
       GEOREF_SPARSE_DIR="$(dirname -- "$input")" "$PYTHON_BIN" "$repo_root/tools/georef/georeference.py" prepare
       ;;
     exif)
+      # GPS EXIF (ou sidecar XMP) → fichier de positions ENU, puis recalage par positions (align).
       rm -rf -- "$output"
-      local args=(--sparse "$input" --output "$output" --crs "$GEOREF_CRS"
-                  --images "$OUTPUT_DIR/images" --allow-missing)
-      [[ ! -f "$OUTPUT_DIR/projection.json" ]] || args+=(--projection "$OUTPUT_DIR/projection.json")
-      "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" "${args[@]}"
+      local positions_args=(--images "$OUTPUT_DIR/images")
+      [[ ! -f "$OUTPUT_DIR/projection.json" ]] || positions_args=(--projection "$OUTPUT_DIR/projection.json")
+      "$PYTHON_BIN" "$repo_root/tools/georef/gps_positions_file.py" "${positions_args[@]}" \
+        --output "$OUTPUT_DIR/georef/gps_positions.txt"
+      "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" --sparse "$input" --output "$output" \
+        --positions "$OUTPUT_DIR/georef/gps_positions.txt" --crs "$GEOREF_CRS" --mode align \
+        --max-error 20 --sparse-origin positions
       "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$output"
       ;;
     positions)
@@ -100,10 +104,9 @@ georef_check() {
   case "$georef_mode" in
     gpx) "$PYTHON_BIN" "$repo_root/tools/georef/georeference.py" check ;;
     exif)
-      args=(--sparse "$input" --output "$OUTPUT_DIR/georef/0" --crs "$GEOREF_CRS"
-            --images "$OUTPUT_DIR/images" --allow-missing --check)
-      [[ ! -f "$OUTPUT_DIR/projection.json" ]] || args+=(--projection "$OUTPUT_DIR/projection.json")
-      "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" "${args[@]}"
+      "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" --sparse "$OUTPUT_DIR/georef/0" \
+        --positions "$OUTPUT_DIR/georef/gps_positions.txt" --crs "$GEOREF_CRS" --mode check \
+        --max-error 20 --sparse-origin positions
       ;;
     positions)
       # Avec align/fallback, le recalage a déjà été appliqué : on vérifie le résultat georef/0 (repère positions).
@@ -126,7 +129,7 @@ georef_export() {
   case "$(georef_stored_mode)" in
     gpx) "$PYTHON_BIN" "$repo_root/tools/georef/georeference.py" export ;;
     exif | positions)
-      source=georef/0/gps_positions.json
+      source=georef/gps_positions.txt
       [[ "$(georef_stored_mode)" == exif ]] || source="$SFM_SP_POSITIONS"
       "$PYTHON_BIN" - "$OUTPUT_DIR/georef/0/georef_stats.json" "$OUTPUT_DIR" "$splat" "$source" <<'PY'
 import json, sys

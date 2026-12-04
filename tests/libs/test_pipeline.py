@@ -13,6 +13,15 @@ from PIL import Image
 
 
 SOURCE = Path(__file__).resolve().parents[2] / "tools/libs"
+# Centres caméra locaux (m, ENU) du sparse factice ; add_gps écrit les GPS correspondants.
+GPS_LOCAL_OFFSETS = {"root.jpg": (0.0, 0.0, 0.0), "h00/photo.jpg": (40.0, 5.0, 2.0),
+                     "h01/photo.jpg": (-10.0, 30.0, -1.0), "h01/photo2.jpg": (25.0, -20.0, 3.0)}
+
+
+def _dms(value):
+    degrees = int(value)
+    minutes = (value - degrees) * 60
+    return (degrees, minutes, 0.0)
 
 
 class ImagesPipelineTest(unittest.TestCase):
@@ -76,7 +85,7 @@ class ImagesPipelineTest(unittest.TestCase):
             "    sys.exit(0)\n"
         )
         text = wrapper.read_text().replace("if name not in known:", stub+"if name not in known:")
-        text = text.replace('expected = "/georef/0" if os.environ.get("GEOREF_GPX_FILE") else "/sfm/sparse/0"',
+        text = text.replace('expected = "/georef/0" if (os.environ.get("GEOREF_GPX_FILE") or os.environ.get("TEST_GPS_SPARSE")) else "/sfm/sparse/0"',
                             'expected = "/colmap_lidar"')
         text = text.replace('"/sfm/sparse/0/points3D.bin"', '"/colmap_lidar/points3D.bin"')
         wrapper.write_text(text)
@@ -144,7 +153,7 @@ if os.environ.get("TEST_FAIL_TOOL") == name:
 if name == "filter_sparse_density.py":
     if "--version" in args:
         os.execv(sys.executable, [sys.executable, *args])
-    expected = "/georef/0" if os.environ.get("GEOREF_GPX_FILE") else "/sfm/sparse/0"
+    expected = "/georef/0" if (os.environ.get("GEOREF_GPX_FILE") or os.environ.get("TEST_GPS_SPARSE")) else "/sfm/sparse/0"
     assert get("--input").endswith(expected)
     os.execv(sys.executable, [sys.executable, *args])
 if name == "generate_masks.py":
@@ -192,7 +201,7 @@ elif name == "georef_colmap_from_gpx.py":
         "normalized_ordered_rmse": float(os.environ.get("TEST_GEOREF_ERROR", "0.01")),
         "warnings": ["Solution à contrôler"]}))
 elif name == "colmap_split_blocks.py":
-    expected = "/georef/0" if os.environ.get("GEOREF_GPX_FILE") else "/sfm/sparse/0"
+    expected = "/georef/0" if (os.environ.get("GEOREF_GPX_FILE") or os.environ.get("TEST_GPS_SPARSE")) else "/sfm/sparse/0"
     if os.environ.get("SFM_FILTER_DENSITY") == "true":
         expected = "/sparse_clean"
     assert get("--input").endswith(expected)
@@ -255,6 +264,8 @@ if args[0] == "sfm":
     else:
         assert "--masks" not in args
     import struct
+    SPARSE_LOCAL_OFFSETS = {"root.jpg": (0.0, 0.0, 0.0), "h00/photo.jpg": (40.0, 5.0, 2.0),
+                            "h01/photo.jpg": (-10.0, 30.0, -1.0), "h01/photo2.jpg": (25.0, -20.0, 3.0)}
     def write_model(sparse, names):
         sparse.mkdir(parents=True, exist_ok=True)
         (sparse / "cameras.bin").write_bytes(
@@ -264,7 +275,9 @@ if args[0] == "sfm":
         if os.environ.get("TEST_DENSE_POINTS") == "1":
             points = [(x * 0.2, y * 0.2, 10.0) for x in range(-3, 4) for y in range(-3, 4)]
         for index, image in enumerate(names, 1):
-            images += struct.pack("<I7dI", index, 1, 0, 0, 0, 0, 0, 0, 1) + image.encode() + b"\0"
+            # Centres caméra distincts et non alignés (recalage non dégénéré) ; cf. add_gps.
+            tx, ty, tz = SPARSE_LOCAL_OFFSETS.get(image, (0, 0, 0))
+            images += struct.pack("<I7dI", index, 1, 0, 0, 0, -tx, -ty, -tz, 1) + image.encode() + b"\0"
             if index == 1 or len(points) > 1:
                 observations = [(0.5, 0.5, 1)] if len(points) == 1 else [
                     (0.1 + 0.3 * (i % 7), 0.1 + 0.3 * (i // 7), i + 1) for i in range(len(points))]
@@ -287,6 +300,8 @@ if args[0] == "sfm":
         write_model(sparse.parent / "1", ["h01/photo.jpg"])
     elif os.environ.get("TEST_DENSE_POINTS") == "1":
         write_model(sparse, ["root.jpg", "h00/photo.jpg"])
+    elif os.environ.get("TEST_GPS_SPARSE") == "1":
+        write_model(sparse, ["root.jpg", "h00/photo.jpg", "h01/photo.jpg", "h01/photo2.jpg"])
     else:
         write_model(sparse, ["root.jpg"])
     if os.environ.get("TEST_INVALID_SPARSE") == "1":
@@ -386,11 +401,19 @@ if "--wait" in args:
     def add_gps(self, altitude_images=()):
         from PIL import Image
 
-        altitude_images = set(altitude_images)
-        for index, path in enumerate(sorted(self.images.rglob("*.jpg"))):
-            gps = {1: "N", 2: (40, 0, index), 3: "W", 4: (73, 0, index)}
-            if index in altitude_images:
-                gps.update({5: 0, 6: 100 + index})
+        self.env["TEST_GPS_SPARSE"] = "1"
+        extra = self.images / "h01/photo2.jpg"
+        if not extra.exists():
+            Image.new("RGB", (2, 2)).save(extra)
+        altitude_images = {name for name in altitude_images}
+        for path in sorted(self.images.rglob("*.jpg")):
+            east, north, up = GPS_LOCAL_OFFSETS[path.relative_to(self.images).as_posix()]
+            index = path.name
+            lat = 48.0 + north / 111320.0
+            lon = 2.0 + east / (111320.0 * 0.6691)
+            gps = {1: "N", 2: _dms(lat), 3: "E", 4: _dms(lon)}
+            if path.relative_to(self.images).as_posix() in altitude_images:
+                gps.update({5: 0, 6: 100 + up})
             exif = Image.Exif()
             exif[34853] = gps
             Image.new("RGB", (2, 2)).save(path, exif=exif)
@@ -529,19 +552,21 @@ if "--wait" in args:
         self.assertNotEqual(result.returncode, 0)
 
     def test_exif_gps_enables_full_metric_reconstruction(self):
-        self.add_gps(altitude_images=(0, 1, 2))
-        self.assert_ok(self.run_pipeline("--phase", "prepare"))
+        self.add_gps(altitude_images=("root.jpg", "h00/photo.jpg", "h01/photo.jpg", "h01/photo2.jpg"))
+        result = self.run_pipeline("--phase", "prepare")
+        self.assert_ok(result)
         sfm = next(command for command in self.commands() if command[:2] == ["spirula", "sfm"])
         self.assertEqual(sfm[sfm.index("--metric-gps") + 1], "full")
         self.assertEqual(sfm[sfm.index("--sensor-pair-radius") + 1], "30")
         gps = json.loads((self.output / "inputs.json").read_text())["gps_exif"]
         self.assertEqual(gps["status"], "available")
-        self.assertEqual(gps["geotagged_images"], 3)
-        self.assertEqual(gps["altitude_images"], 3)
+        self.assertEqual(gps["geotagged_images"], 4)
+        self.assertEqual(gps["altitude_images"], 4)
         self.assertEqual(gps["metric_gps"], "full")
 
     def test_georef_from_exif_can_be_disabled(self):
-        self.add_gps(altitude_images=(0, 1, 2))
+        self.add_gps(altitude_images=("root.jpg", "h00/photo.jpg", "h01/photo.jpg"))
+        self.env.pop("TEST_GPS_SPARSE", None)
         self.append("GEOREF_FROM_EXIF=false")
         self.assert_ok(self.run_pipeline("--phase", "prepare"))
         self.assertEqual((self.output / ".georef_mode").read_text().strip(), "none")
@@ -590,13 +615,11 @@ if "--wait" in args:
         self.assertIn("Mask2Former ou SegFormer", result.stdout + result.stderr)
         self.assertFalse((self.output / "inputs.json").exists())
 
-    def test_missing_exif_altitude_uses_horizontal_metric_mode(self):
-        self.add_gps(altitude_images=(0,))
-        self.assert_ok(self.run_pipeline("--phase", "prepare"))
-        sfm = next(command for command in self.commands() if command[:2] == ["spirula", "sfm"])
-        self.assertEqual(sfm[sfm.index("--metric-gps") + 1], "horizontal")
-        self.assertIn("GPS EXIF=horizontal",
-                      (self.output / "logs/prepare-all.log").read_text())
+    def test_missing_exif_altitude_rejects_georeferencing(self):
+        self.add_gps(altitude_images=("root.jpg",))
+        result = self.run_pipeline("--phase", "prepare")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Altitude GPS absente", result.stdout + result.stderr)
 
     def test_nonrecursive_and_input_override(self):
         self.append('SFM_IMAGES_RECURSIVE=false\nSFM_IMAGES_DIR="/does/not/exist"')
@@ -630,7 +653,7 @@ if "--wait" in args:
         self.output = self.root / "filtered-gpx"
         gpx = self.root / "track.gpx"
         gpx.write_text("<gpx/>")
-        self.add_gps(altitude_images=(0, 1, 2))
+        self.add_gps(altitude_images=("root.jpg", "h00/photo.jpg", "h01/photo.jpg"))
         self.append(f'OUTPUT_DIR="{self.output}"\nGEOREF_GPX_FILE="{gpx}"\n'
                     'GEOREF_VIEW_PREFIX=h00')
         self.assert_ok(self.run_pipeline("--wait", slurm=True))

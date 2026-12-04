@@ -12,6 +12,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import re
 import sys
 
 import numpy as np
@@ -34,11 +35,45 @@ class InsufficientGeometryError(ValueError):
     pass
 
 
+def _xmp_dms(value, positive, negative):
+    match = re.fullmatch(r"\s*(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)([A-Z])\s*", value)
+    if not match or match.group(3) not in (positive, negative):
+        raise ValueError(f"Coordonnée XMP GPS invalide : {value}")
+    coordinate = float(match.group(1)) + float(match.group(2)) / 60
+    return -coordinate if match.group(3) == negative else coordinate
+
+
+def xmp_gps(path):
+    """GPS du sidecar `<image>.xmp` (exif:GPSLatitude/Longitude/Altitude, ISO 16684-1), sinon None."""
+    sidecar = path.with_name(path.name + ".xmp")
+    if not sidecar.is_file():
+        return None, None, None
+    text = sidecar.read_text(encoding="utf-8", errors="replace")
+
+    def attribute(name):
+        match = re.search(rf'exif:{name}="([^"]*)"', text)
+        return match.group(1) if match else None
+
+    latitude, longitude = attribute("GPSLatitude"), attribute("GPSLongitude")
+    if latitude is None or longitude is None:
+        return None, None, None
+    altitude = None
+    if attribute("GPSAltitude") is not None:
+        numerator, _, denominator = attribute("GPSAltitude").partition("/")
+        altitude = float(numerator) / float(denominator or 1)
+        if attribute("GPSAltitudeRef") == "1":
+            altitude = -altitude
+    return _xmp_dms(latitude, "N", "S"), _xmp_dms(longitude, "E", "W"), altitude
+
+
 def image_gps(path):
     with Image.open(path) as image:
         gps = image.getexif().get_ifd(0x8825)
     lat = _gps_coordinate(gps, 1, 2, "N", "S", 90)
     lon = _gps_coordinate(gps, 3, 4, "E", "W", 180)
+    if lat is None or lon is None:
+        # Sidecar XMP : remplace l'EXIF quand celui-ci n'a pas de GPS.
+        return xmp_gps(path)
     altitude = None
     try:
         value = float(gps[6])
@@ -81,6 +116,37 @@ def positions(projection, metadata_dir=None):
             raise ValueError(f"Altitude GPS invalide : {name}")
         result[name] = [float(lat), float(lon), None if altitude is None else float(altitude)]
     return result
+
+
+def write_positions(gps, path):
+    """Écrit un fichier de positions ENU (`image X Y Z`) à partir de GPS {nom: (lat, lon, alt)}.
+
+    Origine = moyenne des GPS (longitude en moyenne circulaire). L'altitude est obligatoire.
+    """
+    located = {name: value for name, value in gps.items() if value is not None}
+    if len(located) < 3:
+        raise ValueError(f"{len(located)} image(s) avec GPS : au moins 3 requises pour le recalage.")
+    missing_altitude = [name for name, (_, _, altitude) in located.items() if altitude is None]
+    if missing_altitude:
+        raise ValueError(f"Altitude GPS absente pour {len(missing_altitude)} image(s) "
+                         f"(exemples : {', '.join(missing_altitude[:3])}).")
+    for name in located:
+        if len(name.split()) != 1:
+            raise ValueError(f"Nom d'image avec espace non supporté dans le fichier de positions : {name}")
+    names = sorted(located)
+    geographic = np.array([located[name] for name in names], dtype=float)
+    origin = geographic.mean(axis=0)
+    longitude = np.radians(geographic[:, 1])
+    mean_sine, mean_cosine = np.mean(np.sin(longitude)), np.mean(np.cos(longitude))
+    if math.hypot(mean_sine, mean_cosine) < 1e-6:
+        raise ValueError("Positions GPS trop dispersées pour définir une origine locale.")
+    origin[1] = math.degrees(math.atan2(mean_sine, mean_cosine))
+    local = (geodetic_to_ecef(geographic[:, 0], geographic[:, 1], geographic[:, 2]) -
+             geodetic_to_ecef(*origin)) @ enu_rotation(origin).T
+    lines = [f"# origin_lat {origin[0]:.9f}", f"# origin_lon {origin[1]:.9f}", f"# origin_alt {origin[2]:.3f}",
+             "# crs local_ENU"]
+    lines += [f"{name} {x:.6f} {y:.6f} {z:.6f}" for name, (x, y, z) in zip(names, local)]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def horizontal_fit(local, target, ups):

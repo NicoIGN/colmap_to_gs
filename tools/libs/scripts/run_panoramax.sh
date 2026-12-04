@@ -62,6 +62,9 @@ NUM_CPUS="${NUM_CPUS:-2}"
 export NUM_CPUS
 SFM_SP_IMAGE_EXPOSURE="${SFM_SP_IMAGE_EXPOSURE:-}"
 SFM_SP_POSITIONS="${SFM_SP_POSITIONS:-}"
+# Géoréférencement Panoramax (hloc) : positions = recalage par fichier de positions ENU, GPS des métadonnées (défaut) ;
+# exif = ancien recalage direct par run_exif (GPS EXIF/métadonnées, sans fichier de positions).
+PANORAMAX_GEOREF_METHOD=positions
 SFM_CAMERA_MODEL_EXPLICIT="${SFM_CAMERA_MODEL:+true}"
 SFM_CAMERA_MODEL="${SFM_CAMERA_MODEL:-}"
 init_sfm_geometry_config
@@ -474,9 +477,16 @@ prepare_blocks() {
         bash "$repo_root/tools/sfm/sfm_run.sh" --sfm-dir "$SFM_DIR/hloc" --images-dir "$IMAGES_DIR" --force
       )
     fi
-    "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" \
-      --projection "$SFM_DIR/projection.json" --sparse "$hloc_raw" \
-      --output "$RAW_SPARSE_DIR" --crs "$GEOREF_CRS" --metadata "$DIR/metadata"
+    if [[ "$PANORAMAX_GEOREF_METHOD" == exif ]]; then
+      "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" \
+        --projection "$SFM_DIR/projection.json" --sparse "$hloc_raw" \
+        --output "$RAW_SPARSE_DIR" --crs "$GEOREF_CRS" --metadata "$DIR/metadata"
+    else
+      "$PYTHON_BIN" "$repo_root/tools/georef/gps_positions_file.py" \
+        --projection "$SFM_DIR/projection.json" --metadata "$DIR/metadata" --output "$SFM_DIR/gps_positions.txt"
+      "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" --sparse "$hloc_raw" --output "$RAW_SPARSE_DIR" \
+        --positions "$SFM_DIR/gps_positions.txt" --crs "$GEOREF_CRS" --mode align --max-error 20 --sparse-origin positions
+    fi
   elif [[ -f "$SFM_DIR/.gps_filter_done" && -z "$SFM_SP_PAIR_MAX_DISTANCE" ]]; then
     die "Ce SfM a été filtré par GPS ; conserver SFM_SP_PAIR_MAX_DISTANCE ou déplacer $SFM_DIR en sauvegarde pour désactiver le filtre."
   elif [[ -z "$SFM_SP_PAIR_MAX_DISTANCE" && -s "$RAW_SPARSE_DIR/cameras.bin" &&
@@ -603,9 +613,16 @@ if [[ "$mode" == block ]]; then
       --source "$SFM_DIR/panoramas_source/images" --output "$IMAGES_DIR" \
       --manifest "$SFM_DIR/projection.json" --size "$SFM_EQUIRECTANGULAR_VIEW_SIZE" --check
     check_hloc_policy check
-    "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" \
-      --projection "$SFM_DIR/projection.json" --sparse "$SFM_DIR/hloc/sparse/0" \
-      --output "$RAW_SPARSE_DIR" --crs "$GEOREF_CRS" --metadata "$DIR/metadata" --check
+    if [[ "$PANORAMAX_GEOREF_METHOD" == exif ]]; then
+      "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" \
+        --projection "$SFM_DIR/projection.json" --sparse "$SFM_DIR/hloc/sparse/0" \
+        --output "$RAW_SPARSE_DIR" --crs "$GEOREF_CRS" --metadata "$DIR/metadata" --check
+    else
+      "$PYTHON_BIN" "$repo_root/tools/georef/gps_positions_file.py" \
+        --projection "$SFM_DIR/projection.json" --metadata "$DIR/metadata" --output "$SFM_DIR/gps_positions.txt"
+      "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" --sparse "$RAW_SPARSE_DIR" \
+        --positions "$SFM_DIR/gps_positions.txt" --crs "$GEOREF_CRS" --mode check --max-error 20 --sparse-origin positions
+    fi
   fi
   if [[ "$SFM_MASKS" == on || -n "$IMAGE_MASK" ]]; then
     mask_projection_args=()

@@ -106,3 +106,25 @@ class HorizontalGpsTest(unittest.TestCase):
             stats = json.loads((three_dimensional / "georef_stats.json").read_text())
             self.assertEqual(stats["mode"], "3d")
             self.assertTrue(stats["output_reference"]["altitude_georeferenced"])
+
+
+class SidecarAndPositionsFileTest(unittest.TestCase):
+    def test_xmp_sidecar_replaces_missing_exif_gps(self):
+        from tools.georef.georef_gps import image_gps
+        with tempfile.TemporaryDirectory() as temporary:
+            image = Path(temporary) / "photo.jpg"
+            Image.new("RGB", (2, 2)).save(image)
+            (Path(temporary) / "photo.jpg.xmp").write_text(
+                '<rdf:Description exif:GPSLatitude="48,52.5000000N" exif:GPSLongitude="2,20.0000000E" '
+                'exif:GPSAltitudeRef="1" exif:GPSAltitude="12500/1000"/>')
+            lat, lon, altitude = image_gps(image)
+        self.assertAlmostEqual(lat, 48 + 52.5 / 60)
+        self.assertAlmostEqual(lon, 2 + 20 / 60)
+        self.assertAlmostEqual(altitude, -12.5)
+
+    def test_positions_file_requires_altitude(self):
+        from tools.georef.georef_gps import write_positions
+        gps = {f"v{i}": (48.0 + i * 1e-4, 2.0, None if i == 1 else 50.0) for i in range(3)}
+        with tempfile.TemporaryDirectory() as temporary:
+            with self.assertRaisesRegex(ValueError, "Altitude GPS absente"):
+                write_positions(gps, Path(temporary) / "positions.txt")
