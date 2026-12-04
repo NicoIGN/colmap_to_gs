@@ -28,6 +28,8 @@ TRAIN_SP_SPLATS_PER_IMAGE=""
 # Vide/absent : estimation [1.001,1.05] pour atteindre le cap à l'arrêt.
 # Valeur explicite > 1 : prioritaire, non bornée automatiquement.
 TRAIN_SP_GROWTH_FACTOR=""
+# true : facteur de croissance estimé (vs plafond) ; false : croissance native de Spirula.
+TRAIN_SP_CONTROLLED_GROWTH="true"
 # Itération minimale d'arrêt de la densification (ajout/division de splats),
 # pas de l'entraînement : les splats existants restent optimisés ensuite.
 TRAIN_SP_REFINE_STOP_ITER="14000"

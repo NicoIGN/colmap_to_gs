@@ -184,6 +184,10 @@ validate_config() {
     [[ -z "$value" ]] || {
       [[ "$value" =~ ^[0-9]+([.][0-9]+)?$ ]] && awk -v x="$value" 'BEGIN { exit !(x > 1) }'
     } || config_error "TRAIN_SP_GROWTH_FACTOR='$value' doit être vide ou un nombre > 1."
+    case "${TRAIN_SP_CONTROLLED_GROWTH:-true}" in
+      true|false) ;;
+      *) config_error "TRAIN_SP_CONTROLLED_GROWTH='$TRAIN_SP_CONTROLLED_GROWTH' doit être true ou false." ;;
+    esac
     for name in TRAIN_SP_REFINE_STOP_ITER TRAIN_SP_REFINE_STOP_NUM_ITER; do
       value="${!name:-}"
       [[ -z "$value" || "$value" =~ ^[0-9]+$ ]] ||
