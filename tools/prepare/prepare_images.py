@@ -248,7 +248,7 @@ def _field_active(name, stages):
 def scoped_record(record, method, stages):
     """Keep only the signature parts that affect this phase and active backend."""
     scoped = {key: value for key, value in record.items()
-              if key != "settings" and _field_active(key, stages)}
+              if key not in ("settings", "training") and _field_active(key, stages)}
     settings = {}
     for name, value in record.get("settings", {}).items():
         if name == "mask_policies":
@@ -365,6 +365,9 @@ def prepare(check=False, phase="prepare"):
             [str(path), path.stat().st_size, path.stat().st_mtime_ns] for path in files
         ]
     record = {"source": str(source), "images": images, "settings": settings}
+    # Traçabilité seulement : ces réglages d'entraînement ne font pas partie de la signature de cache.
+    record["training"] = dict(sorted((key, value) for key, value in os.environ.items()
+                                     if key.startswith("TRAIN_") and not key.startswith("TRAIN_MASKS")))
     if bbox:
         record["bbox_selection"] = {
             "bbox": bbox, "crs": normalize_crs(os.environ.get("GEOREF_CRS", "EPSG:2154")),

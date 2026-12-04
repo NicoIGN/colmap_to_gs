@@ -22,7 +22,7 @@ class PhaseScopedSignatureTest(unittest.TestCase):
         self.env = dict(os.environ, SFM_IMAGES_DIR=str(self.source), OUTPUT_DIR=str(self.output),
                         SFM_IMAGES_RECURSIVE="false", SFM_MASKS="off", TRAIN_MASKS="off",
                         COLMAP_METHOD="spirula", SFM_SP_PREFILTER_NEIGHBORS="16",
-                        SFM_MIN_TRI_ANGLE="2", PIPELINE_RESUME="true")
+                        SFM_MIN_TRI_ANGLE="2", PIPELINE_RESUME="true", TRAIN_SP_GEOMETRY="false")
         self.assertEqual(self.run_script().returncode, 0)
         (self.output / ".prepare_done").touch()
 
@@ -44,6 +44,15 @@ class PhaseScopedSignatureTest(unittest.TestCase):
         result = self.run_script("--phase", "prepare", **changed)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("choisir un nouvel OUTPUT_DIR", result.stdout + result.stderr)
+
+    def test_training_settings_are_recorded_without_blocking_checks(self):
+        self.assertEqual(self.marker()["training"]["TRAIN_SP_GEOMETRY"], "false")
+        self.assertNotIn("TRAIN_SP_GEOMETRY", self.marker()["settings"])
+        changed = {"TRAIN_SP_GEOMETRY": "true", "TRAIN_SP_CONTROLLED_GROWTH": "false"}
+        result = self.run_script("--phase", "prepare", **changed)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.marker()["training"]["TRAIN_SP_CONTROLLED_GROWTH"], "false")
+        self.assertEqual(self.run_script("--check", "--phase", "train", **changed).returncode, 0)
 
     def test_shared_sfm_change_still_blocks_full_check(self):
         result = self.run_script("--phase", "prepare", SFM_MIN_TRI_ANGLE="4")
