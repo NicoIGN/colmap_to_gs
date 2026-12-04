@@ -101,6 +101,7 @@ def validate_sparse(folder, images_dir=None):
     )
     import numpy as np
 
+    print(f"[sparse] Lecture du modèle : {folder}", flush=True)
     cameras = read_cameras_binary(folder / "cameras.bin")
     print(f"[sparse] Lecture cameras.bin : {len(cameras)} caméras", flush=True)
     images = read_images_binary(folder / "images.bin")
