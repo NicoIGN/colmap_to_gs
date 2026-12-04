@@ -37,6 +37,7 @@ min_init_fraction="${MIN_INIT_FRACTION:-}"
 num_iterations="${TRAIN_NUM_ITER:-50000}"
 train_resolution_divisor="${TRAIN_RESOLUTION_DIVISOR:-}"
 growth_factor="${TRAIN_SP_GROWTH_FACTOR:-}"
+controlled_growth="${TRAIN_SP_CONTROLLED_GROWTH:-true}"
 refine_stop_iter="${TRAIN_SP_REFINE_STOP_ITER:-}"
 refine_stop_num_iter="${TRAIN_SP_REFINE_STOP_NUM_ITER:-}"
 steps_per_save="${TRAIN_SP_STEPS_PER_SAVE:-}"
@@ -88,6 +89,7 @@ Options:
   --num-iterations N
   --train-resolution-divisor N
   --growth-factor X         Croissance explicite (> 1); sinon estimation [1.001, 1.05]
+  --controlled-growth B     true (défaut) : estimation du facteur ; false : pas de facteur estimé, croissance Spirula native (un facteur explicite reste utilisé)
   --refine-stop-iter N      Pas minimal d'arrêt de la croissance
   --refine-stop-num-iter N  Arrêt de la croissance N pas avant la fin
   --steps-per-save N        Sauvegarde toutes les N itérations (défaut Spirula 2000) ; seul le dernier checkpoint est conservé
@@ -154,6 +156,7 @@ while [[ $# -gt 0 ]]; do
     --num-iterations) need_arg "$@"; num_iterations="$2"; shift 2 ;;
     --train-resolution-divisor) need_arg "$@"; train_resolution_divisor="$2"; shift 2 ;;
     --growth-factor) need_arg "$@"; growth_factor="$2"; shift 2 ;;
+    --controlled-growth) need_arg "$@"; controlled_growth="$2"; shift 2 ;;
     --refine-stop-iter) need_arg "$@"; refine_stop_iter="$2"; shift 2 ;;
     --refine-stop-num-iter) need_arg "$@"; refine_stop_num_iter="$2"; shift 2 ;;
     --steps-per-save) need_arg "$@"; steps_per_save="$2"; shift 2 ;;
@@ -331,7 +334,7 @@ if [[ -n "$splats_per_image" ]]; then
     --sparse "$sparse_dir" --cap-max "$cap_max" --splats-per-image "$splats_per_image")"
 fi
 
-if [[ -z "$growth_factor" ]]; then
+if [[ -z "$growth_factor" && "$controlled_growth" == true ]]; then
   # Spirula grows at multiples of 100 strictly after 500 and before the stop.
   growth_estimate="$(LC_ALL=C awk \
     -v total="$num_iterations" \
