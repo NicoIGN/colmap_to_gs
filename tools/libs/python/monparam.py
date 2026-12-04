@@ -203,11 +203,12 @@ def split_comment(text):
 
 
 def summary(param):
-    _, explanation = split_comment(" ".join(param.comment))
+    condition, explanation = split_comment(" ".join(param.comment))
     if not explanation:
         return "(pas de commentaire dans config/defaults ou config.default.sh)"
     first = SENTENCE_END.split(explanation, maxsplit=1)[0]
-    return first if len(first) <= 110 else first[:107] + "..."
+    text = f"[si {condition}] {first}" if condition else first
+    return text if len(text) <= 110 else text[:107] + "..."
 
 
 def show_param(param):
