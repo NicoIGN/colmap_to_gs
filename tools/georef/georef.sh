@@ -49,13 +49,21 @@ georef_signature() {
   echo "mode=$georef_mode positions_mode=${GEOREF_POSITIONS_MODE:-} max_shift=${GEOREF_POSITIONS_MAX_SHIFT:-} max_error=${GEOREF_POSITIONS_MAX_ERROR:-} crs=${GEOREF_CRS:-}"
 }
 
+# Reprise : georef/0 n'est réutilisé que si $OUTPUT_DIR/.georef_done contient la signature courante
+# et si le modèle est complet ; sinon il est recalculé (une sortie incomplète est mise de côté en reprise).
+georef_output_complete() {
+  local output="$1" name
+  for name in cameras.bin images.bin points3D.bin georef_stats.json; do
+    [[ -s "$output/$name" ]] || return 1
+  done
+}
+
 # Usage : georef_run SFM_MODEL_DIR
-# Reprise : georef/0 n'est réutilisé que si $OUTPUT_DIR/.georef_done contient la signature courante.
 georef_run() {
   local input="$1" output="$OUTPUT_DIR/georef/0" marker="$OUTPUT_DIR/.georef_done" signature
   georef_check_mode
   signature="$(georef_signature)"
-  if [[ -f "$marker" && "$(cat "$marker")" == "$signature" ]]; then
+  if [[ -f "$marker" && "$(cat "$marker")" == "$signature" ]] && georef_output_complete "$output"; then
     echo "[georef] Géoréférencement déjà terminé avec ces paramètres : reprise sans recalcul."
     return 0
   fi
