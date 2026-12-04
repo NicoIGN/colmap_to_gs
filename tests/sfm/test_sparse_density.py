@@ -82,3 +82,47 @@ class SparseDensityStageTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BlocksSplitSourceTest(unittest.TestCase):
+    def run_check(self, blocks, gs, source):
+        script = f'die() {{ echo "$*" >&2; exit 1; }}; source "{HELPER}"; blocks_check_split_source "$1" "$2" "$3"'
+        return subprocess.run(["bash", "-c", script, "bash", str(blocks), str(gs), source],
+                              text=True, capture_output=True)
+
+    def make_blocks(self, root, recorded):
+        blocks = root / "blocks"
+        blocks.mkdir()
+        (blocks / "manifest.json").write_text("{}")
+        (blocks / ".split_source").write_text(recorded + "\n")
+        return blocks
+
+    def test_stale_blocks_without_training_are_archived_and_resplit(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            blocks = self.make_blocks(root, "/x/sparse")
+            gs = root / "gs"
+            gs.mkdir()
+            result = self.run_check(blocks, gs, "/x/sparse_ground")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse(blocks.exists())
+            self.assertTrue(any(root.glob("blocks.replaced-*/manifest.json")))
+
+    def test_stale_blocks_with_training_outputs_are_refused(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            blocks = self.make_blocks(root, "/x/sparse")
+            gs = root / "gs"
+            (gs / "block_000").mkdir(parents=True)
+            result = self.run_check(blocks, gs, "/x/sparse_ground")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("choisir un nouvel OUTPUT_DIR", result.stderr)
+            self.assertTrue(blocks.is_dir())
+
+    def test_matching_source_is_kept(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            blocks = self.make_blocks(root, "/x/sparse_ground")
+            result = self.run_check(blocks, root / "gs", "/x/sparse_ground")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((blocks / "manifest.json").is_file())

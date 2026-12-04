@@ -544,21 +544,13 @@ prepare_blocks() {
     split_input="$SFM_DIR/sparse_clean"
   fi
   if [[ "${SFM_GROUND_ENRICH:-false}" == true ]]; then
-    if [[ -s "$BLOCKS_DIR/manifest.json" ]]; then
-      # Reprise : réutiliser sparse_ground seulement s'il est un modèle COLMAP valide.
-      if [[ -d "$SFM_DIR/sparse_ground" ]] &&
-         "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$SFM_DIR/sparse_ground" >/dev/null 2>&1; then
-        split_input="$SFM_DIR/sparse_ground"
-      fi
-    else
-      pipeline_report_phase "enrichissement sol expérimental"
-      sparse_ground_stage "$split_input" "$SFM_DIR/sparse_ground"
-      split_input="$ground_sparse"
-    fi
+    pipeline_report_phase "enrichissement sol expérimental"
+    sparse_ground_stage "$split_input" "$SFM_DIR/sparse_ground"
+    split_input="$ground_sparse"
   fi
+  blocks_check_split_source "$BLOCKS_DIR" "$GS_ROOT" "$split_input"
   pipeline_report_phase "découpage COLMAP"
   if [[ -s "$BLOCKS_DIR/manifest.json" ]]; then
-    blocks_check_split_source "$BLOCKS_DIR" "$split_input"
     block_count="$("$PYTHON_BIN" - "$BLOCKS_DIR/manifest.json" <<'PY'
 import json
 import sys

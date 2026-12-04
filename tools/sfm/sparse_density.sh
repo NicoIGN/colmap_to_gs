@@ -48,10 +48,18 @@ blocks_record_split_source() {
   printf '%s\n' "$2" > "$1/.split_source"
 }
 
+# Le découpage doit partir de la source courante (sparse_clean si le filtre est actif, sparse_ground si l'enrichissement
+# est actif). Source différente : blocs/ archivé puis refait, sauf si un entraînement a déjà produit des sorties.
+# Args: blocks_dir gs_dir split_source
 blocks_check_split_source() {
-  local blocks="$1" source="$2" recorded=""
-  [[ "${SFM_FILTER_DENSITY:-false}" == true && -s "$blocks/manifest.json" ]] || return 0
+  local blocks="$1" gs="$2" source="$3" recorded="" stamp
+  [[ -s "$blocks/manifest.json" ]] || return 0
   [[ -f "$blocks/.split_source" ]] && IFS= read -r recorded < "$blocks/.split_source"
-  [[ "$recorded" == "$source" ]] ||
-    die "Blocs découpés depuis ${recorded:-une source inconnue} au lieu de $source (filtre de densité actif) : choisir un nouvel OUTPUT_DIR."
+  [[ "$recorded" != "$source" ]] || return 0
+  [[ -z "$(ls -A "$gs" 2>/dev/null)" ]] ||
+    die "Blocs découpés depuis ${recorded:-une source inconnue} au lieu de $source, avec des sorties d'entraînement déjà présentes : choisir un nouvel OUTPUT_DIR."
+  stamp="$(date +%Y%m%d-%H%M%S)"
+  mv -- "$blocks" "$blocks.replaced-$stamp"
+  printf '[découpage] Blocs précédents (source %s) archivés dans %s : redécoupage depuis %s.\n' \
+    "${recorded:-inconnue}" "$blocks.replaced-$stamp" "$source"
 }

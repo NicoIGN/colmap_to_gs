@@ -254,23 +254,19 @@ prepare() {
     lidar_pipeline_hook prepare --workspace "$OUTPUT_DIR" --model "$lidar_input" --images "$selected"
   fi
   "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$OUTPUT_DIR" --partition prepare
+  if [[ "$SFM_GROUND_ENRICH" == true ]]; then
+    set_stage "enrichissement sol expérimental"
+  fi
+  sparse_ground_stage "$sparse" "$OUTPUT_DIR/sparse_ground"
+  sparse="$ground_sparse"
+  blocks_check_split_source "$blocks" "$gs_root" "$sparse"
   if [[ ! -s "$blocks/manifest.json" ]]; then
-    if [[ "$SFM_GROUND_ENRICH" == true ]]; then
-      set_stage "enrichissement sol expérimental"
-    fi
-    sparse_ground_stage "$sparse" "$OUTPUT_DIR/sparse_ground"
-    sparse="$ground_sparse"
     set_stage "découpage COLMAP"
     "$PYTHON_BIN" "$repo_root/tools/sfm/colmap_split_blocks.py" \
       --input "$sparse" --output "$blocks" --num-blocks "$SPLIT_NUM_BLOCKS" \
       --overlap-max-fraction "$SPLIT_OVERLAP_MAX_FRACTION" --export-binary
     blocks_record_split_source "$blocks" "$sparse"
-  elif [[ "$SFM_GROUND_ENRICH" == true && -d "$OUTPUT_DIR/sparse_ground" ]] &&
-       "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$OUTPUT_DIR/sparse_ground" >/dev/null 2>&1; then
-    # Reprise : réutiliser sparse_ground seulement s'il est un modèle COLMAP valide.
-    sparse="$OUTPUT_DIR/sparse_ground"
   fi
-  blocks_check_split_source "$blocks" "$sparse"
   "$PYTHON_BIN" - "$blocks/manifest.json" "$SPLIT_NUM_BLOCKS" <<'PY'
 import json, sys
 from pathlib import Path
