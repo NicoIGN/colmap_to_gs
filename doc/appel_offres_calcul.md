@@ -68,7 +68,7 @@ nombre de tâches GPU ≈ nombre de dalles × SPLIT_NUM_BLOCKS
 
 ### 5.1 Entrées
 
-- Images : 29 019 images dans `panoramas/` (uniquement des images), soit 119 Gio au total ; poids moyen ≈ 4,2 Mio (≈ 4,4 Mo). Résolution [À RENSEIGNER]. Par km linéaire de trajectoire (14,54 km) : 1 996 images et environ 8,2 Gio.
+- Images : 29 019 images dans `panoramas/` (uniquement des images), soit 118,27 Gio au total (mesuré avec `--image-dir`) ; poids moyen ≈ 4,2 Mio (≈ 4,1 Mo). Résolution [À RENSEIGNER]. Par km linéaire de trajectoire (14,54 km) : 1 996 images et environ 8,1 Gio.
 - Trajectoire GPS (`positions_l93.geojson`, Lambert-93) : 29 018 points, soit 29 017 segments. Seuil de rejet à 2,00 m : 27 049 segments retenus, 1 968 rejetés. Longueur cumulée des segments retenus : **14,54 km linéaires** (médiane 0,19 m, moyenne 0,54 m, minimum 0,00 m, maximum 2,00 m, écart-type 0,63 m). Le nombre de points (29 018) est inférieur d'une unité au nombre d'images (29 019).
 - Vidéos : [À RENSEIGNER] h, `NUM_FRAMES` trames extraites par vidéo.
 - Panoramax : [À RENSEIGNER] images téléchargées.
@@ -82,7 +82,7 @@ Les splats sont estimés à partir du plafond d'entraînement : `TRAIN_SP_CAP_MA
 | `.splat` | 32 octets | Mesuré par `tools/libs/python/pipeline_report.py` (`size // 32`) |
 | `.ply`, `.sog`, `.ksplat` | [À RENSEIGNER] | Dépend du degré SH et de la compression |
 
-Taille indicative d'un export `.splat` : `nombre de splats × 32 octets`. Exemple : 8 M splats ≈ 256 Mo. Volume de sortie mesuré : `python tools/export/summarize_pipeline_reports.py <rapports> --splat-dir <dossier des .splat> --linear-km 14.54` [À RENSEIGNER].
+Taille indicative d'un export `.splat` : `nombre de splats × 32 octets`. Exemple : 8 M splats ≈ 256 Mo. Volume mesuré sur la grille (50 fichiers `.splat`, `--splat-dir`) : 4,41 Gio, soit environ 0,30 Gio par km linéaire (14,54 km), et 3,7 % du volume d'entrée.
 
 ### 5.3 Intermédiaires
 
@@ -103,10 +103,10 @@ Total des intermédiaires et sorties hors images : 4,1 Go, soit ≈ 9,5 Mo par i
 
 | Poste | Volume |
 |---|---|
-| Entrées | [À RENSEIGNER] |
+| Entrées | 118,27 Gio (29 019 images) |
 | Intermédiaires (SfM, blocs, checkpoints) | [À RENSEIGNER] |
-| Sorties | [À RENSEIGNER] |
-| **Total** | [À RENSEIGNER] |
+| Sorties | 4,41 Gio (50 fichiers `.splat`) |
+| **Total** | [À RENSEIGNER] (intermédiaires non mesurés sur la grille) |
 
 ## 6. Temps de traitement
 
