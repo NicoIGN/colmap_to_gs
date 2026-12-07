@@ -64,7 +64,7 @@ SFM_SP_PREFILTER_NEIGHBORS="16"
 # et écrase SFM_ALIKED_MAX_FEATURES. Utiliser extreme pour aller au-delà.
 SFM_SP_QUALITY="high"
 # video|individual|panoramax : préréglage Spirula. individual : photos géolocalisées indépendantes ; panoramax : individual + préparation des images équirectangulaires.
-SFM_SP_PRESET="video"
+SFM_SP_PRESET="individual"
 SFM_SP_BA_LOSS="huber"       # huber|cauchy|trivial
 SFM_SP_BA_LOSS_PARAM="2"     # ]0,1000], pixels d'extraction : Huber delta / Cauchy c
 # Spirula uniquement : exposition pour l'analyse SfM, pas la correction d'entraînement.

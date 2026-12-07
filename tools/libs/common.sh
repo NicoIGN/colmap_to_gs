@@ -113,7 +113,7 @@ load_config() {
     SFM_SP_MATCHER="${SFM_SP_MATCHER:-bruteforce}"
     SFM_SP_PAIRS="${SFM_SP_PAIRS:-prefilter}"
     SFM_SP_QUALITY="${SFM_SP_QUALITY:-high}"
-    SFM_SP_PRESET="${SFM_SP_PRESET:-video}"
+    SFM_SP_PRESET="${SFM_SP_PRESET:-individual}"
   else
     SFM_SP_FEATURES="${SFM_SP_FEATURES:-}"
     SFM_SP_MATCHER="${SFM_SP_MATCHER:-}"
