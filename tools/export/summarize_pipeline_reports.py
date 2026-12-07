@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Résume les pipeline_report.json : temps total, temps par stage, temps moyen par image.
 
-Usage : python summarize_pipeline_reports.py [<fichier_ou_dossier> ...] [--images N] [--grid-dir GRID_OUTPUT_DIR]
+Usage : python tools/export/summarize_pipeline_reports.py [<fichier_ou_dossier> ...] [--images N] [--grid-dir GRID_OUTPUT_DIR]
 
 Les dossiers sont parcourus récursivement. Les runs sont dédupliqués par identifiant
 (les rapports consolidés de grille répètent des runs). Le temps total additionne les
@@ -181,11 +181,13 @@ def main():
     if images:
         print(f"Temps moyen par image : {fmt(total / images)} ({total / images:.1f} s)")
     print()
+    stage_total = sum(seconds for seconds, _ in stages.values())
     print(f"{'Stage':<32}{'Exécutions':>11}{'Total':>14}{'% total':>9}{'s/image':>10}")
     for name, (seconds, count) in sorted(stages.items(), key=lambda item: -item[1][0]):
-        share = 100 * seconds / total if total else 0
+        share = 100 * seconds / stage_total if stage_total else 0
         per_image = f"{seconds / images:.2f}" if images else "-"
         print(f"{name:<32}{count:>11}{fmt(seconds):>14}{share:>8.1f}%{per_image:>10}")
+    print(f"{'Somme des stages':<32}{'':>11}{fmt(stage_total):>14}{100.0 if stage_total else 0:>8.1f}%")
     print()
     print("Note : les enveloppes « pipeline du sous-workspace » contiennent le temps des phases enfants : elles")
     print(f"ne sont pas additionnées ({wrappers[1]} enveloppes, {fmt(wrappers[0])}). Les entraînements de tous les blocs")
