@@ -131,14 +131,32 @@ def print_grid_progress(progress):
     print()
 
 
+def dir_volume(path, pattern):
+    """Nombre et taille (octets) des fichiers `pattern` sous `path`, parcours récursif."""
+    root = Path(path)
+    if not root.is_dir():
+        raise SystemExit(f"Dossier introuvable : {path}")
+    sizes = [file.stat().st_size for file in root.rglob(pattern) if file.is_file()]
+    return len(sizes), sum(sizes)
+
+
+def gib(size):
+    return size / 1024 ** 3
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("paths", nargs="*", help="pipeline_report.json ou dossiers à parcourir")
     parser.add_argument("--images", type=int, help="nombre d'images si absent des statistiques")
     parser.add_argument("--grid-dir", help="GRID_OUTPUT_DIR : ajoute l'avancement des dalles (manifest, logs/grid.log)")
+    parser.add_argument("--image-dir", help="dossier des images d'entrée : volume en E/S (fichiers *)")
+    parser.add_argument("--splat-dir", help="dossier des .splat de sortie : volume en E/S (fichiers *.splat)")
+    parser.add_argument("--linear-km", type=float, help="longueur linéaire de la trajectoire (km) : ramène les chiffres au km linéaire")
     args = parser.parse_args()
     if not args.paths and not args.grid_dir:
         parser.error("indiquer des rapports ou --grid-dir")
+    if args.linear_km is not None and args.linear_km <= 0:
+        parser.error("--linear-km doit être > 0")
 
     if args.grid_dir:
         print_grid_progress(grid_progress(args.grid_dir))
@@ -192,6 +210,28 @@ def main():
     print("Note : les enveloppes « pipeline du sous-workspace » contiennent le temps des phases enfants : elles")
     print(f"ne sont pas additionnées ({wrappers[1]} enveloppes, {fmt(wrappers[0])}). Les entraînements de tous les blocs")
     print("sont regroupés. La somme des stages peut dépasser le total si un parent et ses enfants ont des phases de même nom.")
+
+    if args.image_dir or args.splat_dir:
+        print()
+        print("Volumes d'E/S :")
+        if args.image_dir:
+            count, size = dir_volume(args.image_dir, "*")
+            print(f"  Entrées ({count} fichiers) : {gib(size):.2f} Gio")
+            io_in = size
+        if args.splat_dir:
+            count, size = dir_volume(args.splat_dir, "*.splat")
+            print(f"  Sorties .splat ({count} fichiers) : {gib(size):.2f} Gio")
+            io_out = size
+    if args.linear_km:
+        print()
+        print(f"Par km linéaire de trajectoire ({args.linear_km:g} km) :")
+        if images:
+            print(f"  Images : {images / args.linear_km:.0f} par km")
+        print(f"  Temps de calcul (runs racines) : {fmt(total / args.linear_km)} par km ({total / args.linear_km:.0f} s)")
+        if args.image_dir:
+            print(f"  Entrées : {gib(io_in) / args.linear_km:.2f} Gio par km")
+        if args.splat_dir:
+            print(f"  Sorties .splat : {gib(io_out) / args.linear_km:.3f} Gio par km")
 
 
 if __name__ == "__main__":

@@ -68,7 +68,7 @@ nombre de tâches GPU ≈ nombre de dalles × SPLIT_NUM_BLOCKS
 
 ### 5.1 Entrées
 
-- Images : 29 019 images dans `panoramas/` (uniquement des images), soit 119 Gio au total ; poids moyen ≈ 4,2 Mio (≈ 4,4 Mo). Résolution [À RENSEIGNER].
+- Images : 29 019 images dans `panoramas/` (uniquement des images), soit 119 Gio au total ; poids moyen ≈ 4,2 Mio (≈ 4,4 Mo). Résolution [À RENSEIGNER]. Par km linéaire de trajectoire (14,54 km) : 1 996 images et environ 8,2 Gio.
 - Trajectoire GPS (`positions_l93.geojson`, Lambert-93) : 29 018 points, soit 29 017 segments. Seuil de rejet à 2,00 m : 27 049 segments retenus, 1 968 rejetés. Longueur cumulée des segments retenus : **14,54 km linéaires** (médiane 0,19 m, moyenne 0,54 m, minimum 0,00 m, maximum 2,00 m, écart-type 0,63 m). Le nombre de points (29 018) est inférieur d'une unité au nombre d'images (29 019).
 - Vidéos : [À RENSEIGNER] h, `NUM_FRAMES` trames extraites par vidéo.
 - Panoramax : [À RENSEIGNER] images téléchargées.
@@ -82,7 +82,7 @@ Les splats sont estimés à partir du plafond d'entraînement : `TRAIN_SP_CAP_MA
 | `.splat` | 32 octets | Mesuré par `tools/libs/python/pipeline_report.py` (`size // 32`) |
 | `.ply`, `.sog`, `.ksplat` | [À RENSEIGNER] | Dépend du degré SH et de la compression |
 
-Taille indicative d'un export `.splat` : `nombre de splats × 32 octets`. Exemple : 8 M splats ≈ 256 Mo.
+Taille indicative d'un export `.splat` : `nombre de splats × 32 octets`. Exemple : 8 M splats ≈ 256 Mo. Volume de sortie mesuré : `python tools/export/summarize_pipeline_reports.py <rapports> --splat-dir <dossier des .splat> --linear-km 14.54` [À RENSEIGNER].
 
 ### 5.3 Intermédiaires
 
@@ -123,6 +123,8 @@ Mesures sur la partition `jz` (grille RueMartyrs, 158 runs, 38 983 images ; `too
 | Fusion / export | CPU | 0,02 s par image (fusion des splats et référence géographique) | idem |
 
 Durée cumulée indicative : 18,2 s par image, soit environ 147 h de temps de runs pour 29 019 images (estimation linéaire). Ces valeurs cumulent les durées des runs : elles ne donnent pas le temps mural, qui dépend du nombre de tâches exécutées en parallèle. Les durées dépendent aussi du nombre d'images, de la résolution, de `TRAIN_SP_QUALITY` (`low` à `ultra`) et du GPU.
+
+Ramenées au km linéaire de trajectoire (14,54 km) : 1 996 images par km, environ 13,6 h de temps de runs par km (48 900 s). Ce ratio utilise les 38 983 images et les 711 340 s des runs de la grille, rapportés aux 14,54 km des 29 019 images : il surestime donc légèrement le coût par km (les dalles se recouvrent et une même image peut être traitée dans plusieurs dalles).
 
 Les 158 runs incluent 13 runs en cours et 5 échecs au moment de la mesure : les totaux sont donc partiels.
 
