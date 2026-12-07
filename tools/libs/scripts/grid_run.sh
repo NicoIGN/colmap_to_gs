@@ -5,7 +5,8 @@
 #
 # Chaque dalle est une exécution indépendante du pipeline (images ou Panoramax), calculée avec
 # une marge puis clippée à l'emprise de la dalle. Sorties : GRID_OUTPUT_DIR/splats/<dalle>.splat,
-# <dalle>.pipeline_report.json, manifest.json, logs/grid.log et work/<dalle>/tile.log.
+# Sorties : GRID_OUTPUT_DIR/splats/<dalle>.splat, <dalle>.pipeline_report.json, colmap/<dalle>_{cameras,images,points3D}.bin
+# (sparse d'initialisation de chaque dalle), manifest.json, logs/grid.log et work/<dalle>/tile.log.
 
 source "$(dirname -- "${BASH_SOURCE[0]}")/shell_helpers.sh"
 source "$(dirname -- "${BASH_SOURCE[0]}")/pipeline_config.sh"
@@ -103,10 +104,10 @@ grid_run() {
   mkdir -p "$GRID_OUTPUT_DIR"
   GRID_OUTPUT_DIR="$(cd -- "$GRID_OUTPUT_DIR" && pwd)"
   local work_dir="$GRID_OUTPUT_DIR/work" log_dir="$GRID_OUTPUT_DIR/logs"
-  local splat_dir="$GRID_OUTPUT_DIR/splats" manifest="$GRID_OUTPUT_DIR/manifest.json"
+  local splat_dir="$GRID_OUTPUT_DIR/splats" colmap_dir="$GRID_OUTPUT_DIR/colmap" manifest="$GRID_OUTPUT_DIR/manifest.json"
   local export_base="${EXPORT_SPLAT_NAME:-$(basename -- "$OUTPUT_DIR").splat}"
   export_base="${export_base%.splat}"
-  mkdir -p "$work_dir" "$log_dir" "$splat_dir"
+  mkdir -p "$work_dir" "$log_dir" "$splat_dir" "$colmap_dir"
 
   python3 "$grid_py" plan --bbox "$GRID_BBOX" --crs "$GEOREF_CRS" --tile-size "$GRID_TILE_SIZE" \
     --overlap "$GRID_OVERLAP" --margin "$GRID_MARGIN" --output "$manifest"
@@ -188,6 +189,18 @@ EOF
       PIPELINE_DEFER_CLEANUP=true bash "$repo_root/scripts/local/images_to_3dgs.sh" "$tile_conf" --images "$tile_dir/images" "${pipeline_args[@]}" || return 1
     fi
     echo "[tile] $id : pipeline terminé, export et découpe ($(date '+%F %T'))"
+
+    # Sparse d'initialisation de la dalle = source du découpage (sparse_ground, sparse_clean, georef ou sfm),
+    # copié avant le nettoyage de run/ sous <dalle>_{cameras,images,points3D}.bin.
+    local init_dir init_bin
+    if [[ -f "$run_dir/blocks/.split_source" ]]; then
+      init_dir="$(< "$run_dir/blocks/.split_source")"
+      for init_bin in cameras images points3D; do
+        cp -f -- "$init_dir/$init_bin.bin" "$colmap_dir/${id}_$init_bin.bin" || return 1
+      done
+    else
+      echo "[AVERTISSEMENT] $id : pas de découpage dans run/, sparse d'initialisation non copié."
+    fi
 
     python3 "$repo_root/tools/export/filter_splat_by_bbox.py" \
       --input "$run_dir/$tile_splat" --output "$splat_out" --format splat \
