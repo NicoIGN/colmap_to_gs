@@ -91,6 +91,24 @@ class SfmRecoveryTest(unittest.TestCase):
                 self.assertIn(f"--camera-model {expected}", result.stdout)
                 self.assertNotIn("--focal", result.stdout)
 
+    def test_individual_preset_sets_gps_pairs_without_preparing_images(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "images").mkdir()
+            spirula = root / "spirula"
+            spirula.write_text("#!/bin/sh\n")
+            spirula.chmod(0o755)
+            result = subprocess.run(
+                ["bash", str(SCRIPT), "--preset", "individual", "--spirula-bin", str(spirula),
+                 "--dataset", str(root), "--output-dir", str(root / "sfm"), "--dry-run"],
+                env=dict(os.environ, PYTHON_BIN=sys.executable),
+                capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("--sensor-pairs", result.stdout)
+            self.assertIn("--sensor-pair-radius 30", result.stdout)
+            self.assertNotIn("--prepare", result.stdout)
+
 
 class MetricPositionsFormatTest(unittest.TestCase):
     """Sortie de gps_to_metric_positions.py : `image X Y Z` par ligne, 4 champs, noms uniques."""
