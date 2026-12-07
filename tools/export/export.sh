@@ -34,6 +34,26 @@ finalize_splat() {
 # Tail commun images, vidéo et Panoramax : les blocs sont déjà filtrés par export_ply
 # (support 3σ et filtre contextuel), puis fusionnés et reçoivent la référence géographique.
 # Args: gs_root block_count final_splat pipeline stats_path
+# Copie le sparse COLMAP consommé par l'entraînement (blocs) dans <dossier du splat>/colmap, avant nettoyage.
+# Nom : <stem du splat>[<tag>]_cameras.bin (un bloc), ou <stem>[<tag>]_block_NNN_cameras.bin (plusieurs blocs).
+# Args: blocks_dir final_splat [tag]
+export_init_sparse() {
+  local blocks="$1" final="$2" tag="${3:-}" dest stem dir id bin suffix
+  [[ -d "$blocks" ]] || return 0
+  dest="$(dirname -- "$final")/colmap"
+  stem="$(basename -- "$final" .splat)"
+  mkdir -p "$dest"
+  for dir in "$blocks"/block_*/; do
+    [[ -d "$dir" ]] || continue
+    id="$(basename -- "$dir")"
+    suffix=""
+    (( SPLIT_NUM_BLOCKS > 1 )) && suffix="_$id"
+    for bin in cameras images points3D; do
+      cp -f -- "$dir$bin.bin" "$dest/${stem}${tag}${suffix}_$bin.bin" || return 1
+    done
+  done
+}
+
 finish_block_splats() {
   local gs_root="$1" count="$2" final="$3" pipeline="$4" stats="$5"
   local index id
@@ -47,6 +67,7 @@ finish_block_splats() {
   merge_pipeline_splats "$final" "$MERGE_STRENGTH" "${inputs[@]}"
   pipeline_report_phase "référence géographique et nettoyage LiDAR"
   finalize_splat "$final" "$pipeline" "$stats"
+  export_init_sparse "$(dirname -- "$gs_root")/blocks" "$final"
   touch -- "$OUTPUT_DIR/.merge_done"
 }
 

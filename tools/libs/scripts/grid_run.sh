@@ -5,7 +5,7 @@
 #
 # Chaque dalle est une exécution indépendante du pipeline (images ou Panoramax), calculée avec
 # une marge puis clippée à l'emprise de la dalle. Sorties : GRID_OUTPUT_DIR/splats/<dalle>.splat,
-# Sorties : GRID_OUTPUT_DIR/splats/<dalle>.splat, <dalle>.pipeline_report.json, colmap/<dalle>_{cameras,images,points3D}.bin
+# Sorties : GRID_OUTPUT_DIR/splats/<dalle>.splat, <dalle>.pipeline_report.json, colmap/<stem>_{cameras,images,points3D}.bin
 # (sparse d'initialisation de chaque dalle), manifest.json, logs/grid.log et work/<dalle>/tile.log.
 
 source "$(dirname -- "${BASH_SOURCE[0]}")/shell_helpers.sh"
@@ -190,13 +190,13 @@ EOF
     fi
     echo "[tile] $id : pipeline terminé, export et découpe ($(date '+%F %T'))"
 
-    # Sparse d'initialisation de la dalle = source du découpage (sparse_ground, sparse_clean, georef ou sfm),
-    # copié avant le nettoyage de run/ sous <dalle>_{cameras,images,points3D}.bin.
-    local init_dir init_bin
-    if [[ -f "$run_dir/blocks/.split_source" ]]; then
-      init_dir="$(< "$run_dir/blocks/.split_source")"
-      for init_bin in cameras images points3D; do
-        cp -f -- "$init_dir/$init_bin.bin" "$colmap_dir/${id}_$init_bin.bin" || return 1
+    # Sparse d'initialisation produit par la fin de pipeline (run/colmap/<stem de la dalle>_*.bin), copié avant
+    # le nettoyage de run/.
+    local init_file
+    if [[ -d "$run_dir/colmap" ]]; then
+      for init_file in "$run_dir"/colmap/*.bin; do
+        [[ -f "$init_file" ]] || continue
+        cp -f -- "$init_file" "$colmap_dir/" || return 1
       done
     else
       echo "[AVERTISSEMENT] $id : pas de découpage dans run/, sparse d'initialisation non copié."

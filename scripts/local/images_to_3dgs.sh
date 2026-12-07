@@ -196,6 +196,9 @@ merge_model_splats() {
   merge_pipeline_splats "$OUTPUT_DIR/$EXPORT_SPLAT_NAME" "$MERGE_STRENGTH" "${splats[@]}"
   "$PYTHON_BIN" "$repo_root/tools/libs/python/splat_metadata.py" \
     --splat "$OUTPUT_DIR/$EXPORT_SPLAT_NAME" --pipeline images_to_3dgs --stats "$metadata"
+  for index in "${indices[@]}"; do
+    export_init_sparse "$OUTPUT_DIR/models/$index/blocks" "$OUTPUT_DIR/$EXPORT_SPLAT_NAME" "_model_$index"
+  done
 }
 
 select_models_for_blocks() {

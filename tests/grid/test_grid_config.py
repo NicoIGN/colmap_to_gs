@@ -106,13 +106,11 @@ class GridConfigTest(unittest.TestCase):
     def test_grid_tile_keeps_its_initialization_sparse_under_tile_prefix(self):
         def prepare(root):
             self.prepare_model_splats(root)
-            source = root / "output/grid/work/tile_000_000/run/sparse_ground"
-            source.mkdir(parents=True)
-            for name in ("cameras", "images", "points3D"):
-                (source / f"{name}.bin").write_bytes(f"{name}-init".encode())
-            blocks = root / "output/grid/work/tile_000_000/run/blocks"
-            blocks.mkdir(parents=True)
-            (blocks / ".split_source").write_text(str(source))
+            for index in (0, 1):
+                block = root / f"output/grid/work/tile_000_000/run/models/{index}/blocks/block_000"
+                block.mkdir(parents=True)
+                for name in ("cameras", "images", "points3D"):
+                    (block / f"{name}.bin").write_bytes(f"{name}-{index}".encode())
 
         result, root = self.run_grid(
             "images", self.merge_config() + "PIPELINE_CLEANUP_ON_SUCCESS=true\n",
@@ -120,8 +118,9 @@ class GridConfigTest(unittest.TestCase):
         )
         colmap = root / "output/grid/colmap"
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        for name in ("cameras", "images", "points3D"):
-            self.assertEqual((colmap / f"tile_000_000_{name}.bin").read_text(), f"{name}-init")
+        for index in (0, 1):
+            for name in ("cameras", "images", "points3D"):
+                self.assertEqual((colmap / f"{TILE_SPLAT}_model_{index}_{name}.bin").read_text(), f"{name}-{index}")
 
     def test_cleanup_runs_after_grid_clip_not_after_model_training(self):
         result, root = self.run_grid(
