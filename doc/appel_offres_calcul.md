@@ -35,6 +35,8 @@ Fournir un serveur de calcul capable d'exécuter la chaîne en lots, sur des jeu
 | `recherche` | DEL2304S003 (1) | 3 | EPYC 7413, 48 cœurs | 512 Go | ≈4,4 To NVMe `$STORE_FAST` | membres de la recherche ; autres en `--qos=preemptible` |
 | `jz-cpu` | DEL2212S049 (1) | — | — | — | — | `slurm_admin`, `slurm_user` |
 
+Mesures sur la partition `jz` (grille RueMartyrs, `SLURM_PARTITION="jz"`, 158 runs, 38 983 images, voir section 6) : 197 h cumulées sur les runs racines, soit 18,2 s par image. Le temps d'entraînement représente 12,4 s par image, les masques 5,6 s et la production COLMAP 5,4 s.
+
 Total GPU accessibles hors `recherche` : 18 A40. Réseau : 2× 10G bond0 LACP, TCP. Lustre TCP uniquement.
 
 Extension prévue : 6 nœuds supplémentaires (DEL2212S0[18-23]), sans date de mise en service, ajouteront des GPU et environ 66 To de capacité Lustre. Ils ne sont pas comptés ici.
@@ -110,15 +112,19 @@ Total des intermédiaires et sorties hors images : 4,1 Go, soit ≈ 9,5 Mo par i
 
 Les durées sont enregistrées par phase dans `pipeline_report.json` (`duration_seconds`, `phases`). Un parent peut inclure le temps de ses enfants : ne pas additionner les durées.
 
-| Phase | Ressource | Durée de référence | Source |
-|---|---|---|---|
-| Extraction vidéo | CPU | [À RENSEIGNER] | `phases` du rapport |
-| Masques | GPU | [À RENSEIGNER] | idem |
-| SfM | CPU/GPU | [À RENSEIGNER] | idem |
-| Entraînement par bloc | GPU | [À RENSEIGNER] | idem |
-| Fusion / export | CPU | [À RENSEIGNER] | idem |
+Mesures sur la partition `jz` (grille RueMartyrs, 158 runs, 38 983 images ; `tools/export/summarize_pipeline_reports.py`) :
 
-Durée totale indicative pour un jeu de référence : [À RENSEIGNER]. Les durées dépendent du nombre d'images, de la résolution, de `TRAIN_SP_QUALITY` (`low` à `ultra`) et du GPU.
+| Phase | Ressource | Durée de référence (jz) | Source |
+|---|---|---|---|
+| Extraction vidéo | CPU | non mesurée (aucune vidéo dans le jeu) | `phases` du rapport |
+| Masques | GPU | 5,55 s par image (60 h cumulées) | idem |
+| SfM (production COLMAP) | CPU/GPU | 5,42 s par image (59 h cumulées) ; filtrage de densité 0,16 s par image | idem |
+| Entraînement par bloc | GPU | 12,43 s par image (135 h cumulées) | idem |
+| Fusion / export | CPU | 0,02 s par image (fusion des splats et référence géographique) | idem |
+
+Durée cumulée indicative : 18,2 s par image, soit environ 147 h de temps de runs pour 29 019 images (estimation linéaire). Ces valeurs cumulent les durées des runs : elles ne donnent pas le temps mural, qui dépend du nombre de tâches exécutées en parallèle. Les durées dépendent aussi du nombre d'images, de la résolution, de `TRAIN_SP_QUALITY` (`low` à `ultra`) et du GPU.
+
+Les 158 runs incluent 13 runs en cours et 5 échecs au moment de la mesure : les totaux sont donc partiels.
 
 ## 7. Hypothèses et limites
 
