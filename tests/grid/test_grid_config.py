@@ -120,7 +120,7 @@ class GridConfigTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         for index in (0, 1):
             for name in ("cameras", "images", "points3D"):
-                self.assertEqual((colmap / f"{TILE_SPLAT}_model_{index}_{name}.bin").read_text(), f"{name}-{index}")
+                self.assertEqual((colmap / f"{TILE_SPLAT}_model_{index}" / f"{name}.bin").read_text(), f"{name}-{index}")
 
     def test_cleanup_runs_after_grid_clip_not_after_model_training(self):
         result, root = self.run_grid(

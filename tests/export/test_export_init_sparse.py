@@ -29,16 +29,16 @@ class ExportInitSparseTest(unittest.TestCase):
     def test_single_block_uses_splat_stem_as_prefix(self):
         colmap = self.run_helper(1, "Paris_tile_002_006.splat")
         for name in ("cameras", "images", "points3D"):
-            self.assertEqual((colmap / f"Paris_tile_002_006_{name}.bin").read_text(), f"{name}-0")
+            self.assertEqual((colmap / "Paris_tile_002_006" / f"{name}.bin").read_text(), f"{name}-0")
 
     def test_model_tag_is_inserted_before_the_block_suffix(self):
         colmap = self.run_helper(1, "Paris.splat", "_model_3")
-        self.assertEqual((colmap / "Paris_model_3_images.bin").read_text(), "images-0")
+        self.assertEqual((colmap / "Paris_model_3" / "images.bin").read_text(), "images-0")
 
     def test_several_blocks_are_suffixed_by_block_id(self):
         colmap = self.run_helper(2, "Paris.splat")
-        self.assertEqual((colmap / "Paris_block_001_points3D.bin").read_text(), "points3D-1")
-        self.assertFalse((colmap / "Paris_cameras.bin").exists())
+        self.assertEqual((colmap / "Paris" / "block_001" / "points3D.bin").read_text(), "points3D-1")
+        self.assertFalse((colmap / "Paris" / "cameras.bin").exists())
 
 
 class ExportGaugeTest(unittest.TestCase):
@@ -51,7 +51,7 @@ class ExportGaugeTest(unittest.TestCase):
         final = root / "Paris.splat"
         script = f'source "{REPO}/tools/export/export.sh"; export_gauge "{gauge}" "{final}"'
         subprocess.run(["bash", "-c", script], check=True)
-        self.assertEqual((root / "colmap/gauge.txt").read_text(), gauge.read_text())
+        self.assertEqual((root / "colmap/Paris/gauge.txt").read_text(), gauge.read_text())
 
 
 class ExportInputsMarkerTest(unittest.TestCase):

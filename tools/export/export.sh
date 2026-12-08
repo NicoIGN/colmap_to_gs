@@ -38,18 +38,18 @@ finalize_splat() {
 # Nom : <stem du splat>[<tag>]_cameras.bin (un bloc), ou <stem>[<tag>]_block_NNN_cameras.bin (plusieurs blocs).
 # Args: blocks_dir final_splat [tag]
 export_init_sparse() {
-  local blocks="$1" final="$2" tag="${3:-}" dest stem dir id bin suffix
+  local blocks="$1" final="$2" tag="${3:-}" root stem dir id dest bin
   [[ -d "$blocks" ]] || return 0
-  dest="$(dirname -- "$final")/colmap"
   stem="$(basename -- "$final" .splat)"
-  mkdir -p "$dest"
+  root="$(dirname -- "$final")/colmap/$stem$tag"
   for dir in "$blocks"/block_*/; do
     [[ -d "$dir" ]] || continue
     id="$(basename -- "$dir")"
-    suffix=""
-    (( SPLIT_NUM_BLOCKS > 1 )) && suffix="_$id"
-    for bin in cameras images points3D; do
-      cp -f -- "$dir$bin.bin" "$dest/${stem}${tag}${suffix}_$bin.bin" || return 1
+    dest="$root"
+    (( SPLIT_NUM_BLOCKS > 1 )) && dest="$root/$id"
+    mkdir -p "$dest"
+    for bin in cameras.bin images.bin points3D.bin; do
+      cp -f -- "$dir$bin" "$dest/$bin" || return 1
     done
   done
 }
@@ -65,10 +65,11 @@ export_inputs_marker() {
 # Copie le repère géographique (gauge.txt) dans <dossier du splat>/colmap, avec le sparse exporté.
 # Args: gauge_txt final_splat
 export_gauge() {
-  local gauge="$1" final="$2"
+  local gauge="$1" final="$2" dest
   [[ -f "$gauge" ]] || return 0
-  mkdir -p "$(dirname -- "$final")/colmap"
-  cp -f -- "$gauge" "$(dirname -- "$final")/colmap/gauge.txt"
+  dest="$(dirname -- "$final")/colmap/$(basename -- "$final" .splat)"
+  mkdir -p "$dest"
+  cp -f -- "$gauge" "$dest/gauge.txt"
 }
 
 finish_block_splats() {
