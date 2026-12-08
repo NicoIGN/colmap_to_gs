@@ -93,6 +93,7 @@ load_config() {
   SFM_DENSITY_Z_LOW_QUANTILE="${SFM_DENSITY_Z_LOW_QUANTILE:-0.0005}"
   SFM_DENSITY_Z_HIGH_QUANTILE="${SFM_DENSITY_Z_HIGH_QUANTILE:-0.9995}"
   SFM_DENSITY_PLANAR_QUANTILE="${SFM_DENSITY_PLANAR_QUANTILE:-0.995}"
+  SFM_DENSITY_MIN_VIEWS="${SFM_DENSITY_MIN_VIEWS:-2}"
   COLMAP_METHOD="${COLMAP_METHOD:-spirula}"
   SFM_COLMAP_BIN="${SFM_COLMAP_BIN:-colmap}"
   SFM_COLMAP_USE_GPU="${SFM_COLMAP_USE_GPU:-true}"
@@ -246,6 +247,9 @@ load_config() {
   fi
   if ! awk -v v="$SFM_DENSITY_PLANAR_QUANTILE" 'BEGIN { exit !(v > 0 && v <= 1) }'; then
     config_error "SFM_DENSITY_PLANAR_QUANTILE='$SFM_DENSITY_PLANAR_QUANTILE' doit être dans ]0,1]."
+  fi
+  if ! [[ "$SFM_DENSITY_MIN_VIEWS" =~ ^[1-9][0-9]*$ ]]; then
+    config_error "SFM_DENSITY_MIN_VIEWS='$SFM_DENSITY_MIN_VIEWS' doit être un entier >= 1."
   fi
   config_choice COLMAP_METHOD "$COLMAP_METHOD" 'spirula|colmap|nerfstudio|orientations|hloc'
   if [[ "${COLMAP_USE_MVS:-false}" == true ]] &&

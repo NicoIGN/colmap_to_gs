@@ -16,7 +16,7 @@ Usage (depuis un autre script) : sparse_density_stage INPUT_DIR OUTPUT_DIR [GUAR
 
 Variables requises : repo_root, PYTHON_BIN, NUM_CPUS, SFM_DENSITY_VOTE_FRACTION,
 SFM_DENSITY_FAR_SUPPORT_RATE, SFM_DENSITY_Z_LOW_QUANTILE, SFM_DENSITY_Z_HIGH_QUANTILE,
-SFM_DENSITY_PLANAR_QUANTILE, et la fonction die.
+SFM_DENSITY_PLANAR_QUANTILE, SFM_DENSITY_MIN_VIEWS, et la fonction die.
 Configuration : SFM_FILTER_DENSITY=true (config/defaults/sfm.default.sh).
 EOF
       exit 0
@@ -41,7 +41,9 @@ sparse_density_stage() {
   awk -v v="$SFM_DENSITY_FAR_SUPPORT_RATE" 'BEGIN { exit !(v > 0 && v <= 1) }' ||
     die "SFM_DENSITY_FAR_SUPPORT_RATE='$SFM_DENSITY_FAR_SUPPORT_RATE' doit être dans ]0,1]."
 
-  key="$version $SFM_DENSITY_VOTE_FRACTION $SFM_DENSITY_FAR_SUPPORT_RATE $SFM_DENSITY_Z_LOW_QUANTILE $SFM_DENSITY_Z_HIGH_QUANTILE $SFM_DENSITY_PLANAR_QUANTILE"
+  [[ "$SFM_DENSITY_MIN_VIEWS" =~ ^[1-9][0-9]*$ ]] ||
+    die "SFM_DENSITY_MIN_VIEWS='$SFM_DENSITY_MIN_VIEWS' doit être un entier >= 1."
+  key="$version $SFM_DENSITY_VOTE_FRACTION $SFM_DENSITY_FAR_SUPPORT_RATE $SFM_DENSITY_Z_LOW_QUANTILE $SFM_DENSITY_Z_HIGH_QUANTILE $SFM_DENSITY_PLANAR_QUANTILE $SFM_DENSITY_MIN_VIEWS"
   if [[ -f "$clean/.density_done" ]]; then
     IFS= read -r cached < "$clean/.density_done" || true
   fi
@@ -60,6 +62,7 @@ sparse_density_stage() {
     --far-support-rate "$SFM_DENSITY_FAR_SUPPORT_RATE" \
     --z-quantiles "$SFM_DENSITY_Z_LOW_QUANTILE" "$SFM_DENSITY_Z_HIGH_QUANTILE" \
     --planar-quantile "$SFM_DENSITY_PLANAR_QUANTILE" \
+    --min-views "$SFM_DENSITY_MIN_VIEWS" \
     --workers "$NUM_CPUS" --verbose
   "$PYTHON_BIN" "$resume" "$clean"
   printf '%s\n' "$key" > "$clean/.density_done"
