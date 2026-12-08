@@ -59,7 +59,6 @@ Soit **≈ 17 s par image traitée** (46 866 images, une même image pouvant app
 | Durée du run réussi | 6 h 30 min (23 404 s), soit ≈ 5,2 s par image |
 | Entraînement 3DGS (bloc unique) | 6 h 20 min (22 805 s) |
 | Splats exportés | 1 981 555 (63,4 Mo) |
-| Tentatives échouées précédentes | 3 runs racines, ≈ 11,8 h cumulées, dont un échec à l'entraînement après 4,5 h |
 
 
 ## 7. Volumes de sortie
