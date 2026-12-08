@@ -54,6 +54,14 @@ export_init_sparse() {
   done
 }
 
+# Copie inputs.json (entrées du run) à côté du splat final : <stem>_inputs.json, avant nettoyage.
+# Args: inputs_json final_splat
+export_inputs_marker() {
+  local inputs="$1" final="$2"
+  [[ -f "$inputs" ]] || return 0
+  cp -f -- "$inputs" "$(dirname -- "$final")/$(basename -- "$final" .splat)_inputs.json"
+}
+
 finish_block_splats() {
   local gs_root="$1" count="$2" final="$3" pipeline="$4" stats="$5"
   local index id
@@ -68,6 +76,7 @@ finish_block_splats() {
   pipeline_report_phase "référence géographique et nettoyage LiDAR"
   finalize_splat "$final" "$pipeline" "$stats"
   export_init_sparse "$(dirname -- "$gs_root")/blocks" "$final"
+  export_inputs_marker "$(dirname -- "$gs_root")/inputs.json" "$final"
   touch -- "$OUTPUT_DIR/.merge_done"
 }
 

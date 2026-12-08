@@ -41,5 +41,19 @@ class ExportInitSparseTest(unittest.TestCase):
         self.assertFalse((colmap / "Paris_cameras.bin").exists())
 
 
+class ExportInputsMarkerTest(unittest.TestCase):
+    def test_inputs_json_is_copied_beside_splat_with_stem_prefix(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        (root / "inputs.json").write_text('{"images": 3}')
+        final = root / "splats/Paris_tile_002_006.splat"
+        final.parent.mkdir()
+        script = (f'source "{REPO}/tools/export/export.sh"; '
+                  f'export_inputs_marker "{root / "inputs.json"}" "{final}"')
+        subprocess.run(["bash", "-c", script], check=True)
+        self.assertEqual((final.parent / "Paris_tile_002_006_inputs.json").read_text(), '{"images": 3}')
+
+
 if __name__ == "__main__":
     unittest.main()
