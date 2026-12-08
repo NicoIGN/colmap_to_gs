@@ -11,7 +11,7 @@ import uuid
 
 ARTIFACTS = (
     "sfm", "blocks", "gs", "gs-nerfstudio", "models", "georef",
-    "sparse", "sparse_clean", "sparse_rejected", "colmap_lidar", "feature_masks", "train_masks",
+    "sparse", "sparse_clean", "sparse_rejected", "sparse_ground", "colmap_lidar", "feature_masks", "train_masks",
     "images", "panoramas",
     "inputs.json", "projection.json", "colmap_dataset.json",
     ".prepare_done", ".colmap_done", ".models_done", ".frames_done", ".georef_mode",
