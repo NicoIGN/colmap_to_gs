@@ -90,6 +90,9 @@ load_config() {
   SFM_PREPARE_IMAGES="${SFM_PREPARE_IMAGES:-false}"
   SFM_DENSITY_VOTE_FRACTION="${SFM_DENSITY_VOTE_FRACTION:-0.75}"
   SFM_DENSITY_FAR_SUPPORT_RATE="${SFM_DENSITY_FAR_SUPPORT_RATE:-0.25}"
+  SFM_DENSITY_Z_LOW_QUANTILE="${SFM_DENSITY_Z_LOW_QUANTILE:-0.0005}"
+  SFM_DENSITY_Z_HIGH_QUANTILE="${SFM_DENSITY_Z_HIGH_QUANTILE:-0.9995}"
+  SFM_DENSITY_PLANAR_QUANTILE="${SFM_DENSITY_PLANAR_QUANTILE:-0.995}"
   COLMAP_METHOD="${COLMAP_METHOD:-spirula}"
   SFM_COLMAP_BIN="${SFM_COLMAP_BIN:-colmap}"
   SFM_COLMAP_USE_GPU="${SFM_COLMAP_USE_GPU:-true}"
@@ -237,6 +240,12 @@ load_config() {
   fi
   if ! awk -v v="$SFM_DENSITY_FAR_SUPPORT_RATE" 'BEGIN { exit !(v > 0 && v <= 1) }'; then
     config_error "SFM_DENSITY_FAR_SUPPORT_RATE='$SFM_DENSITY_FAR_SUPPORT_RATE' doit être dans ]0,1]."
+  fi
+  if ! awk -v lo="$SFM_DENSITY_Z_LOW_QUANTILE" -v hi="$SFM_DENSITY_Z_HIGH_QUANTILE" 'BEGIN { exit !(lo >= 0 && lo < hi && hi <= 1) }'; then
+    config_error "SFM_DENSITY_Z_LOW_QUANTILE/SFM_DENSITY_Z_HIGH_QUANTILE doivent vérifier 0 <= bas < haut <= 1."
+  fi
+  if ! awk -v v="$SFM_DENSITY_PLANAR_QUANTILE" 'BEGIN { exit !(v > 0 && v <= 1) }'; then
+    config_error "SFM_DENSITY_PLANAR_QUANTILE='$SFM_DENSITY_PLANAR_QUANTILE' doit être dans ]0,1]."
   fi
   config_choice COLMAP_METHOD "$COLMAP_METHOD" 'spirula|colmap|nerfstudio|orientations|hloc'
   if [[ "${COLMAP_USE_MVS:-false}" == true ]] &&

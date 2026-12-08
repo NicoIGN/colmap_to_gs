@@ -15,7 +15,8 @@ Usage (depuis un autre script) : sparse_density_stage INPUT_DIR OUTPUT_DIR [GUAR
   Produit OUTPUT_DIR_clean et OUTPUT_DIR_rejected.
 
 Variables requises : repo_root, PYTHON_BIN, NUM_CPUS, SFM_DENSITY_VOTE_FRACTION,
-SFM_DENSITY_FAR_SUPPORT_RATE, et la fonction die.
+SFM_DENSITY_FAR_SUPPORT_RATE, SFM_DENSITY_Z_LOW_QUANTILE, SFM_DENSITY_Z_HIGH_QUANTILE,
+SFM_DENSITY_PLANAR_QUANTILE, et la fonction die.
 Configuration : SFM_FILTER_DENSITY=true (config/defaults/sfm.default.sh).
 EOF
       exit 0
@@ -40,7 +41,7 @@ sparse_density_stage() {
   awk -v v="$SFM_DENSITY_FAR_SUPPORT_RATE" 'BEGIN { exit !(v > 0 && v <= 1) }' ||
     die "SFM_DENSITY_FAR_SUPPORT_RATE='$SFM_DENSITY_FAR_SUPPORT_RATE' doit être dans ]0,1]."
 
-  key="$version $SFM_DENSITY_VOTE_FRACTION $SFM_DENSITY_FAR_SUPPORT_RATE"
+  key="$version $SFM_DENSITY_VOTE_FRACTION $SFM_DENSITY_FAR_SUPPORT_RATE $SFM_DENSITY_Z_LOW_QUANTILE $SFM_DENSITY_Z_HIGH_QUANTILE $SFM_DENSITY_PLANAR_QUANTILE"
   if [[ -f "$clean/.density_done" ]]; then
     IFS= read -r cached < "$clean/.density_done" || true
   fi
@@ -57,6 +58,8 @@ sparse_density_stage() {
     --input "$input" --output "$output" \
     --vote-fraction "$SFM_DENSITY_VOTE_FRACTION" \
     --far-support-rate "$SFM_DENSITY_FAR_SUPPORT_RATE" \
+    --z-quantiles "$SFM_DENSITY_Z_LOW_QUANTILE" "$SFM_DENSITY_Z_HIGH_QUANTILE" \
+    --planar-quantile "$SFM_DENSITY_PLANAR_QUANTILE" \
     --workers "$NUM_CPUS" --verbose
   "$PYTHON_BIN" "$resume" "$clean"
   printf '%s\n' "$key" > "$clean/.density_done"

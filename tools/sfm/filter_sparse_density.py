@@ -422,7 +422,7 @@ def filter_sparse_model(
     keep_non_evaluable=False,
     vote_fraction=0.75,
     far_support_rate=0.25,
-    z_quantiles=(0.01, 0.99),
+    z_quantiles=(0.0005, 0.9995),
     planar_quantile=0.995,
     workers=1,
     progress=False,
@@ -571,7 +571,7 @@ def main():
                         help="Fraction de vues suspectes requise (défaut : 0.75).")
     parser.add_argument("--z-quantiles", type=float, nargs=2, metavar=("BAS", "HAUT"),
                         help="Rejeter les points hors des quantiles Z BAS et HAUT "
-                             "(défaut : 0.01 0.99).", default=[0.01, 0.99])
+                             "(défaut : 0.0005 0.9995).", default=[0.0005, 0.9995])
     parser.add_argument("--planar-quantile", type=float, default=0.995,
                         help="Rejeter les points dont la distance planimétrique à la médiane XY "
                              "dépasse ce quantile (défaut : 0.995).")

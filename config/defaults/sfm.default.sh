@@ -109,6 +109,9 @@ SFM_FILTER_DENSITY="${SFM_FILTER_DENSITY:-false}"
 # Actif uniquement si SFM_FILTER_DENSITY=true. Seuils du filtre : augmenter far-support-rate ou baisser vote-fraction = plus strict.
 SFM_DENSITY_VOTE_FRACTION="${SFM_DENSITY_VOTE_FRACTION:-0.75}"   # ]0,1[
 SFM_DENSITY_FAR_SUPPORT_RATE="${SFM_DENSITY_FAR_SUPPORT_RATE:-0.25}"  # ]0,1]. Actif uniquement si SFM_FILTER_DENSITY=true.
+SFM_DENSITY_Z_LOW_QUANTILE="${SFM_DENSITY_Z_LOW_QUANTILE:-0.0005}"    # ]0,1[ : rejet des points sous ce quantile Z.
+SFM_DENSITY_Z_HIGH_QUANTILE="${SFM_DENSITY_Z_HIGH_QUANTILE:-0.9995}"  # ]0,1[ : rejet des points au-dessus de ce quantile Z (> bas).
+SFM_DENSITY_PLANAR_QUANTILE="${SFM_DENSITY_PLANAR_QUANTILE:-0.995}"   # ]0,1] : rejet de la distance planimétrique au-delà de ce quantile.
 # Densification MVS (étape optionnelle après le SfM, avant le géoréférencement), COLMAP (patch_match_stereo + stereo_fusion).
 # Nécessite un COLMAP compilé avec CUDA (usage prévu : Slurm). Les points denses
 # remplacent le sparse en entrée du 3DGS ; incompatible avec SFM_CAMERA_MODEL=equirectangular.
