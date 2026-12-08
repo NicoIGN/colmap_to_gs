@@ -7,8 +7,7 @@ Reconstruire une scène 3D Gaussian Splatting (`.splat`) à partir d'images pano
 ## 2. Données d'entrée
 
 - Caméra : Ladybug, images équirectangulaires de **8192 × 4096 px**.
-- Poids : **4 à 4,5 Mo** par image.
-- Jeu mesuré : 29 019 images, 118,3 Gio au total, soit **≈ 4,2 Mio (≈ 4,4 Mo) en moyenne par image**.
+- Jeu mesuré : 29 019 images, 118,3 Gio au total (≈ 4,4 Mo par image).
 
 ## 3. Serveur de calcul : jz
 
