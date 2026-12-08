@@ -132,6 +132,16 @@ class PipelineCleanupTest(unittest.TestCase):
         self.assertFalse((tile / "images").exists())
         self.assertTrue(final.is_file())
 
+    def test_splat_named_georef_folder_is_cleaned_and_sidecar_kept(self):
+        _, workspace, final = self.fixture()
+        georef = workspace / f"{final.stem}.georef"
+        (georef / "sparse").mkdir(parents=True)
+        (georef / "sparse/points3D.bin").write_bytes(b"sparse")
+        final.with_name(f"{final.stem}.georef.json").write_text("{}")
+        cleanup(workspace, final, environ={})
+        self.assertFalse(georef.exists())
+        self.assertTrue(final.with_name(f"{final.stem}.georef.json").is_file())
+
     def test_repeated_cleanup_does_not_overwrite_previous_logs(self):
         _, workspace, final = self.fixture()
         for text in ("first run", "second run"):

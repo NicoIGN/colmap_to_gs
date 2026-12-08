@@ -59,6 +59,9 @@ def cleanup(workspace, final, *, protected=(), environ=None, grid_tile=False):
 
     names = ("run", "images", "metric_positions.txt", "tile.conf") if grid_tile else ARTIFACTS
     candidates = [root / name for name in names]
+    # Dossier géoréférencement panoramax : <stem du splat>.georef (son nom dépend de EXPORT_SPLAT_NAME).
+    if not grid_tile and final.absolute().parent == workspace:
+        candidates.append(root / f"{final.stem}.georef")
     logs = root / "logs" / "artifacts"
     report = root / "logs" / "cleanup.json"
     if not logs.resolve().is_relative_to(root) or (root / "logs").is_symlink() or logs.is_symlink():
