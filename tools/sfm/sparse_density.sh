@@ -4,8 +4,28 @@
 # Usage : sparse_density_stage INPUT_DIR OUTPUT_DIR GUARD_DIR...
 #   Produit OUTPUT_DIR_clean (et OUTPUT_DIR_rejected) ; le marqueur .density_done
 #   contient la version du filtre et les réglages, pour invalider le cache.
-#   Un GUARD_DIR non vide interdit de changer les réglages (les sorties suivantes
-#   seraient incohérentes avec le sparse filtré).
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  case "${1:-}" in
+    -h|--help)
+      cat <<'EOF'
+Filtre de densité du sparse (bibliothèque sourcée par les pipelines, pas un programme autonome).
+
+Usage (depuis un autre script) : sparse_density_stage INPUT_DIR OUTPUT_DIR [GUARD_DIR...]
+  Produit OUTPUT_DIR_clean et OUTPUT_DIR_rejected.
+
+Variables requises : repo_root, PYTHON_BIN, NUM_CPUS, SFM_DENSITY_VOTE_FRACTION,
+SFM_DENSITY_FAR_SUPPORT_RATE, et la fonction die.
+Configuration : SFM_FILTER_DENSITY=true (config/defaults/sfm.default.sh).
+EOF
+      exit 0
+      ;;
+    *)
+      echo "Ce fichier est une bibliothèque : utiliser --help pour l'aide." >&2
+      exit 1
+      ;;
+  esac
+fi
 sparse_density_stage() {
   local input="$1" output="$2" clean cached="" key version guard
   shift 2
