@@ -30,6 +30,8 @@ TRAIN_SP_SPLATS_PER_IMAGE=""
 TRAIN_SP_GROWTH_FACTOR=""
 # true : facteur de croissance estimé (vs plafond) ; false : croissance native de Spirula.
 TRAIN_SP_CONTROLLED_GROWTH="true"
+# Plus grand côté (px) des images d'entraînement après le diviseur. Vide ou 0 : pas de limite.
+TRAIN_SP_MAX_RESOLUTION=""
 # Itération minimale d'arrêt de la densification (ajout/division de splats),
 # pas de l'entraînement : les splats existants restent optimisés ensuite.
 TRAIN_SP_REFINE_STOP_ITER="14000"

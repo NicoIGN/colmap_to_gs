@@ -36,6 +36,7 @@ densify_score_mode="${DENSIFY_SCORE_MODE:-}"
 min_init_fraction="${MIN_INIT_FRACTION:-}"
 num_iterations="${TRAIN_NUM_ITER:-50000}"
 train_resolution_divisor="${TRAIN_RESOLUTION_DIVISOR:-}"
+max_resolution="${TRAIN_SP_MAX_RESOLUTION:-}"
 growth_factor="${TRAIN_SP_GROWTH_FACTOR:-}"
 controlled_growth="${TRAIN_SP_CONTROLLED_GROWTH:-true}"
 refine_stop_iter="${TRAIN_SP_REFINE_STOP_ITER:-}"
@@ -88,6 +89,7 @@ Options:
   --min-init-fraction N
   --num-iterations N
   --train-resolution-divisor N
+  --max-resolution N        Plus grand côté en pixels après le diviseur ; vide : pas de limite (défaut Spirula 0)
   --growth-factor X         Croissance explicite (> 1); sinon estimation [1.001, 1.05]
   --controlled-growth B     true (défaut) : estimation du facteur ; false : pas de facteur estimé, croissance Spirula native (un facteur explicite reste utilisé)
   --refine-stop-iter N      Pas minimal d'arrêt de la croissance
@@ -155,6 +157,7 @@ while [[ $# -gt 0 ]]; do
     --min-init-fraction) need_arg "$@"; min_init_fraction="$2"; shift 2 ;;
     --num-iterations) need_arg "$@"; num_iterations="$2"; shift 2 ;;
     --train-resolution-divisor) need_arg "$@"; train_resolution_divisor="$2"; shift 2 ;;
+    --max-resolution) need_arg "$@"; max_resolution="$2"; shift 2 ;;
     --growth-factor) need_arg "$@"; growth_factor="$2"; shift 2 ;;
     --controlled-growth) need_arg "$@"; controlled_growth="$2"; shift 2 ;;
     --refine-stop-iter) need_arg "$@"; refine_stop_iter="$2"; shift 2 ;;
@@ -238,6 +241,10 @@ fi
 if [[ -n "$train_resolution_divisor" ]]; then
   is_nonnegative_integer "$train_resolution_divisor" ||
     die "--train-resolution-divisor doit être un entier >= 0"
+fi
+if [[ -n "$max_resolution" ]]; then
+  is_nonnegative_integer "$max_resolution" ||
+    die "TRAIN_SP_MAX_RESOLUTION doit être vide ou un entier >= 0"
 fi
 
 if [[ -n "$growth_factor" ]]; then
@@ -710,6 +717,7 @@ cmd+=(--distraction-robustness "$distraction_robustness")
 [[ -z "$min_init_fraction" ]] || cmd+=(--min-init-fraction "$min_init_fraction")
 [[ -z "$num_iterations" ]] || cmd+=(--num-iterations "$num_iterations")
 [[ -z "$train_resolution_divisor" ]] || cmd+=(--train-resolution-divisor "$train_resolution_divisor")
+[[ -z "$max_resolution" ]] || cmd+=(--max-resolution "$max_resolution")
 [[ -z "$growth_factor" ]] || cmd+=(--growth-factor "$growth_factor")
 [[ -z "$refine_stop_iter" ]] || cmd+=(--refine-stop-iter "$refine_stop_iter")
 [[ -z "$refine_stop_num_iter" ]] || cmd+=(--refine-stop-num-iter "$refine_stop_num_iter")

@@ -182,6 +182,7 @@ load_config() {
   TRAIN_SP_SPLATS_PER_IMAGE="${TRAIN_SP_SPLATS_PER_IMAGE:-}"
   TRAIN_SP_GROWTH_FACTOR="${TRAIN_SP_GROWTH_FACTOR:-}"
   TRAIN_SP_CONTROLLED_GROWTH="${TRAIN_SP_CONTROLLED_GROWTH:-true}"
+  TRAIN_SP_MAX_RESOLUTION="${TRAIN_SP_MAX_RESOLUTION:-}"
   TRAIN_SP_REFINE_STOP_ITER="${TRAIN_SP_REFINE_STOP_ITER:-14000}"
   TRAIN_SP_REFINE_STOP_NUM_ITER="${TRAIN_SP_REFINE_STOP_NUM_ITER:-4000}"
   TRAIN_SP_FLOATER_SUPPRESSION="${TRAIN_SP_FLOATER_SUPPRESSION:-mild}"
@@ -370,6 +371,8 @@ load_config() {
       [[ "${!name}" =~ ^[0-9]+$ ]] || config_error "$name doit être un entier >= 0."
     done
     config_choice TRAIN_SP_CONTROLLED_GROWTH "$TRAIN_SP_CONTROLLED_GROWTH" 'true|false'
+    [[ -z "$TRAIN_SP_MAX_RESOLUTION" || "$TRAIN_SP_MAX_RESOLUTION" =~ ^[0-9]+$ ]] ||
+      config_error "TRAIN_SP_MAX_RESOLUTION doit être vide ou un entier >= 0."
     if [[ -n "$TRAIN_SP_GROWTH_FACTOR" ]]; then
       [[ "$TRAIN_SP_GROWTH_FACTOR" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
         awk -v x="$TRAIN_SP_GROWTH_FACTOR" 'BEGIN { exit !(x > 1) }' ||

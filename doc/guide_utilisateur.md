@@ -218,6 +218,7 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
   y compris en mode images, grille et Panoramax.
 - `TRAIN_SP_FLOATER_SUPPRESSION` : suppression des flottants, `off`, `mild` ou `strong`.
 - `TRAIN_SP_CONTROLLED_GROWTH` : `true` (défaut) estime le facteur de croissance à partir du plafond ; `false` laisse la croissance native de Spirula. Un `TRAIN_SP_GROWTH_FACTOR` explicite reste prioritaire.
+- `TRAIN_SP_MAX_RESOLUTION` : plus grand côté (px) des images d'entraînement après le diviseur. Vide ou `0` (défaut) : pas de limite.
 - `TRAIN_SP_GEOMETRY` : `true` génère les cartes `depths/` et `normals/` avec `spirula geometry` avant l'entraînement (`false` par défaut). Détails dans [tools/training/README.md](../tools/training/README.md#cartes-de-profondeur-et-de-normales).
 - `TRAIN_SP_GEOMETRY_MODEL` : modèle de géométrie, `moge2-vitb` par défaut (`moge2-vits`, `moge2-vitl`, `metric3d-vit-small`, `metric3d-vit-large`, `marigold-v2`). `marigold-v2` exige `install/spirula/install_marigold.sh`.
 - `TRAIN_SP_DEPTH_SUPERVISION_WEIGHT` : poids de la perte de profondeur (vide ou `0` = désactivée). Ne s'applique que si `depths/` existe dans le bloc.
