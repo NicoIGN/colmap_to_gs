@@ -41,6 +41,19 @@ class ExportInitSparseTest(unittest.TestCase):
         self.assertFalse((colmap / "Paris_cameras.bin").exists())
 
 
+class ExportGaugeTest(unittest.TestCase):
+    def test_gauge_is_copied_into_colmap_folder(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        gauge = root / "gauge.txt"
+        gauge.write_text("origin_lat 48.85\norigin_lon 2.35\n")
+        final = root / "Paris.splat"
+        script = f'source "{REPO}/tools/export/export.sh"; export_gauge "{gauge}" "{final}"'
+        subprocess.run(["bash", "-c", script], check=True)
+        self.assertEqual((root / "colmap/gauge.txt").read_text(), gauge.read_text())
+
+
 class ExportInputsMarkerTest(unittest.TestCase):
     def test_inputs_json_is_copied_beside_splat_with_stem_prefix(self):
         temporary = tempfile.TemporaryDirectory()

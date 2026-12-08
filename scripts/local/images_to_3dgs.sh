@@ -199,6 +199,7 @@ merge_model_splats() {
   for index in "${indices[@]}"; do
     export_init_sparse "$OUTPUT_DIR/models/$index/blocks" "$OUTPUT_DIR/$EXPORT_SPLAT_NAME" "_model_$index"
   done
+  export_gauge "$OUTPUT_DIR/models/${indices[0]}/georef/0/gauge.txt" "$OUTPUT_DIR/$EXPORT_SPLAT_NAME"
 }
 
 select_models_for_blocks() {

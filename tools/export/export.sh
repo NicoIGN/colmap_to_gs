@@ -62,6 +62,15 @@ export_inputs_marker() {
   cp -f -- "$inputs" "$(dirname -- "$final")/$(basename -- "$final" .splat)_inputs.json"
 }
 
+# Copie le repère géographique (gauge.txt) dans <dossier du splat>/colmap, avec le sparse exporté.
+# Args: gauge_txt final_splat
+export_gauge() {
+  local gauge="$1" final="$2"
+  [[ -f "$gauge" ]] || return 0
+  mkdir -p "$(dirname -- "$final")/colmap"
+  cp -f -- "$gauge" "$(dirname -- "$final")/colmap/gauge.txt"
+}
+
 finish_block_splats() {
   local gs_root="$1" count="$2" final="$3" pipeline="$4" stats="$5"
   local index id
@@ -77,6 +86,7 @@ finish_block_splats() {
   finalize_splat "$final" "$pipeline" "$stats"
   export_init_sparse "$(dirname -- "$gs_root")/blocks" "$final"
   export_inputs_marker "$(dirname -- "$gs_root")/inputs.json" "$final"
+  export_gauge "$(dirname -- "$gs_root")/georef/0/gauge.txt" "$final"
   touch -- "$OUTPUT_DIR/.merge_done"
 }
 
