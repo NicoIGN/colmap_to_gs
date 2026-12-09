@@ -542,7 +542,7 @@ fi
 
 case "$(gps_option data-type)" in
   video) ;;
-  individual) set_option sequence "" ;;
+  individual) [[ "$(gps_option pairs)" == sequential ]] || set_option sequence "" ;;
   internet) set_option sequence ""; set_option camera-mode image ;;
   *) die "--data-type invalide : $(gps_option data-type) ; valeurs : video, individual, internet" ;;
 esac
