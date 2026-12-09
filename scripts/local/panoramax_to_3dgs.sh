@@ -69,8 +69,10 @@ esac
 source "$repo_root/tools/libs/scripts/shell_helpers.sh"
 reject_grid_params "$config_path"
 source "$repo_root/tools/libs/scripts/pipeline_config.sh"
+set -a
 load_pipeline_defaults "$repo_root" panoramax
 source "$config_path"
+set +a
 source "$script_dir/validate_config.sh"
 validate_config || exit 1
 

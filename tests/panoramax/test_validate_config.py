@@ -218,14 +218,10 @@ TRAIN_SP_REFINE_STOP_NUM_ITER=""
                 self.assertIn(name, values)
                 self.assertEqual(values[name], "" if "$" in default else default, name)
         self.assertFalse(required - values.keys(), required - values.keys())
-        block_defaults = {}
-        for name, default in re.findall(
-                r'^\s*([A-Z][A-Z0-9_]*)="\$\{\1:-([^}]*)\}"$',
-                (ROOT.parents[1] / "tools/libs/scripts" / "run_panoramax.sh").read_text(),
-                re.MULTILINE):
-            block_defaults.setdefault(name, default)
-        for name in ("SPLIT_NUM_BLOCKS", "TRAIN_NUM_ITER", "TRAIN_SP_CAP_MAX", "TRAIN_SP_PRESET"):
-            self.assertEqual(values[name], block_defaults[name], name)
+        expected = {"SPLIT_NUM_BLOCKS": "1", "TRAIN_NUM_ITER": "30000",
+                    "TRAIN_SP_CAP_MAX": "2000000", "TRAIN_SP_PRESET": "3dgs"}
+        for name, value in expected.items():
+            self.assertEqual(values[name], value, name)
         self.assertIn('NUM_CPUS="${NUM_CPUS:-2}"',
                       (ROOT.parents[1] / "scripts/local/panoramax_to_3dgs.sh").read_text())
         self.assertEqual(values["NUM_CPUS"], "2")
