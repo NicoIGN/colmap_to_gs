@@ -1,4 +1,4 @@
-From 4bf7295a714e090133452ee0ee7774f699d769eb Mon Sep 17 00:00:00 2001
+From c73f7e8a2ab012c1da38db980cb8e58f9e4a567e Mon Sep 17 00:00:00 2001
 From: NicoIGN <8655301+NicoIGN@users.noreply.github.com>
 Date: Wed, 9 Dec 2026 15:41:25 +0000
 Subject: [PATCH] Accept ternary training masks (codes 0 ignore, 1 keep, 2
@@ -15,7 +15,8 @@ Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.c
  src/data/DataManager.cpp           | 16 ++++++++++++---
  src/data/DataManager.h             |  4 ++++
  src/data/tests/alpha_mask_test.cpp | 33 +++++++++++++++++++++++++++++-
- 5 files changed, 51 insertions(+), 4 deletions(-)
+ src/i18n/catalog/TrainFields.h     |  4 ++++
+ 6 files changed, 55 insertions(+), 4 deletions(-)
 
 diff --git a/src/app/TrainerCore.cpp b/src/app/TrainerCore.cpp
 index 1b9a4c3a..d865008c 100644
@@ -167,6 +168,21 @@ index 7dd1dee0..48d40b02 100644
          {
              const Fetched m = fetch(rgba, tri_mask, true, false, nullptr, true, true);
              bool ok = m.w == W && m.h == H;
+diff --git a/src/i18n/catalog/TrainFields.h b/src/i18n/catalog/TrainFields.h
+index c36b2b24..25b8dd5e 100644
+--- a/src/i18n/catalog/TrainFields.h
++++ b/src/i18n/catalog/TrainFields.h
+@@ -655,6 +655,10 @@ SS_MSG(mask_dir_help,
+     TR("Görüntü maskelerini içeren alt klasör; COLMAP ve Metashape veri kümeleri "
+        "için. Maskenin ne anlama geldiğini apply_loss_for_mask belirler."));
+ 
++SS_MSG_EN(mask_encoding,
++    "Mask encoding");
++SS_MSG_EN(mask_encoding_help,
++    "Format of training mask files.\n- grayscale — thresholds 0-127 / 128-250 / 251-255 (see mask_mode).\n- ternary — class codes 0 ignore, 1 keep, 2 segment, read as-is with segment_and_ignore.");
+ SS_MSG(mask_mode,
+     EN("Mask mode"), JA("マスクモード"),
+     ZH_HANS("蒙版模式"), ZH_HANT("遮罩模式"),
 -- 
 2.56.1
 
