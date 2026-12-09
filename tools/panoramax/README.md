@@ -277,7 +277,7 @@ directes. Ces éléments latéraux conservent les références nécessaires pour
 retrouver/interpréter ce repère.
 
 - Filtre géométrique : **global, après fusion**, sans seuil en mètres.
-- `POSTPROCESS_FILTER_MODE="diagnostic"` : défaut ; valeurs alternatives
+- `POSTPROCESS_FILTER_MODE="apply"` : défaut ; valeurs alternatives
   `"apply"` ou `"off"`.
   Le mode `diagnostic` conserve la scène et exporte les grands splats
   périphériques sans support de surface dans `NOM.rejected.splat` ; `apply`

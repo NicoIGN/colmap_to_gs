@@ -113,7 +113,7 @@ if [[ "$TRAIN_BACKEND" == nerfstudio && ( "$phase" == all || "$phase" == train-b
   "$PYTHON_BIN" "$repo_root/tools/libs/python/nerfstudio_runtime.py"
 fi
 init_sfm_geometry_config
-export POSTPROCESS_FILTER_MODE="${POSTPROCESS_FILTER_MODE:-apply}"
+export POSTPROCESS_FILTER_MODE
 TRAIN_MASKS_PYTHON="${TRAIN_MASKS_PYTHON:-$PYTHON_BIN}"
 TRAIN_MASKS_LABELS="${TRAIN_MASKS_LABELS-sky}"
 

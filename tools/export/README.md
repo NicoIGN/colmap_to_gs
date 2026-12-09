@@ -130,7 +130,7 @@ python3 tools/export/filter_splats.py \
 - [Pipeline Panoramax](../panoramax/README.md) : **les blocs sont exportés sans filtre géométrique** ;
   le filtre contextuel est évalué après fusion, sur l'ensemble de la scène, afin
   que les frontières internes des blocs ne soient pas traitées comme des bords de chantier.
-- `POSTPROCESS_FILTER_MODE="diagnostic"` : défaut ; valeurs alternatives
+- `POSTPROCESS_FILTER_MODE="apply"` : défaut ; valeurs alternatives
   `"apply"` ou `"off"`.
 - `POSTPROCESS_FILTER_SIZE_FACTOR="10"` : règle le rapport de taille locale ;
   valeur de configuration `10`.

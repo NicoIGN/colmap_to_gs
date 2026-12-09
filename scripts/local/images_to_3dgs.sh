@@ -134,7 +134,7 @@ if [[ -z "${SLURM_JOB_ID:-}" ]]; then
   exec > >(tee -a "$OUTPUT_DIR/logs/${phase}-${block:-all}.log") 2>&1
 fi
 export PYTHONUNBUFFERED=1
-export POSTPROCESS_FILTER_MODE="${POSTPROCESS_FILTER_MODE:-apply}"
+export POSTPROCESS_FILTER_MODE
 sfm="$OUTPUT_DIR/sfm"
 sfm_masks="$OUTPUT_DIR/feature_masks"
 train_masks="$OUTPUT_DIR/train_masks"
@@ -351,7 +351,7 @@ if [[ "$phase" == all || "$phase" == train-block ]]; then
     set_stage "entraînement $id"
     args=(--sparse-dir "$blocks/$id" --images-dir "$selected" --output-dir "$gs_root/$id"
           --spirula-bin "$SPIRULA_BIN" --python-bin "$PYTHON_BIN"
-          --export-filter-mode "${POSTPROCESS_FILTER_MODE:-apply}" --name "$id.splat")
+          --export-filter-mode "$POSTPROCESS_FILTER_MODE" --name "$id.splat")
     if [[ "$TRAIN_BACKEND" == spirula && "$SFM_FILTER_DENSITY" == true &&
           "$SPLIT_NUM_BLOCKS" == 1 && "$LIDAR_COLMAP_ALIGN" != true ]]; then
       args+=(--export-points "$OUTPUT_DIR/sparse_clean/points3D.bin")
