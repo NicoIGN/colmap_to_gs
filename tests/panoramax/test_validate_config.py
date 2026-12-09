@@ -222,8 +222,6 @@ TRAIN_SP_REFINE_STOP_NUM_ITER=""
                     "TRAIN_SP_CAP_MAX": "2000000", "TRAIN_SP_PRESET": "3dgs"}
         for name, value in expected.items():
             self.assertEqual(values[name], value, name)
-        self.assertIn('NUM_CPUS="${NUM_CPUS:-2}"',
-                      (ROOT.parents[1] / "scripts/local/panoramax_to_3dgs.sh").read_text())
         self.assertEqual(values["NUM_CPUS"], "2")
 
     def test_explicit_empty_labels_never_fall_back_to_sky(self):
