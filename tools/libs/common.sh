@@ -180,6 +180,7 @@ load_config() {
   TRAIN_NUM_ITER="${TRAIN_NUM_ITER:-20000}"
   TRAIN_SP_CAP_MAX="${TRAIN_SP_CAP_MAX:-2000000}"
   TRAIN_SP_SPLATS_PER_IMAGE="${TRAIN_SP_SPLATS_PER_IMAGE:-}"
+  TRAIN_SP_ROI_SPARSE_DILATE="${TRAIN_SP_ROI_SPARSE_DILATE:-}"
   TRAIN_SP_GROWTH_FACTOR="${TRAIN_SP_GROWTH_FACTOR:-}"
   TRAIN_SP_CONTROLLED_GROWTH="${TRAIN_SP_CONTROLLED_GROWTH:-true}"
   TRAIN_SP_MAX_RESOLUTION="${TRAIN_SP_MAX_RESOLUTION:-}"
@@ -224,6 +225,9 @@ load_config() {
     config_positive_integer TRAIN_SP_CAP_MAX "$TRAIN_SP_CAP_MAX"
     [[ -z "$TRAIN_SP_SPLATS_PER_IMAGE" ]] ||
       config_positive_integer TRAIN_SP_SPLATS_PER_IMAGE "$TRAIN_SP_SPLATS_PER_IMAGE"
+    [[ -z "$TRAIN_SP_ROI_SPARSE_DILATE" ]] ||
+      awk -v x="$TRAIN_SP_ROI_SPARSE_DILATE" 'BEGIN { exit !(x ~ /^[0-9]+([.][0-9]+)?$/) }' ||
+      config_error "TRAIN_SP_ROI_SPARSE_DILATE='$TRAIN_SP_ROI_SPARSE_DILATE' doit être un nombre positif ou nul (vide = désactivé)."
   fi
   config_choice SFM_IMAGES_RECURSIVE "$SFM_IMAGES_RECURSIVE" 'true|false'
   config_choice PIPELINE_RESUME "$PIPELINE_RESUME" 'true|false'

@@ -44,6 +44,7 @@ refine_stop_num_iter="${TRAIN_SP_REFINE_STOP_NUM_ITER:-}"
 steps_per_save="${TRAIN_SP_STEPS_PER_SAVE:-}"
 floater_suppression="${TRAIN_SP_FLOATER_SUPPRESSION:-}"
 warp_spherical="${TRAIN_SP_WARP_SPHERICAL:-}"
+roi_sparse_dilate="${TRAIN_SP_ROI_SPARSE_DILATE:-}"
 depth_supervision_weight="${TRAIN_SP_DEPTH_SUPERVISION_WEIGHT:-}"
 normal_supervision_weight="${TRAIN_SP_NORMAL_SUPERVISION_WEIGHT:-}"
 geometry="${TRAIN_SP_GEOMETRY:-false}"
@@ -685,6 +686,15 @@ if [[ "$geometry" == true && ( "$depth_on" == true || "$normal_on" == true ) ]];
   "$spirula_bin" geometry "$output_dir" "${geometry_args[@]}" ||
     die "spirula geometry a échoué sur $output_dir"
 fi
+roi_args=()
+if [[ -n "$roi_sparse_dilate" ]]; then
+  [[ "$roi_sparse_dilate" =~ ^[0-9]+([.][0-9]+)?$ ]] ||
+    die "TRAIN_SP_ROI_SPARSE_DILATE doit être un nombre positif ou nul : $roi_sparse_dilate"
+  "$python_bin" "$script_dir/../sparse_roi.py" --sparse "$output_dir/sparse/0" \
+    --output "$output_dir/roi/sparse_bbox.json" --dilate "$roi_sparse_dilate" ||
+    die "Région ROI du sparse impossible pour $output_dir/sparse/0"
+  roi_args=(--roi-region roi/sparse_bbox.json)
+fi
 depth_flag=()
 normal_flag=()
 if [[ "$depth_on" == true && -d "$output_dir/depths" ]]; then
@@ -725,7 +735,7 @@ cmd+=(--distraction-robustness "$distraction_robustness")
 cmd+=(--save-only-latest-checkpoint 0)
 [[ -z "$floater_suppression" ]] || cmd+=(--floater-suppression "$floater_suppression")
 [[ -z "$warp_spherical" ]] || cmd+=(--warp-spherical-to-pinhole "$warp_spherical")
-cmd+=(${depth_flag[@]+"${depth_flag[@]}"} ${normal_flag[@]+"${normal_flag[@]}"})
+cmd+=(${depth_flag[@]+"${depth_flag[@]}"} ${normal_flag[@]+"${normal_flag[@]}"} ${roi_args[@]+"${roi_args[@]}"})
 for pair in \
   "use-ppisp:$sp_use_ppisp" \
   "ppisp-exposure-from-exif:$sp_ppisp_exposure_from_exif" \
