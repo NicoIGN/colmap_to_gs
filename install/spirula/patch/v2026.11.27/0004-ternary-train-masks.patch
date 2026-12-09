@@ -1,4 +1,4 @@
-From c73f7e8a2ab012c1da38db980cb8e58f9e4a567e Mon Sep 17 00:00:00 2001
+From e8e3096a01de3e66616a0d487b431e4fa1a6c2b8 Mon Sep 17 00:00:00 2001
 From: NicoIGN <8655301+NicoIGN@users.noreply.github.com>
 Date: Wed, 9 Dec 2026 15:41:25 +0000
 Subject: [PATCH] Accept ternary training masks (codes 0 ignore, 1 keep, 2
@@ -12,11 +12,11 @@ Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.c
 ---
  src/app/TrainerCore.cpp            |  1 +
  src/config/TrainConfig.h           |  1 +
- src/data/DataManager.cpp           | 16 ++++++++++++---
+ src/data/DataManager.cpp           | 17 +++++++++++---
  src/data/DataManager.h             |  4 ++++
- src/data/tests/alpha_mask_test.cpp | 33 +++++++++++++++++++++++++++++-
+ src/data/tests/alpha_mask_test.cpp | 36 +++++++++++++++++++++++++++++-
  src/i18n/catalog/TrainFields.h     |  4 ++++
- 6 files changed, 55 insertions(+), 4 deletions(-)
+ 6 files changed, 59 insertions(+), 4 deletions(-)
 
 diff --git a/src/app/TrainerCore.cpp b/src/app/TrainerCore.cpp
 index 1b9a4c3a..d865008c 100644
@@ -43,7 +43,7 @@ index 11c5ad61..16e46c3f 100644
      X(std::optional<bool>, apply_loss_for_mask, std::nullopt, "dataset", "basic", "") \
      X(std::optional<bool>, preserve_background, std::nullopt, "dataset", "basic", "") \
 diff --git a/src/data/DataManager.cpp b/src/data/DataManager.cpp
-index f08023c4..71658211 100644
+index f08023c4..3e099e60 100644
 --- a/src/data/DataManager.cpp
 +++ b/src/data/DataManager.cpp
 @@ -533,7 +533,8 @@ void decode_mask_into(const std::string& path,
@@ -56,7 +56,7 @@ index f08023c4..71658211 100644
  {
      int w, h, ch;
      stbi_uc* img = stbi_load(path.c_str(), &w, &h, &ch, 1);
-@@ -542,6 +543,14 @@ void decode_mask_into(const std::string& path,
+@@ -542,6 +543,15 @@ void decode_mask_into(const std::string& path,
      // Map raw pixels to class codes before resizing: 0=ignore, 1=keep, 2=segment.
      for (size_t i = 0; i < (size_t)w * h; ++i) {
          uint8_t v = img[i];
@@ -65,13 +65,14 @@ index f08023c4..71658211 100644
 +                stbi_image_free(img);
 +                throw std::runtime_error("ternary mask holds values above 2 (" + path + ")");
 +            }
-+            img[i] = segment_and_ignore ? v : (uint8_t)(v != 0);
++            img[i] = segment_and_ignore ? (uint8_t)(v == 0 ? 2 : (v == 1 ? 1 : 0))
++                                        : (uint8_t)(v == 1);
 +            continue;
 +        }
          img[i] = segment_and_ignore ? (v >= 251 ? 1 : (v >= 128 ? 2 : 0))
                                      : (uint8_t)(v != 0);
      }
-@@ -1473,13 +1482,14 @@ void DataManagerImpl::decode_mask_classes(int64_t i, int dst_h, int dst_w,
+@@ -1473,13 +1483,14 @@ void DataManagerImpl::decode_mask_classes(int64_t i, int dst_h, int dst_w,
      if (!alpha_mask(i)) {
          if (file.empty()) std::memset(dst, 1, (size_t)dst_h * dst_w);
          else decode_mask_into(file, dst_h, dst_w, _cfg.flip_mask,
@@ -104,7 +105,7 @@ index bfae5428..a8a664d7 100644
      bool segment_masks = false;
      // Segment pixels keep their RGB loss (preserve_background).
 diff --git a/src/data/tests/alpha_mask_test.cpp b/src/data/tests/alpha_mask_test.cpp
-index 7dd1dee0..48d40b02 100644
+index 7dd1dee0..b328d841 100644
 --- a/src/data/tests/alpha_mask_test.cpp
 +++ b/src/data/tests/alpha_mask_test.cpp
 @@ -120,7 +120,7 @@ CacheMode g_mode = CacheMode::CPU;
@@ -137,7 +138,7 @@ index 7dd1dee0..48d40b02 100644
      const float px15 = 1.5f / std::sqrt((float)(W * H));   // 1.5 pixels
  
      for (CacheMode mode : {CacheMode::CPU, CacheMode::DISK}) {
-@@ -289,6 +296,30 @@ int main() {
+@@ -289,6 +296,33 @@ int main() {
                  }
              check(ok, "segment_and_ignore: flip swaps keep/ignore, preserves segment");
          }
@@ -145,15 +146,18 @@ index 7dd1dee0..48d40b02 100644
 +            const Fetched m = fetch(rgb, code_mask, false, false, nullptr, true, true, false, false, 0.0f, true);
 +            bool ok = m.w == W && m.h == H;
 +            for (int y = 0; y < H && ok; y++)
-+                for (int x = 0; x < W; x++) ok &= m.at(x, y) == kCodes[x];
-+            check(ok, "ternary + segment_and_ignore: codes 0/1/2 used as-is");
++                for (int x = 0; x < W; x++) {
++                    const uint8_t want = kCodes[x] == 0 ? 2 : (kCodes[x] == 1 ? 1 : 0);
++                    ok &= m.at(x, y) == want;
++                }
++            check(ok, "ternary + segment_and_ignore: 0 empty->segment, 1 keep, 2 ignore");
 +        }
 +        {
 +            const Fetched m = fetch(rgb, code_mask, false, true, nullptr, true, true, false, false, 0.0f, true);
 +            bool ok = m.w == W && m.h == H;
 +            for (int y = 0; y < H && ok; y++)
 +                for (int x = 0; x < W; x++) {
-+                    const uint8_t want = kCodes[x] == 0 ? 1 : (kCodes[x] == 1 ? 0 : 2);
++                    const uint8_t want = kCodes[x] == 0 ? 2 : (kCodes[x] == 1 ? 0 : 1);
 +                    ok &= m.at(x, y) == want;
 +                }
 +            check(ok, "ternary + flip: keep/ignore swap, segment preserved");
@@ -162,8 +166,8 @@ index 7dd1dee0..48d40b02 100644
 +            const Fetched m = fetch(rgb, code_mask, false, false, nullptr, true, false, false, false, 0.0f, true);
 +            bool ok = m.w == W && m.h == H;
 +            for (int y = 0; y < H && ok; y++)
-+                for (int x = 0; x < W; x++) ok &= m.at(x, y) == (kCodes[x] != 0 ? 1 : 0);
-+            check(ok, "ternary without segment_and_ignore: 0 ignored, 1 and 2 kept");
++                for (int x = 0; x < W; x++) ok &= m.at(x, y) == (kCodes[x] == 1 ? 1 : 0);
++            check(ok, "ternary without segment_and_ignore: only 1 kept");
 +        }
          {
              const Fetched m = fetch(rgba, tri_mask, true, false, nullptr, true, true);
