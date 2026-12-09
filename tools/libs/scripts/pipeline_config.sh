@@ -15,15 +15,32 @@ normalize_crs() {
   printf 'EPSG:%s\n' "$value"
 }
 
-# Charge les défauts partagés par phase (config/defaults), puis le différentiel du pipeline.
+# Charge TOUS les défauts partagés (config/defaults), puis le différentiel du pipeline.
+# Une variable déjà définie par l'appelant (environnement, config exportée) est conservée.
 # À appeler avant de sourcer la configuration utilisateur, qui a le dernier mot.
 load_pipeline_defaults() {
-  local repo_root="$1" pipeline="$2" file
-  for file in "$repo_root"/config/defaults/*.default.sh; do
-    [[ -f "$file" ]] || continue
+  local repo_root="$1" pipeline="$2" file name i
+  local -a files=() names=() flags=() values=()
+  for file in "$repo_root"/config/defaults/*.default.sh "$repo_root/tools/$pipeline/config.default.sh"; do
+    [[ -f "$file" ]] && files+=("$file")
+  done
+  for file in ${files[@]+"${files[@]}"}; do
+    while IFS= read -r name; do names+=("$name"); done < <(sed -n 's/^\([A-Z][A-Z0-9_]*\)=.*/\1/p' "$file")
+  done
+  for name in ${names[@]+"${names[@]}"}; do
+    if [[ "${!name+x}" == x ]]; then
+      flags+=(1); values+=("${!name}")
+    else
+      flags+=(0); values+=("")
+    fi
+  done
+  for file in ${files[@]+"${files[@]}"}; do
     source "$file"
   done
-  source "$repo_root/tools/$pipeline/config.default.sh"
+  for ((i = 0; i < ${#names[@]}; i++)); do
+    [[ "${flags[$i]}" == 1 ]] || continue
+    printf -v "${names[$i]}" '%s' "${values[$i]}"
+  done
 }
 
 config_choice() {

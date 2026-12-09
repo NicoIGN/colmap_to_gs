@@ -6,6 +6,7 @@ repo_root="$(cd -- "$script_dir/../../.." && pwd)"
 # shellcheck source=spirula_common.sh
 source "$script_dir/spirula_common.sh"
 source "$script_dir/pipeline_config.sh"
+load_pipeline_defaults "$repo_root" panoramax
 source "$repo_root/tools/sfm/sparse_density.sh"
 source "$repo_root/tools/sfm/sparse_ground.sh"
 config_errors=0

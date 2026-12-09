@@ -16,7 +16,7 @@ def effective_panoramax_values():
     loader = 'set -a; source "$1"; load_pipeline_defaults "$2" panoramax; set +a; env -0'
     result = subprocess.run(
         ["bash", "-c", loader, "_", str(REPO / "tools/libs/scripts/pipeline_config.sh"), str(REPO)],
-        capture_output=True, check=True,
+        capture_output=True, check=True, env={"PATH": os.environ["PATH"], "HOME": os.environ.get("HOME", "/")},
     )
     values = {}
     for item in result.stdout.split(b"\0"):
