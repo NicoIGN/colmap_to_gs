@@ -3,8 +3,8 @@
 # Mêmes variables que tools/panoramax.
 
 # on|off pour chaque étape. Politiques identiques : un seul calcul réutilisé.
-SFM_MASKS="on"
-TRAIN_MASKS="on"
+SFM_MASKS="off"
+TRAIN_MASKS="off"
 # Masque commun optionnel : 0 = masqué, toute valeur non nulle = gardé.
 # Appliqué au SfM et à l'entraînement, même sans segmentation.
 IMAGE_MASK=""
@@ -20,7 +20,7 @@ TRAIN_MASKS_CONFIDENCE="0.5"     # [0,1]. Actif uniquement si TRAIN_MASKS=on.
 TRAIN_MASKS_DILATE="0.002"      # auto ou [0,0.1[, fraction de la diagonale. Actif uniquement si TRAIN_MASKS=on.
 # Actif uniquement si TRAIN_MASKS=on. 1.0 permet les vues vers le haut presque entièrement masquées.
 # En dessous, un masque dépassant cette fraction est désactivé pour cette image.
-TRAIN_MASKS_MAX_FRACTION="1.0"
+TRAIN_MASKS_MAX_FRACTION="0.8"
 # Actif uniquement si TRAIN_MASKS=on. Backend segmentation : modèle local Transformers et interpréteur associé.
 TRAIN_MASKS_MODEL=""
 TRAIN_MASKS_PYTHON="python3" # Backend segmentation : interpréteur associé. Actif uniquement si TRAIN_MASKS=on.
@@ -41,4 +41,4 @@ SFM_MASKS_PYTHON=""  # Backend segmentation SfM : interpréteur associé. Actif 
 SFM_MASKS_DEVICE=""
 # Actif uniquement si TRAIN_MASKS=on. auto|empty|ignore : mêmes modes que Panoramax.
 # empty : apprendre le ciel comme vide ; ignore : exclure les pixels de la perte.
-TRAIN_MASKS_MODE="empty"
+TRAIN_MASKS_MODE="ignore"

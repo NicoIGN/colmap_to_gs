@@ -60,7 +60,7 @@ SFM_SP_PAIR_MAX_DISTANCE=""
 
 # Défaut : lightglue. Valeurs : bruteforce|lightglue|loma-b128|loma-b|loma-r|loma-l|loma-g.
 # bruteforce contourne LightGlue si celui-ci plante (par exemple erreur gemm).
-SFM_SP_MATCHER="lightglue"
+SFM_SP_MATCHER="bruteforce"
 
 # --- Propre à Panoramax : entraînement Spirula 360 ---
 # Spirula, 360 uniquement (equirectangular) :
@@ -110,12 +110,12 @@ CLEANGS_MAX_REMOVAL_FRACTION="0.2"
 
 # --- Différentiel avec images_to_3dgs (config/defaults/*.default.sh) ---
 SFM_MASKS="off"
-SFM_ALIKED_MAX_FEATURES="4096"
+SFM_ALIKED_MAX_FEATURES="8192"
 TRAIN_MASKS="off"
-TRAIN_MASKS_BACKEND="segmentation"
-TRAIN_MASKS_DILATE="auto"
+TRAIN_MASKS_BACKEND="spirula"
+TRAIN_MASKS_DILATE="0.002"
 TRAIN_MASKS_MAX_FRACTION="0.8"
-TRAIN_MASKS_MODE="auto"
+TRAIN_MASKS_MODE="ignore"
 TRAIN_MASKS_PYTHON=""
 SPLIT_OVERLAP_MAX_FRACTION="0.05"
 TRAIN_NUM_ITER="30000"
