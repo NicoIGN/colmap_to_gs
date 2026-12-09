@@ -50,6 +50,7 @@ geometry="${TRAIN_SP_GEOMETRY:-false}"
 geometry_model="${TRAIN_SP_GEOMETRY_MODEL:-moge2-vitb}"
 masks_dir="${MASKS_DIR:-}"
 mask_mode="${MASK_MODE:-ignore}"
+mask_encoding="${MASK_ENCODING:-grayscale}"
 
 long_axis_split_opacity_k=()
 if [[ -n "${LONG_AXIS_SPLIT_OPACITY_K:-}" ]]; then
@@ -102,6 +103,7 @@ Options:
   --warp-spherical-to-pinhole B  true (défaut Spirula) : 360 découpée en vues pinhole ; false : équirectangulaire direct
   --masks-dir PATH          Masques d'entraînement (<image>.png, 255 gardé, 0 masqué)
   --mask-mode MODE          ignore (pixels exclus de la perte) ou empty (appris vides)
+  --mask-encoding ENC       grayscale (défaut) ou ternary (0 ignore, 1 garder, 2 vider ; --mask-mode ignoré)
   --python-bin PATH
   --export-script PATH
   --export-points PATH      Points COLMAP utilisés pour la BBOX d'export (même repère que le bloc)
@@ -169,6 +171,7 @@ while [[ $# -gt 0 ]]; do
     --warp-spherical-to-pinhole) need_arg "$@"; warp_spherical="$2"; shift 2 ;;
     --masks-dir) need_arg "$@"; masks_dir="$2"; shift 2 ;;
     --mask-mode) need_arg "$@"; mask_mode="$2"; shift 2 ;;
+    --mask-encoding) need_arg "$@"; mask_encoding="$2"; shift 2 ;;
     --python-bin) need_arg "$@"; python_bin="$2"; shift 2 ;;
     --export-script) need_arg "$@"; export_script="$2"; shift 2 ;;
     --export-points) need_arg "$@"; export_points_override="$2"; shift 2 ;;
@@ -275,6 +278,10 @@ esac
 case "$mask_mode" in
   ignore|empty) ;;
   *) die "--mask-mode attend ignore ou empty" ;;
+esac
+case "$mask_encoding" in
+  grayscale|ternary) ;;
+  *) die "--mask-encoding attend grayscale ou ternary" ;;
 esac
 if [[ -n "$masks_dir" ]]; then
   [[ -d "$masks_dir" ]] || die "Masques introuvables : $masks_dir"
@@ -753,7 +760,9 @@ done
   cmd+=(--ppisp-param-type "$sp_ppisp_param_type")
 [[ -z "$sp_bilagrid_type" ]] || cmd+=(--bilagrid-type "$sp_bilagrid_type")
 
-if [[ -n "$masks_dir" ]]; then
+if [[ -n "$masks_dir" && "$mask_encoding" == ternary ]]; then
+  cmd+=(--mask-dir masks --load-masks 1 --mask-mode segment_and_ignore --mask-encoding ternary)
+elif [[ -n "$masks_dir" ]]; then
   apply_loss_for_mask=0
   [[ "$mask_mode" != empty ]] || apply_loss_for_mask=1
   cmd+=(--mask-dir masks --load-masks 1 --apply-loss-for-mask "$apply_loss_for_mask")

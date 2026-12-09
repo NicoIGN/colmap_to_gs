@@ -253,5 +253,51 @@ class ImageMaskTests(unittest.TestCase):
             prepare_masks.prepare()
 
 
+class TernaryTrainMasksTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.images = self.root / "images"
+        self.images.mkdir()
+        Image.new("RGB", (4, 2), "white").save(self.images / "photo.png")
+        self.fixed = self.root / "fixed.png"
+        fixed = Image.new("L", (4, 2), 255)
+        fixed.putpixel((3, 0), 0)
+        fixed.save(self.fixed)
+        self.sam = self.root / "sam"
+        self.sam.mkdir()
+        sam = Image.new("L", (4, 2), 255)
+        sam.putpixel((0, 1), 0)
+        sam.save(self.sam / "photo.png.png")
+        self.env = patch.dict(os.environ, {
+            "OUTPUT_DIR": str(self.root), "IMAGE_MASK": str(self.fixed), "TRAIN_BACKEND": "spirula",
+            "SFM_MASKS": "off", "TRAIN_MASKS": "off", "TRAIN_MASKS_MODE": "empty",
+            "TRAIN_MASKS_LABELS": "person", "NUM_CPUS": "1",
+        }, clear=True)
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    def codes(self, directory):
+        import numpy as np
+        with Image.open(directory / "photo.png.png") as mask:
+            return np.asarray(mask).tolist()
+
+    def test_image_mask_ignores_and_sam_follows_mode(self):
+        mask_array, settings = prepare_masks.load_image_mask(self.fixed)
+        empty = self.root / "empty"
+        prepare_masks.write_ternary_train_masks(self.images, self.sam, empty, mask_array, settings, "empty")
+        self.assertEqual(self.codes(empty), [[1, 1, 1, 0], [2, 1, 1, 1]])
+        ignore = self.root / "ignore"
+        prepare_masks.write_ternary_train_masks(self.images, self.sam, ignore, mask_array, settings, "ignore")
+        self.assertEqual(self.codes(ignore), [[1, 1, 1, 0], [0, 1, 1, 1]])
+
+    def test_training_without_sam_writes_image_mask_codes_only(self):
+        prepare_masks.prepare()
+        self.assertEqual(self.codes(self.root / "train_masks_ternary"), [[1, 1, 1, 0], [1, 1, 1, 1]])
+        self.assertFalse((self.root / "train_masks").exists())
+        prepare_masks.check(self.root, prepare_masks.policies(), perspective=False)
+
+
 if __name__ == "__main__":
     unittest.main()

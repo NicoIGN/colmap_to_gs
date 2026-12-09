@@ -102,22 +102,37 @@ def policy(prefix):
     return settings
 
 
+def ternary_enabled():
+    # Spirula receives IMAGE_MASK as ignore-only codes, separate from the SAM codes of TRAIN_MASKS_MODE.
+    return os.environ.get("TRAIN_BACKEND") == "spirula" and bool(os.environ.get("IMAGE_MASK"))
+
+
+def train_mask_mode():
+    mode = os.environ.get("TRAIN_MASKS_MODE", "auto")
+    if mode == "auto":
+        labels = {" ".join(label.lower().split())
+                  for label in os.environ.get("TRAIN_MASKS_LABELS", "").split(",") if label.strip()}
+        mode = "empty" if labels == {"sky"} else "ignore"
+    return mode
+
+
 def policies():
     result = {}
     image_mask = None
     if os.environ.get("IMAGE_MASK"):
         _, image_mask = load_image_mask(os.environ["IMAGE_MASK"])
     for prefix in ("SFM_MASKS", "TRAIN_MASKS"):
+        fixed = None if prefix == "TRAIN_MASKS" and ternary_enabled() else image_mask
         if os.environ.get(prefix, "off") != "on":
-            result[prefix] = {"image_mask": image_mask} if image_mask else None
+            result[prefix] = {"image_mask": fixed} if fixed else None
             continue
         directory = os.environ.get(f"{prefix}_DIR", "")
         result[prefix] = (
             {"external_dir": str(Path(directory).expanduser().resolve())}
             if directory else policy(prefix)
         )
-        if image_mask:
-            result[prefix]["image_mask"] = image_mask
+        if fixed:
+            result[prefix]["image_mask"] = fixed
     return result
 
 
@@ -416,6 +431,46 @@ def prepare_policy(settings, images, directory):
     record_inputs(directory, digest)
 
 
+def write_ternary_train_masks(images, source, output, mask_array, mask_settings, mode):
+    """Write codes 0 ignore, 1 keep, 2 segment for Spirula (segment_and_ignore).
+
+    IMAGE_MASK pixels are always ignored. Pixels masked by SAM are segment (2) under
+    mode empty and ignore (0) otherwise. source None means SAM keeps every pixel.
+    """
+    import numpy as np
+    from PIL import Image
+
+    output.mkdir(parents=True, exist_ok=True)
+    keep_image = mask_array != 0
+    for name in list_images(images):
+        codes = np.ones(mask_array.shape, np.uint8)
+        if source is not None:
+            with Image.open(source / (name + ".png")) as sam:
+                sam_keep = np.asarray(sam.convert("L")) != 0
+            codes[~sam_keep] = 2 if mode == "empty" else 0
+        codes[~keep_image] = 0
+        write_png(codes, output / (name + ".png"))
+    write_json(output / "masks.json", {
+        "status": "complete",
+        "settings": {"encoding": "ternary", "mode": mode, "image_mask": mask_settings,
+                     "source": str(source) if source is not None else None},
+        "input_digest": input_digest(images),
+        "validation": "PNG monochrome, codes 0 ignore, 1 keep, 2 segment",
+    })
+
+
+def prepare_ternary_train(images, output):
+    if not ternary_enabled():
+        return
+    mask_array, mask_settings = load_image_mask(os.environ["IMAGE_MASK"])
+    validate_image_mask(images, list_images(images), mask_array)
+    source = output / "train_masks" if enabled(os.environ.get("TRAIN_MASKS", "off")) else None
+    if source is not None:
+        validate_masks(images, source)
+    write_ternary_train_masks(images, source, output / "train_masks_ternary",
+                              mask_array, mask_settings, train_mask_mode())
+
+
 def prepare(policy_only=None, perspective=False):
     settings = policies()
     output = Path(os.environ["OUTPUT_DIR"])
@@ -431,10 +486,15 @@ def prepare(policy_only=None, perspective=False):
         }[policy_only]
         selected = settings[prefix]
         if selected is None:
+            if policy_only == "train" and ternary_enabled():
+                prepare_ternary_train(images, output)
+                return
             raise ValueError(f"{prefix} est désactivé")
         prepare_policy(selected, images, output / directory)
         if policy_only == "sfm":
             record_sfm(marker, signature, sfm)
+        else:
+            prepare_ternary_train(images, output)
         return
 
     if sfm is not None and sfm == train:
@@ -453,6 +513,7 @@ def prepare(policy_only=None, perspective=False):
                 prepare_policy(settings[prefix], images, output / directory)
     if marker is not None:
         record_sfm(marker, signature, sfm)
+    prepare_ternary_train(images, output)
 
 
 def check(output, settings, perspective):
@@ -477,6 +538,17 @@ def check(output, settings, perspective):
             if current != settings[prefix]["image_mask"]:
                 raise ValueError("IMAGE_MASK a changé pendant la vérification.")
             validate_image_mask(output / "images", list_images(output / "images"), mask)
+    if ternary_enabled():
+        directory = output / "train_masks_ternary"
+        report = read_report(directory / "masks.json") or {}
+        if report.get("status") != "complete":
+            raise ValueError(f"Masques ternaires incomplets : {directory}")
+        recorded = report.get("settings", {})
+        if recorded.get("mode") != train_mask_mode():
+            raise ValueError(f"TRAIN_MASKS_MODE modifié : {directory}")
+        mask, current = load_image_mask(os.environ["IMAGE_MASK"])
+        if recorded.get("image_mask") != current:
+            raise ValueError(f"IMAGE_MASK modifié : {directory}")
 
 
 def main():

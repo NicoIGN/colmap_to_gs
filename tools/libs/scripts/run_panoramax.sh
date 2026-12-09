@@ -23,7 +23,7 @@ init_sfm_geometry_config
 export NUM_CPUS
 TRAIN_MASKS_PYTHON="${TRAIN_MASKS_PYTHON:-$PYTHON_BIN}"
 TRAIN_MASKS_LABELS="${TRAIN_MASKS_LABELS-sky}"
-export IMAGE_MASK SFM_MASKS TRAIN_MASKS
+export IMAGE_MASK SFM_MASKS TRAIN_MASKS TRAIN_BACKEND
 # SfM settings inherit generation settings, not the training loss mode.
 for suffix in BACKEND PYTHON MODEL SPIRULA_MODEL LABELS CONFIDENCE MAX_FRACTION DEVICE; do
   sfm_name="SFM_MASKS_$suffix"
@@ -292,6 +292,11 @@ trap blocks_exit EXIT
 pipeline_report_phase "validation de la configuration des blocs"
 BLOCKS_DIR="$OUTPUT_DIR/blocks"
 MASKS_DIR="$OUTPUT_DIR/train_masks"
+TRAIN_MASK_ENCODING=grayscale
+if [[ "${TRAIN_BACKEND:-}" == spirula && -n "$IMAGE_MASK" ]]; then
+  MASKS_DIR="$OUTPUT_DIR/train_masks_ternary"
+  TRAIN_MASK_ENCODING=ternary
+fi
 GS_ROOT="$OUTPUT_DIR/gs"
 if [[ "${TRAIN_BACKEND:-spirula}" == nerfstudio ]]; then
   GS_ROOT="$OUTPUT_DIR/gs-nerfstudio"
@@ -614,7 +619,11 @@ for ((index = first_index; index < last_index; index++)); do
     [[ -z "$TRAIN_SP_STEPS_PER_SAVE" ]] || block_args+=(--steps-per-save "$TRAIN_SP_STEPS_PER_SAVE")
     printf '[pipeline] Ajout de splats jusqu’au pas %s sur %s.\n' "$((growth_stop < TRAIN_NUM_ITER ? growth_stop : TRAIN_NUM_ITER))" "$TRAIN_NUM_ITER"
   fi
-  [[ "$TRAIN_MASKS" != on && -z "$IMAGE_MASK" ]] || block_args+=(--masks-dir "$MASKS_DIR" --mask-mode "$TRAIN_MASKS_MODE")
+  if [[ "$TRAIN_MASK_ENCODING" == ternary ]]; then
+    block_args+=(--masks-dir "$MASKS_DIR" --mask-encoding ternary)
+  elif [[ "$TRAIN_MASKS" == on || -n "$IMAGE_MASK" ]]; then
+    block_args+=(--masks-dir "$MASKS_DIR" --mask-mode "$TRAIN_MASKS_MODE")
+  fi
   [[ "$TRAIN_CLEAN" != true ]] || block_args+=(--clean)
   bash "$script_dir/../../training/train_block.sh" "${block_args[@]}"
 done

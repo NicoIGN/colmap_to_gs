@@ -58,9 +58,11 @@ class BlockPipelineTest(unittest.TestCase):
             self.assertIn("--masks", sfm)
             train = next(command for command in commands if command[:2] == ["spirula", "train"])
             self.assertEqual(train[train.index("--load-masks") + 1], "1")
-            self.assertEqual(train[train.index("--apply-loss-for-mask") + 1], "0")
-            with Image.open(data / "train_masks/img.jpg.png") as result_mask:
+            self.assertEqual(train[train.index("--mask-mode") + 1], "segment_and_ignore")
+            self.assertEqual(train[train.index("--mask-encoding") + 1], "ternary")
+            with Image.open(data / "train_masks_ternary/img.jpg.png") as result_mask:
                 self.assertEqual(result_mask.getpixel((7, 7)), 0)
+                self.assertEqual(result_mask.getpixel((0, 0)), 1)
             Image.new("L", (4096, 2160), 255).save(fixed)
             result = execute("--block", "0")
             self.assertNotEqual(result.returncode, 0)
@@ -690,9 +692,13 @@ class BlockPipelineTest(unittest.TestCase):
             commands = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
             self.assertEqual(sum(cmd[0] == "masks" for cmd in commands), 0)
             self.assertIn("copiés et signés (sans génération)", result.stdout + result.stderr)
-            with Image.open(data / "train_masks/img.jpg.png") as combined:
+            with Image.open(data / "train_masks/img.jpg.png") as sam_only:
+                self.assertEqual(sam_only.getpixel((0, 0)), 0)
+                self.assertEqual(sam_only.getpixel((1, 0)), 255)
+            with Image.open(data / "train_masks_ternary/img.jpg.png") as combined:
                 self.assertEqual(combined.getpixel((0, 0)), 0)
                 self.assertEqual(combined.getpixel((1, 0)), 0)
+                self.assertEqual(combined.getpixel((2, 0)), 1)
             with Image.open(external / "img.jpg.png") as original:
                 self.assertEqual(original.getpixel((1, 0)), 255)
 
