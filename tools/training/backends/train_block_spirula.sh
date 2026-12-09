@@ -103,7 +103,7 @@ Options:
   --warp-spherical-to-pinhole B  true (défaut Spirula) : 360 découpée en vues pinhole ; false : équirectangulaire direct
   --masks-dir PATH          Masques d'entraînement (<image>.png, 255 gardé, 0 masqué)
   --mask-mode MODE          ignore (pixels exclus de la perte) ou empty (appris vides)
-  --mask-encoding ENC       grayscale (défaut) ou ternary (0 ignore, 1 garder, 2 vider ; --mask-mode ignoré)
+  --mask-encoding ENC       grayscale (défaut, 0/255) ou ternary (1 garder, 0 vide, 2 ignorer ; correctif Spirula requis)
   --python-bin PATH
   --export-script PATH
   --export-points PATH      Points COLMAP utilisés pour la BBOX d'export (même repère que le bloc)
@@ -283,6 +283,10 @@ case "$mask_encoding" in
   grayscale|ternary) ;;
   *) die "--mask-encoding attend grayscale ou ternary" ;;
 esac
+if [[ "$mask_encoding" == ternary ]]; then
+  "$spirula_bin" train --help 2>&1 | grep -q -- '--mask-encoding' ||
+    die "Spirula ne prend pas --mask-encoding : installer le correctif install/spirula/patch (TRAIN_MASK_ENCODING=ternary)."
+fi
 if [[ -n "$masks_dir" ]]; then
   [[ -d "$masks_dir" ]] || die "Masques introuvables : $masks_dir"
   masks_dir="$(canonical_path "$masks_dir")"

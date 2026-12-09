@@ -272,8 +272,8 @@ class TernaryTrainMasksTests(unittest.TestCase):
         sam.save(self.sam / "photo.png.png")
         self.env = patch.dict(os.environ, {
             "OUTPUT_DIR": str(self.root), "IMAGE_MASK": str(self.fixed), "TRAIN_BACKEND": "spirula",
-            "SFM_MASKS": "off", "TRAIN_MASKS": "off", "TRAIN_MASKS_MODE": "empty",
-            "TRAIN_MASKS_LABELS": "person", "NUM_CPUS": "1",
+            "TRAIN_MASK_ENCODING": "ternary", "SFM_MASKS": "off", "TRAIN_MASKS": "off",
+            "TRAIN_MASKS_MODE": "empty", "TRAIN_MASKS_LABELS": "person", "NUM_CPUS": "1",
         }, clear=True)
         self.env.start()
         self.addCleanup(self.env.stop)
@@ -283,20 +283,28 @@ class TernaryTrainMasksTests(unittest.TestCase):
         with Image.open(directory / "photo.png.png") as mask:
             return np.asarray(mask).tolist()
 
-    def test_image_mask_ignores_and_sam_follows_mode(self):
+    def test_image_mask_is_ignore_and_sam_follows_mode(self):
         mask_array, settings = prepare_masks.load_image_mask(self.fixed)
         empty = self.root / "empty"
         prepare_masks.write_ternary_train_masks(self.images, self.sam, empty, mask_array, settings, "empty")
-        self.assertEqual(self.codes(empty), [[1, 1, 1, 0], [2, 1, 1, 1]])
+        self.assertEqual(self.codes(empty), [[1, 1, 1, 2], [0, 1, 1, 1]])
         ignore = self.root / "ignore"
         prepare_masks.write_ternary_train_masks(self.images, self.sam, ignore, mask_array, settings, "ignore")
-        self.assertEqual(self.codes(ignore), [[1, 1, 1, 0], [0, 1, 1, 1]])
+        self.assertEqual(self.codes(ignore), [[1, 1, 1, 2], [2, 1, 1, 1]])
 
     def test_training_without_sam_writes_image_mask_codes_only(self):
         prepare_masks.prepare()
-        self.assertEqual(self.codes(self.root / "train_masks_ternary"), [[1, 1, 1, 0], [1, 1, 1, 1]])
+        self.assertEqual(self.codes(self.root / "train_masks_ternary"), [[1, 1, 1, 2], [1, 1, 1, 1]])
         self.assertFalse((self.root / "train_masks").exists())
         prepare_masks.check(self.root, prepare_masks.policies(), perspective=False)
+
+    def test_grayscale_default_keeps_image_mask_as_binary_train_masks(self):
+        os.environ["TRAIN_MASK_ENCODING"] = "grayscale"
+        prepare_masks.prepare()
+        self.assertFalse((self.root / "train_masks_ternary").exists())
+        with Image.open(self.root / "train_masks/photo.png.png") as mask:
+            self.assertEqual(mask.getpixel((3, 0)), 0)
+            self.assertEqual(mask.getpixel((0, 0)), 255)
 
 
 if __name__ == "__main__":

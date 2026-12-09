@@ -359,7 +359,7 @@ if [[ "$phase" == all || "$phase" == train-block ]]; then
     [[ "$redo" != true ]] || args+=(--clean)
     [[ -z "${POSTPROCESS_SHAPE_MAX_ASPECT_RATIO:-}" ]] ||
       args+=(--shape-max-aspect-ratio "$POSTPROCESS_SHAPE_MAX_ASPECT_RATIO" --shape-isolation-factor "$POSTPROCESS_SHAPE_ISOLATION_FACTOR")
-    if [[ "$TRAIN_BACKEND" == spirula && -n "${IMAGE_MASK:-}" ]]; then
+    if [[ "$TRAIN_MASK_ENCODING" == ternary ]]; then
       args+=(--masks-dir "$OUTPUT_DIR/train_masks_ternary" --mask-encoding ternary)
     elif [[ "$TRAIN_MASKS" == on || -n "${IMAGE_MASK:-}" ]]; then
       args+=(--masks-dir "$train_masks" --mask-mode "$TRAIN_MASKS_MODE")

@@ -42,3 +42,6 @@ SFM_MASKS_DEVICE=""
 # Actif uniquement si TRAIN_MASKS=on. auto|empty|ignore : mêmes modes que Panoramax.
 # empty : apprendre le ciel comme vide ; ignore : exclure les pixels de la perte.
 TRAIN_MASKS_MODE="ignore"
+# grayscale (défaut) : masque binaire 0/255 (255 garder, 0 selon TRAIN_MASKS_MODE), compatible avec la Spirula actuelle.
+# ternary : 1 garder, 0 vide, 2 ignorer ; exige le correctif Spirula install/spirula/patch (TRAIN_BACKEND=spirula).
+TRAIN_MASK_ENCODING="grayscale"

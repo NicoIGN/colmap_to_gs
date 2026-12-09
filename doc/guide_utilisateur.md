@@ -202,6 +202,7 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
 - `MASKS_ACCEPT_LICENSE` : `true` seulement après acceptation des conditions SAM 3 de Meta.
 - `TRAIN_MASKS_LABELS` : éléments à masquer, en anglais (`sky` par défaut).
 - `TRAIN_MASKS_MODE` : `empty` (défaut, le ciel est appris comme vide), `ignore` (pixels exclus de la perte) ou `auto`.
+- `TRAIN_MASK_ENCODING` : `grayscale` (défaut, masques 0/255, compatible avec la Spirula standard) ou `ternary` (1 garder, 0 vide, 2 ignorer ; `IMAGE_MASK` est alors écrit en code 2 dans `train_masks_ternary/`). `ternary` exige `TRAIN_BACKEND=spirula`, `IMAGE_MASK` ou `TRAIN_MASKS=on`, et le correctif `install/spirula/patch`.
 - `TRAIN_MASKS_DIR` : dossier de masques PNG déjà calculés, réutilisé sans modèle ni GPU.
 
 **Découpage**

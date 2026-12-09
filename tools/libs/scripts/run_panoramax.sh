@@ -23,7 +23,7 @@ init_sfm_geometry_config
 export NUM_CPUS
 TRAIN_MASKS_PYTHON="${TRAIN_MASKS_PYTHON:-$PYTHON_BIN}"
 TRAIN_MASKS_LABELS="${TRAIN_MASKS_LABELS-sky}"
-export IMAGE_MASK SFM_MASKS TRAIN_MASKS TRAIN_BACKEND
+export IMAGE_MASK SFM_MASKS TRAIN_MASKS TRAIN_MASK_ENCODING TRAIN_BACKEND
 # SfM settings inherit generation settings, not the training loss mode.
 for suffix in BACKEND PYTHON MODEL SPIRULA_MODEL LABELS CONFIDENCE MAX_FRACTION DEVICE; do
   sfm_name="SFM_MASKS_$suffix"
@@ -292,10 +292,8 @@ trap blocks_exit EXIT
 pipeline_report_phase "validation de la configuration des blocs"
 BLOCKS_DIR="$OUTPUT_DIR/blocks"
 MASKS_DIR="$OUTPUT_DIR/train_masks"
-TRAIN_MASK_ENCODING=grayscale
-if [[ "${TRAIN_BACKEND:-}" == spirula && -n "$IMAGE_MASK" ]]; then
+if [[ "$TRAIN_MASK_ENCODING" == ternary ]]; then
   MASKS_DIR="$OUTPUT_DIR/train_masks_ternary"
-  TRAIN_MASK_ENCODING=ternary
 fi
 GS_ROOT="$OUTPUT_DIR/gs"
 if [[ "${TRAIN_BACKEND:-spirula}" == nerfstudio ]]; then

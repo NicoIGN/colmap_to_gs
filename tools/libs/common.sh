@@ -238,6 +238,13 @@ load_config() {
   awk -v x="$SFM_GROUND_MAX_CAMERA_DISTANCE_M" 'BEGIN { exit !(x ~ /^[0-9]+([.][0-9]+)?$/ && x + 0 > 0) }' ||
     config_error "SFM_GROUND_MAX_CAMERA_DISTANCE_M='$SFM_GROUND_MAX_CAMERA_DISTANCE_M' doit être un nombre strictement positif (mètres)."
   config_choice TRAIN_MASKS_MODE "$TRAIN_MASKS_MODE" 'auto|ignore|empty'
+  config_choice TRAIN_MASK_ENCODING "$TRAIN_MASK_ENCODING" 'grayscale|ternary'
+  if [[ "$TRAIN_MASK_ENCODING" == ternary ]]; then
+    [[ "$TRAIN_BACKEND" == spirula ]] ||
+      config_error "TRAIN_MASK_ENCODING=ternary exige TRAIN_BACKEND=spirula."
+    [[ -n "$IMAGE_MASK" || "$TRAIN_MASKS" == on ]] ||
+      config_error "TRAIN_MASK_ENCODING=ternary exige IMAGE_MASK ou TRAIN_MASKS=on."
+  fi
   if [[ -n "$IMAGE_MASK" && "$TRAIN_MASKS" == off && "$TRAIN_MASKS_MODE" == auto ]]; then
     TRAIN_MASKS_MODE=ignore
   fi
