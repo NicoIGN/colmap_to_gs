@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Densifie le SfM avec COLMAP MVS (undistort, PatchMatch, fusion) et écrit un modèle sparse/0.
 
-Cameras et poses sont copiées du SfM d'origine. points3D.bin contient les points denses ; chacun
+Cameras et poses sont copiées du SfM d'origine, ainsi que gauge.txt, rigs.bin et frames.bin s'ils existent. points3D.bin contient les points denses ; chacun
 reçoit la track de son point épars le plus proche, pour que le découpage et le filtrage restent valides.
 """
 import argparse
@@ -42,6 +42,29 @@ def write_points3d(path, xyz, rgb, tracks):
     path.write_bytes(b"".join(chunks))
 
 
+# Modèles perspectifs pris en charge par image_undistorter / patch_match_stereo (identifiants COLMAP).
+MVS_PERSPECTIVE_MODEL_IDS = set(range(11))
+EQUIRECTANGULAR_MODEL_ID = 17
+# Nombre de paramètres par identifiant de modèle COLMAP (0 à 17), pour parcourir cameras.bin.
+CAMERA_PARAM_COUNTS = [3, 4, 4, 5, 8, 8, 12, 5, 4, 5, 12, 16, 4, 5, 3, 4, 6, 2]
+
+
+def check_mvs_camera_models(path):
+    """Refuse avant COLMAP les modèles qu'il ne sait pas dé-distordre (ex. panoramas EQUIRECTANGULAR)."""
+    data = path.read_bytes()
+    (count,) = struct.unpack_from("<Q", data, 0)
+    offset = 8
+    for _ in range(count):
+        _, model_id, _, _ = struct.unpack_from("<IiQQ", data, offset)
+        offset += 4 + 4 + 8 + 8
+        if model_id == EQUIRECTANGULAR_MODEL_ID:
+            raise SystemExit("[ERREUR] MVS : modèle caméra EQUIRECTANGULAR (17) non supporté par "
+                             "image_undistorter/patch_match_stereo ; désactiver COLMAP_USE_MVS pour les panoramas.")
+        if model_id not in MVS_PERSPECTIVE_MODEL_IDS:
+            raise SystemExit(f"[ERREUR] MVS : modèle caméra {model_id} non supporté par COLMAP MVS.")
+        offset += 8 * CAMERA_PARAM_COUNTS[model_id]
+
+
 def read_fused_ply(path):
     vertex = PlyData.read(str(path))["vertex"].data
     xyz = np.stack([vertex["x"], vertex["y"], vertex["z"]], axis=1).astype(np.float64)
@@ -74,6 +97,7 @@ def main():
 
     dense = args.output / "dense"
     model = args.output / "sparse" / "0"
+    check_mvs_camera_models(args.sparse / "cameras.bin")
     if dense.exists():
         shutil.rmtree(dense)
     dense.mkdir(parents=True)
@@ -98,6 +122,9 @@ def main():
     model.mkdir(parents=True, exist_ok=True)
     for name in ("cameras.bin", "images.bin"):
         shutil.copy2(args.sparse / name, model / name)
+    for name in ("gauge.txt", "rigs.bin", "frames.bin"):
+        if (args.sparse / name).is_file():
+            shutil.copy2(args.sparse / name, model / name)
     write_points3d(model / "points3D.bin", dense_xyz, dense_rgb, tracks)
     print(f"[MVS] {len(sparse_xyz)} points épars -> {len(dense_xyz)} points denses : {model}")
 

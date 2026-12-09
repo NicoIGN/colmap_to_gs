@@ -50,11 +50,12 @@ Entrées :
   --output-dir PATH          Workspace SFM
 
 Préréglage :
-  --preset NAME              video [défaut] | panoramax
-                             panoramax : photos individuelles géolocalisées
+  --preset NAME              video [défaut] | individual | panoramax
+                             individual : photos individuelles géolocalisées
                              (data-type individual, pairs auto, sans séquence,
-                             metric-gps full, --sensor-pairs, rayon 30 m)
-                             et préparation des images (voir --prepare).
+                             metric-gps full, --sensor-pairs, rayon 30 m).
+                             panoramax : individual + préparation des images
+                             (voir --prepare).
                              Les autres options l'emportent sur le préréglage.
 
 Préparation (activée par --preset panoramax) :
@@ -207,16 +208,16 @@ done
 
 case "$preset" in
   ""|video) ;;
-  panoramax)
+  individual|panoramax)
     set_option data-type individual
     set_option pairs auto
     set_option sequence ""
     set_option metric-gps full
     set_option sensor-pair-radius 30
     sensor_pairs=true
-    [[ -n "$prepare" ]] || prepare=true
+    [[ "$preset" != panoramax || -n "$prepare" ]] || prepare=true
     ;;
-  *) die "Préréglage inconnu : $preset (video | panoramax)" ;;
+  *) die "Préréglage inconnu : $preset (video | individual | panoramax)" ;;
 esac
 
 extra_args=()
@@ -541,7 +542,7 @@ fi
 
 case "$(gps_option data-type)" in
   video) ;;
-  individual) set_option sequence "" ;;
+  individual) [[ "$(gps_option pairs)" == sequential ]] || set_option sequence "" ;;
   internet) set_option sequence ""; set_option camera-mode image ;;
   *) die "--data-type invalide : $(gps_option data-type) ; valeurs : video, individual, internet" ;;
 esac

@@ -183,6 +183,8 @@ images.
   voir [le SfM](../sfm/README.md#3-configuration-et-utilisation).
 - `SFM_*` : reconstruction et contrôles géométriques ; valeurs et unités dans
   [`config/defaults/sfm.default.sh`](../../config/defaults/sfm.default.sh).
+- `GEOREF_*` et `SFM_SP_POSITIONS*` : géoréférencement et positions métriques ; valeurs dans
+  [`config/defaults/georef.default.sh`](../../config/defaults/georef.default.sh).
   Le seuil d'angle cible les profondeurs mal contraintes ; augmenter ces exigences peut aussi éliminer
   des bâtiments lointains valides et fragmenter la reconstruction.
 - Avec `COLMAP_METHOD=spirula`, sans GPX, Spirula utilise les coordonnées GPS EXIF valides

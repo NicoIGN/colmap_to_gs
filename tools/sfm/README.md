@@ -149,7 +149,7 @@ relancer `install/spirula/install_spirula.sh --clean`. Le géoréférencement fi
 **Géoréférencement après SfM (mode `positions`).** Après la production du sparse, quel que
 soit le backend (COLMAP, HLOC, Spirula…), la phase `georef`
 ([`tools/georef`](../georef/)) recale le sparse sur ce fichier si `GEOREF_GPX_FILE` est vide
-et que `SFM_SP_POSITIONS` existe (`georef_positions.py`). Le recalage est une
+et que `SFM_SP_POSITIONS` existe (`georef_gps.py --positions`). Le recalage est une
 similitude 3D robuste sur les centres caméra (médiane par image), avec erreur maximale
 de 20 m. Sorties : `georef/0` (sparse recalé en ENU local), `gauge.txt` à l'origine de
 l'en-tête, et `georef_stats.json` avec `"status": "georeferenced"`. Les noms d'images

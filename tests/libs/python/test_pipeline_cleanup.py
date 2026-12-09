@@ -37,6 +37,10 @@ class PipelineCleanupTest(unittest.TestCase):
         (workspace / "sfm/sparse.bin").write_bytes(b"model")
         (workspace / "sparse_clean").mkdir()
         (workspace / "sparse_clean/density_report.json").write_text('{"bbox_clean": {}}')
+        (workspace / "sparse_rejected").mkdir()
+        (workspace / "sparse_rejected/points3D.bin").write_bytes(b"rejected")
+        (workspace / "sparse_ground").mkdir()
+        (workspace / "sparse_ground/points3D.bin").write_bytes(b"ground")
         (workspace / "logs").mkdir()
         (workspace / "logs/pipeline.out").write_text("completed")
         (workspace / "panoramax").mkdir()
@@ -47,6 +51,8 @@ class PipelineCleanupTest(unittest.TestCase):
         self.assertTrue(final.is_file())
         self.assertTrue(final.with_suffix(".metadata.json").is_file())
         self.assertFalse((workspace / "gs").exists())
+        self.assertFalse((workspace / "sparse_rejected").exists())
+        self.assertFalse((workspace / "sparse_ground").exists())
         self.assertFalse((workspace / "sfm").exists())
         self.assertEqual((workspace / "logs/artifacts/gs/block_000/train.log").read_text(), "training completed")
         self.assertEqual((workspace / "logs/artifacts/sparse_clean/density_report.json").read_text(),
@@ -125,6 +131,16 @@ class PipelineCleanupTest(unittest.TestCase):
         self.assertFalse((tile / "run").exists())
         self.assertFalse((tile / "images").exists())
         self.assertTrue(final.is_file())
+
+    def test_splat_named_georef_folder_is_cleaned_and_sidecar_kept(self):
+        _, workspace, final = self.fixture()
+        georef = workspace / f"{final.stem}.georef"
+        (georef / "sparse").mkdir(parents=True)
+        (georef / "sparse/points3D.bin").write_bytes(b"sparse")
+        final.with_name(f"{final.stem}.georef.json").write_text("{}")
+        cleanup(workspace, final, environ={})
+        self.assertFalse(georef.exists())
+        self.assertTrue(final.with_name(f"{final.stem}.georef.json").is_file())
 
     def test_repeated_cleanup_does_not_overwrite_previous_logs(self):
         _, workspace, final = self.fixture()

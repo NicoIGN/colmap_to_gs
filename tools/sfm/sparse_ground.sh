@@ -9,6 +9,11 @@ sparse_ground_stage() {
   local input="$1" output="$2"
   ground_sparse="$input"
   [[ "$SFM_GROUND_ENRICH" == true ]] || return 0
+  if [[ -f "$output/ground_enrich.json" ]] && "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$output" >/dev/null 2>&1; then
+    ground_sparse="$output"
+    return 0
+  fi
+  rm -rf -- "$output"
   if "$PYTHON_BIN" "$repo_root/tools/sfm/experimental/enrich_ground.py" \
     --input "$input" --output "$output" --density "$SFM_GROUND_DENSITY" \
     --surface-model "$SFM_GROUND_SURFACE_MODEL" --overshoot-tolerance "$SFM_GROUND_OVERSHOOT_TOLERANCE_M" \

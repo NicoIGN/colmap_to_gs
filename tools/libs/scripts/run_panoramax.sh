@@ -6,6 +6,7 @@ repo_root="$(cd -- "$script_dir/../../.." && pwd)"
 # shellcheck source=spirula_common.sh
 source "$script_dir/spirula_common.sh"
 source "$script_dir/pipeline_config.sh"
+load_pipeline_defaults "$repo_root" panoramax
 source "$repo_root/tools/sfm/sparse_density.sh"
 source "$repo_root/tools/sfm/sparse_ground.sh"
 config_errors=0
@@ -13,76 +14,15 @@ reject_legacy_config || exit 1
 
 DIR="${DIR:-}"
 SPIRULA_BIN="${SPIRULA_BIN:-$(default_spirula_bin)}"
-PYTHON_BIN="${PYTHON_BIN:-python3}"
-COLMAP_METHOD="${COLMAP_METHOD:-spirula}"
-HLOC_CAMERA_MODEL="${HLOC_CAMERA_MODEL:-OPENCV}"
-SFM_EQUIRECTANGULAR_VIEW_SIZE="${SFM_EQUIRECTANGULAR_VIEW_SIZE:-1024}"
-GEOREF_CRS="${GEOREF_CRS:-EPSG:2154}"
-TRAIN_BACKEND="${TRAIN_BACKEND:-spirula}"
-TRAIN_NUM_ITER="${TRAIN_NUM_ITER:-30000}"
-SPLIT_NUM_BLOCKS="${SPLIT_NUM_BLOCKS:-1}"
-if [[ "$TRAIN_BACKEND" == spirula ]]; then
-  TRAIN_SP_CAP_MAX="${TRAIN_SP_CAP_MAX:-1500000}"
-  TRAIN_SP_SPLATS_PER_IMAGE="${TRAIN_SP_SPLATS_PER_IMAGE:-}"
-  TRAIN_SP_GROWTH_FACTOR="${TRAIN_SP_GROWTH_FACTOR:-}"
-  TRAIN_SP_REFINE_STOP_ITER="${TRAIN_SP_REFINE_STOP_ITER:-}"
-  TRAIN_SP_REFINE_STOP_NUM_ITER="${TRAIN_SP_REFINE_STOP_NUM_ITER:-}"
-  TRAIN_SP_FLOATER_SUPPRESSION="${TRAIN_SP_FLOATER_SUPPRESSION:-}"
-  TRAIN_SP_STEPS_PER_SAVE="${TRAIN_SP_STEPS_PER_SAVE:-2000}"
-  TRAIN_SP_PRESET="${TRAIN_SP_PRESET:-3dgs}"
-  TRAIN_SP_QUALITY="${TRAIN_SP_QUALITY:-}"
-  TRAIN_SP_DISTRACTION_ROBUSTNESS="${TRAIN_SP_DISTRACTION_ROBUSTNESS:-off}"
-  TRAIN_SP_WARP_SPHERICAL="${TRAIN_SP_WARP_SPHERICAL:-true}"
-else
-  TRAIN_SP_CAP_MAX="${TRAIN_SP_CAP_MAX:-}"
-  TRAIN_SP_SPLATS_PER_IMAGE="${TRAIN_SP_SPLATS_PER_IMAGE:-}"
-  TRAIN_SP_GROWTH_FACTOR="${TRAIN_SP_GROWTH_FACTOR:-}"
-  TRAIN_SP_REFINE_STOP_ITER="${TRAIN_SP_REFINE_STOP_ITER:-}"
-  TRAIN_SP_REFINE_STOP_NUM_ITER="${TRAIN_SP_REFINE_STOP_NUM_ITER:-}"
-  TRAIN_SP_FLOATER_SUPPRESSION="${TRAIN_SP_FLOATER_SUPPRESSION:-}"
-  TRAIN_SP_STEPS_PER_SAVE="${TRAIN_SP_STEPS_PER_SAVE:-}"
-  TRAIN_SP_PRESET="${TRAIN_SP_PRESET:-}"
-  TRAIN_SP_QUALITY="${TRAIN_SP_QUALITY:-}"
-  TRAIN_SP_DISTRACTION_ROBUSTNESS="${TRAIN_SP_DISTRACTION_ROBUSTNESS:-}"
-  TRAIN_SP_WARP_SPHERICAL="${TRAIN_SP_WARP_SPHERICAL:-}"
-fi
-TRAIN_SP_USE_PPISP="${TRAIN_SP_USE_PPISP:-}"
-TRAIN_SP_PPISP_PARAM_TYPE="${TRAIN_SP_PPISP_PARAM_TYPE:-}"
-TRAIN_SP_PPISP_EXPOSURE_FROM_EXIF="${TRAIN_SP_PPISP_EXPOSURE_FROM_EXIF:-}"
-TRAIN_SP_USE_BILATERAL_GRID="${TRAIN_SP_USE_BILATERAL_GRID:-}"
-TRAIN_SP_BILAGRID_TYPE="${TRAIN_SP_BILAGRID_TYPE:-}"
-SFM_MAX_IMAGE_SIZE="${SFM_MAX_IMAGE_SIZE:-4096}"
-SFM_ALIKED_MAX_FEATURES="${SFM_ALIKED_MAX_FEATURES:-4096}"
-SFM_SP_PAIRS="${SFM_SP_PAIRS:-prefilter}"
-SFM_SP_PREFILTER_NEIGHBORS="${SFM_SP_PREFILTER_NEIGHBORS:-16}"
-SFM_SP_FEATURES="${SFM_SP_FEATURES:-aliked-n16rot}"
-SFM_SP_QUALITY="${SFM_SP_QUALITY:-high}"
-SFM_SP_MATCHER="${SFM_SP_MATCHER:-lightglue}"
-NUM_CPUS="${NUM_CPUS:-2}"
-export NUM_CPUS
-SFM_SP_IMAGE_EXPOSURE="${SFM_SP_IMAGE_EXPOSURE:-}"
-SFM_SP_POSITIONS="${SFM_SP_POSITIONS:-}"
+# Géoréférencement Panoramax (hloc) : positions = recalage par fichier de positions ENU, GPS des métadonnées (défaut) ;
+# exif = ancien recalage direct par run_exif (GPS EXIF/métadonnées, sans fichier de positions).
+PANORAMAX_GEOREF_METHOD=positions
 SFM_CAMERA_MODEL_EXPLICIT="${SFM_CAMERA_MODEL:+true}"
 SFM_CAMERA_MODEL="${SFM_CAMERA_MODEL:-}"
 init_sfm_geometry_config
-SFM_SP_PAIR_MAX_DISTANCE="${SFM_SP_PAIR_MAX_DISTANCE:-}"
-SPLIT_OVERLAP_MAX_FRACTION="${SPLIT_OVERLAP_MAX_FRACTION:-0.05}"
-TRAIN_CLEAN="${TRAIN_CLEAN:-false}"
-TRAIN_MASKS="${TRAIN_MASKS:-off}"
-TRAIN_MASKS_BACKEND="${TRAIN_MASKS_BACKEND:-segmentation}"
-TRAIN_MASKS_SPIRULA_MODEL="${TRAIN_MASKS_SPIRULA_MODEL:-}"
-SPIRULA_DEVICE="${SPIRULA_DEVICE:-auto}"
-MASKS_ACCEPT_LICENSE="${MASKS_ACCEPT_LICENSE:-false}"
+export NUM_CPUS
 TRAIN_MASKS_PYTHON="${TRAIN_MASKS_PYTHON:-$PYTHON_BIN}"
-TRAIN_MASKS_MODEL="${TRAIN_MASKS_MODEL:-}"
 TRAIN_MASKS_LABELS="${TRAIN_MASKS_LABELS-sky}"
-TRAIN_MASKS_MODE="${TRAIN_MASKS_MODE:-empty}"
-TRAIN_MASKS_CONFIDENCE="${TRAIN_MASKS_CONFIDENCE:-0.5}"
-TRAIN_MASKS_DILATE="${TRAIN_MASKS_DILATE:-auto}"
-TRAIN_MASKS_MAX_FRACTION="${TRAIN_MASKS_MAX_FRACTION:-0.8}"
-TRAIN_MASKS_DEVICE="${TRAIN_MASKS_DEVICE:-auto}"
-SFM_MASKS="${SFM_MASKS:-off}"
-IMAGE_MASK="${IMAGE_MASK:-}"
 export IMAGE_MASK SFM_MASKS TRAIN_MASKS
 # SfM settings inherit generation settings, not the training loss mode.
 for suffix in BACKEND PYTHON MODEL SPIRULA_MODEL LABELS CONFIDENCE MAX_FRACTION DEVICE; do
@@ -90,7 +30,6 @@ for suffix in BACKEND PYTHON MODEL SPIRULA_MODEL LABELS CONFIDENCE MAX_FRACTION 
   train_name="TRAIN_MASKS_$suffix"
   printf -v "$sfm_name" '%s' "${!sfm_name:-${!train_name}}"
 done
-SFM_MASKS_DILATE="${SFM_MASKS_DILATE:-0.002}"
 mode=all
 block_index=""
 
@@ -112,10 +51,8 @@ Variables:
   TRAIN_SP_CAP_MAX                   Maximum splats per block (1500000)
   TRAIN_SP_SPLATS_PER_IMAGE          Optional budget: block cap = min(TRAIN_SP_CAP_MAX, images × value)
   TRAIN_SP_GROWTH_FACTOR             Explicit growth (> 1); empty: estimate in [1.001, 1.05]
-  TRAIN_SP_REFINE_STOP_ITER          Spirula refine_stop_iter (empty: Spirula 14000)
-  TRAIN_SP_REFINE_STOP_NUM_ITER      Spirula refine_stop_num_iter (empty: Spirula 2500)
+  TRAIN_SP_REFINE_STOP_NUM_ITER      Iterations without densification (4000): densification stops at TRAIN_NUM_ITER minus this value
   TRAIN_SP_STEPS_PER_SAVE            Sauvegarde du checkpoint toutes les N itérations (Spirula steps_per_save, défaut 2000 ; seul le dernier est conservé)
-                            Growth stops at max(TRAIN_SP_REFINE_STOP_ITER, TRAIN_NUM_ITER - TRAIN_SP_REFINE_STOP_NUM_ITER)
   TRAIN_SP_FLOATER_SUPPRESSION       Optional Spirula floater suppression: off, mild, strong
   TRAIN_SP_PRESET              Spirula training preset (3dgs)
   TRAIN_SP_QUALITY             Optional macro: low, medium, high, ultra;
@@ -228,13 +165,12 @@ if [[ "$TRAIN_BACKEND" == spirula ]]; then
     [[ "$TRAIN_SP_GROWTH_FACTOR" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
       awk -v x="$TRAIN_SP_GROWTH_FACTOR" 'BEGIN { exit !(x > 1) }'
   } || die "TRAIN_SP_GROWTH_FACTOR doit être vide ou un nombre > 1."
-  for value_name in TRAIN_SP_REFINE_STOP_ITER TRAIN_SP_REFINE_STOP_NUM_ITER TRAIN_SP_STEPS_PER_SAVE; do
+  for value_name in TRAIN_SP_REFINE_STOP_NUM_ITER TRAIN_SP_STEPS_PER_SAVE; do
     value="${!value_name}"
     [[ -z "$value" || "$value" =~ ^[0-9]+$ ]] ||
       die "$value_name doit être vide ou un entier >= 0 : $value"
   done
-  growth_stop=$(( ${TRAIN_SP_REFINE_STOP_ITER:-14000} > TRAIN_NUM_ITER - ${TRAIN_SP_REFINE_STOP_NUM_ITER:-2500} ?
-                  ${TRAIN_SP_REFINE_STOP_ITER:-14000} : TRAIN_NUM_ITER - ${TRAIN_SP_REFINE_STOP_NUM_ITER:-2500} ))
+  growth_stop=$(( TRAIN_NUM_ITER - ${TRAIN_SP_REFINE_STOP_NUM_ITER:-2500} ))
   if ((growth_stop >= TRAIN_NUM_ITER)); then
     printf '[AVERTISSEMENT] Croissance des splats jusqu’à la fin (pas %s >= TRAIN_NUM_ITER=%s) : aucune phase d’affinage seul.\n' \
       "$growth_stop" "$TRAIN_NUM_ITER" >&2
@@ -474,9 +410,16 @@ prepare_blocks() {
         bash "$repo_root/tools/sfm/sfm_run.sh" --sfm-dir "$SFM_DIR/hloc" --images-dir "$IMAGES_DIR" --force
       )
     fi
-    "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" \
-      --projection "$SFM_DIR/projection.json" --sparse "$hloc_raw" \
-      --output "$RAW_SPARSE_DIR" --crs "$GEOREF_CRS" --metadata "$DIR/metadata"
+    if [[ "$PANORAMAX_GEOREF_METHOD" == exif ]]; then
+      "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" \
+        --projection "$SFM_DIR/projection.json" --sparse "$hloc_raw" \
+        --output "$RAW_SPARSE_DIR" --crs "$GEOREF_CRS" --metadata "$DIR/metadata"
+    else
+      "$PYTHON_BIN" "$repo_root/tools/georef/gps_positions_file.py" \
+        --projection "$SFM_DIR/projection.json" --metadata "$DIR/metadata" --output "$SFM_DIR/gps_positions.txt"
+      "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" --sparse "$hloc_raw" --output "$RAW_SPARSE_DIR" \
+        --positions "$SFM_DIR/gps_positions.txt" --crs "$GEOREF_CRS" --mode align --max-error 20 --sparse-origin positions
+    fi
   elif [[ -f "$SFM_DIR/.gps_filter_done" && -z "$SFM_SP_PAIR_MAX_DISTANCE" ]]; then
     die "Ce SfM a été filtré par GPS ; conserver SFM_SP_PAIR_MAX_DISTANCE ou déplacer $SFM_DIR en sauvegarde pour désactiver le filtre."
   elif [[ -z "$SFM_SP_PAIR_MAX_DISTANCE" && -s "$RAW_SPARSE_DIR/cameras.bin" &&
@@ -534,21 +477,13 @@ prepare_blocks() {
     split_input="$SFM_DIR/sparse_clean"
   fi
   if [[ "${SFM_GROUND_ENRICH:-false}" == true ]]; then
-    if [[ -s "$BLOCKS_DIR/manifest.json" ]]; then
-      # Reprise : réutiliser sparse_ground seulement s'il est un modèle COLMAP valide.
-      if [[ -d "$SFM_DIR/sparse_ground" ]] &&
-         "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$SFM_DIR/sparse_ground" >/dev/null 2>&1; then
-        split_input="$SFM_DIR/sparse_ground"
-      fi
-    else
-      pipeline_report_phase "enrichissement sol expérimental"
-      sparse_ground_stage "$split_input" "$SFM_DIR/sparse_ground"
-      split_input="$ground_sparse"
-    fi
+    pipeline_report_phase "enrichissement sol expérimental"
+    sparse_ground_stage "$split_input" "$SFM_DIR/sparse_ground"
+    split_input="$ground_sparse"
   fi
+  blocks_check_split_source "$BLOCKS_DIR" "$GS_ROOT" "$split_input"
   pipeline_report_phase "découpage COLMAP"
   if [[ -s "$BLOCKS_DIR/manifest.json" ]]; then
-    blocks_check_split_source "$BLOCKS_DIR" "$split_input"
     block_count="$("$PYTHON_BIN" - "$BLOCKS_DIR/manifest.json" <<'PY'
 import json
 import sys
@@ -603,9 +538,16 @@ if [[ "$mode" == block ]]; then
       --source "$SFM_DIR/panoramas_source/images" --output "$IMAGES_DIR" \
       --manifest "$SFM_DIR/projection.json" --size "$SFM_EQUIRECTANGULAR_VIEW_SIZE" --check
     check_hloc_policy check
-    "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" \
-      --projection "$SFM_DIR/projection.json" --sparse "$SFM_DIR/hloc/sparse/0" \
-      --output "$RAW_SPARSE_DIR" --crs "$GEOREF_CRS" --metadata "$DIR/metadata" --check
+    if [[ "$PANORAMAX_GEOREF_METHOD" == exif ]]; then
+      "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" \
+        --projection "$SFM_DIR/projection.json" --sparse "$SFM_DIR/hloc/sparse/0" \
+        --output "$RAW_SPARSE_DIR" --crs "$GEOREF_CRS" --metadata "$DIR/metadata" --check
+    else
+      "$PYTHON_BIN" "$repo_root/tools/georef/gps_positions_file.py" \
+        --projection "$SFM_DIR/projection.json" --metadata "$DIR/metadata" --output "$SFM_DIR/gps_positions.txt"
+      "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" --sparse "$RAW_SPARSE_DIR" \
+        --positions "$SFM_DIR/gps_positions.txt" --crs "$GEOREF_CRS" --mode check --max-error 20 --sparse-origin positions
+    fi
   fi
   if [[ "$SFM_MASKS" == on || -n "$IMAGE_MASK" ]]; then
     mask_projection_args=()
@@ -668,7 +610,6 @@ for ((index = first_index; index < last_index; index++)); do
     [[ -z "$TRAIN_SP_GROWTH_FACTOR" ]] || block_args+=(--growth-factor "$TRAIN_SP_GROWTH_FACTOR")
     [[ -z "$TRAIN_SP_WARP_SPHERICAL" ]] || block_args+=(--warp-spherical-to-pinhole "$TRAIN_SP_WARP_SPHERICAL")
     [[ -z "$TRAIN_SP_FLOATER_SUPPRESSION" ]] || block_args+=(--floater-suppression "$TRAIN_SP_FLOATER_SUPPRESSION")
-    [[ -z "$TRAIN_SP_REFINE_STOP_ITER" ]] || block_args+=(--refine-stop-iter "$TRAIN_SP_REFINE_STOP_ITER")
     [[ -z "$TRAIN_SP_REFINE_STOP_NUM_ITER" ]] || block_args+=(--refine-stop-num-iter "$TRAIN_SP_REFINE_STOP_NUM_ITER")
     [[ -z "$TRAIN_SP_STEPS_PER_SAVE" ]] || block_args+=(--steps-per-save "$TRAIN_SP_STEPS_PER_SAVE")
     printf '[pipeline] Ajout de splats jusqu’au pas %s sur %s.\n' "$((growth_stop < TRAIN_NUM_ITER ? growth_stop : TRAIN_NUM_ITER))" "$TRAIN_NUM_ITER"

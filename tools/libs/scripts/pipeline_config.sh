@@ -15,15 +15,32 @@ normalize_crs() {
   printf 'EPSG:%s\n' "$value"
 }
 
-# Charge les défauts partagés par phase (config/defaults), puis le différentiel du pipeline.
+# Charge TOUS les défauts partagés (config/defaults), puis le différentiel du pipeline.
+# Une variable déjà définie par l'appelant (environnement, config exportée) est conservée.
 # À appeler avant de sourcer la configuration utilisateur, qui a le dernier mot.
 load_pipeline_defaults() {
-  local repo_root="$1" pipeline="$2" file
-  for file in "$repo_root"/config/defaults/*.default.sh; do
-    [[ -f "$file" ]] || continue
+  local repo_root="$1" pipeline="$2" file name i
+  local -a files=() names=() flags=() values=()
+  for file in "$repo_root"/config/defaults/*.default.sh "$repo_root/tools/$pipeline/config.default.sh"; do
+    [[ -f "$file" ]] && files+=("$file")
+  done
+  for file in ${files[@]+"${files[@]}"}; do
+    while IFS= read -r name; do names+=("$name"); done < <(sed -n 's/^\([A-Z][A-Z0-9_]*\)=.*/\1/p' "$file")
+  done
+  for name in ${names[@]+"${names[@]}"}; do
+    if [[ "${!name+x}" == x ]]; then
+      flags+=(1); values+=("${!name}")
+    else
+      flags+=(0); values+=("")
+    fi
+  done
+  for file in ${files[@]+"${files[@]}"}; do
     source "$file"
   done
-  source "$repo_root/tools/$pipeline/config.default.sh"
+  for ((i = 0; i < ${#names[@]}; i++)); do
+    [[ "${flags[$i]}" == 1 ]] || continue
+    printf -v "${names[$i]}" '%s' "${values[$i]}"
+  done
 }
 
 config_choice() {
@@ -148,6 +165,8 @@ validate_spirula_photometric_config() {
 
 reject_legacy_config() {
   local entry name replacement failed=0
+  [[ -z "${TRAIN_SP_REFINE_STOP_ITER+x}" ]] ||
+    die "TRAIN_SP_REFINE_STOP_ITER n'existe plus : utiliser TRAIN_SP_REFINE_STOP_NUM_ITER (itérations sans densification)."
   for entry in \
     SFM_FEATURES:SFM_SP_FEATURES SFM_MATCHER:SFM_SP_MATCHER SFM_PAIRS:SFM_SP_PAIRS \
     SFM_BA_LOSS:SFM_SP_BA_LOSS SFM_BA_LOSS_PARAM:SFM_SP_BA_LOSS_PARAM \
@@ -156,7 +175,7 @@ reject_legacy_config() {
     TRAIN_PRESET:TRAIN_SP_PRESET TRAIN_QUALITY:TRAIN_SP_QUALITY \
     TRAIN_CAP_MAX:TRAIN_SP_CAP_MAX TRAIN_SPLATS_PER_IMAGE:TRAIN_SP_SPLATS_PER_IMAGE \
     TRAIN_GROWTH_FACTOR:TRAIN_SP_GROWTH_FACTOR \
-    TRAIN_REFINE_STOP_ITER:TRAIN_SP_REFINE_STOP_ITER \
+    TRAIN_REFINE_STOP_ITER:TRAIN_SP_REFINE_STOP_NUM_ITER \
     TRAIN_REFINE_STOP_NUM_ITER:TRAIN_SP_REFINE_STOP_NUM_ITER \
     TRAIN_FLOATER_SUPPRESSION:TRAIN_SP_FLOATER_SUPPRESSION \
     TRAIN_DISTRACTION_ROBUSTNESS:TRAIN_SP_DISTRACTION_ROBUSTNESS \
@@ -170,7 +189,7 @@ reject_legacy_config() {
     SFM_SP_METRIC_POSITIONS:SFM_SP_POSITIONS \
     NUM_BLOCKS:SPLIT_NUM_BLOCKS OVERLAP_MAX_FRACTION:SPLIT_OVERLAP_MAX_FRACTION \
     NUM_ITER:TRAIN_NUM_ITER CAP_MAX:TRAIN_SP_CAP_MAX SPLATS_PER_IMAGE:TRAIN_SP_SPLATS_PER_IMAGE \
-    GROWTH_FACTOR:TRAIN_SP_GROWTH_FACTOR REFINE_STOP_ITER:TRAIN_SP_REFINE_STOP_ITER \
+    GROWTH_FACTOR:TRAIN_SP_GROWTH_FACTOR REFINE_STOP_ITER:TRAIN_SP_REFINE_STOP_NUM_ITER \
     REFINE_STOP_NUM_ITER:TRAIN_SP_REFINE_STOP_NUM_ITER \
     FLOATER_SUPPRESSION:TRAIN_SP_FLOATER_SUPPRESSION CLEAN_GS:TRAIN_CLEAN \
     QUALITY:TRAIN_SP_QUALITY NUM_ITERATIONS:TRAIN_NUM_ITER CLEAN:TRAIN_CLEAN \

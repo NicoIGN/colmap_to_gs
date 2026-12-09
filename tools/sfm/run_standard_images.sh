@@ -42,7 +42,6 @@ selected="$OUTPUT_DIR/images"
 train_masks="$OUTPUT_DIR/train_masks"
 blocks="$OUTPUT_DIR/blocks"
 sparse="$sfm/sparse/0"
-[[ "$COLMAP_USE_MVS" != true ]] || sparse="$sfm/mvs/sparse/0"
 
 prepare() {
   begin_stage "sélection des images"
@@ -57,18 +56,6 @@ prepare() {
     echo "[masques] IMAGE_MASK pris en compte : $IMAGE_MASK ; SfM : $(count_masks "$OUTPUT_DIR/feature_masks") masque(s), entraînement : $(count_masks "$OUTPUT_DIR/train_masks") masque(s)"
   fi
   bash "$repo_root/tools/sfm/sfm_run.sh" --sfm-dir "$sfm" --images-dir "$selected"
-  if [[ "$COLMAP_USE_MVS" == true ]]; then
-    begin_stage "densification MVS"
-    if [[ ! -s "$sfm/mvs/sparse/0/points3D.bin" ]]; then
-      "$PYTHON_BIN" "$repo_root/tools/sfm/colmap/mvs_densify.py" \
-        --colmap "$SFM_COLMAP_BIN" --images "$selected" \
-        --sparse "$sfm/sparse/0" --output "$sfm/mvs" \
-        --max-image-size "$MVS_MAX_IMAGE_SIZE" --gpu-index "$MVS_GPU_INDEX"
-    fi
-    for name in cameras images points3D; do
-      [[ -s "$sfm/mvs/sparse/0/$name.bin" ]] || die "MVS incomplet : $name.bin"
-    done
-  fi
 }
 begin_stage "initialisation"
 prepare

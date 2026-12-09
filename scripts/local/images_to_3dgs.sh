@@ -7,6 +7,7 @@ source "$repo_root/tools/libs/scripts/redo.sh"
 source "$repo_root/tools/georef/georef.sh"
 source "$repo_root/tools/sfm/sparse_density.sh"
 source "$repo_root/tools/sfm/sparse_ground.sh"
+source "$repo_root/tools/sfm/mvs_stage.sh"
 
 usage() {
   echo "Usage : bash scripts/local/images_to_3dgs.sh CONFIG [--images DIR] [--validate-only] [--phase all|prepare|mask-setup|mask-sfm|mask-train|train-block|merge] [--block INDEX] [--redo]"
@@ -117,6 +118,8 @@ pipeline_exit() {
   local status=$?
   trap - EXIT
   pipeline_report_finish "$status" || { [[ "$status" != 0 ]] || status=1; }
+  [[ -z "${EXPORT_SPLAT_NAME:-}" ]] || pipeline_report_export "$OUTPUT_DIR/$EXPORT_SPLAT_NAME" ||
+    echo "[AVERTISSEMENT] Rapport de pipeline non exporté." >&2
   "$PYTHON_BIN" "$lock_helper" "$lock" --pid "$$" --release ||
     echo "[AVERTISSEMENT] Verrou conservé : $lock" >&2
   exit "$status"
@@ -126,9 +129,12 @@ set_stage() { stage="$1"; pipeline_report_phase "$stage"; }
 stage="initialisation"
 pipeline_report_phase "$stage"
 trap 'status=$?; echo "[ERREUR] Étape $stage, code $status, ligne $LINENO" >&2; exit "$status"' ERR
-exec > >(tee -a "$OUTPUT_DIR/logs/${phase}-${block:-all}.log") 2>&1
+# Sous Slurm, la sortie est déjà capturée dans logs/block-*.out : pas de copie supplémentaire.
+if [[ -z "${SLURM_JOB_ID:-}" ]]; then
+  exec > >(tee -a "$OUTPUT_DIR/logs/${phase}-${block:-all}.log") 2>&1
+fi
 export PYTHONUNBUFFERED=1
-export POSTPROCESS_FILTER_MODE="${POSTPROCESS_FILTER_MODE:-apply}"
+export POSTPROCESS_FILTER_MODE
 sfm="$OUTPUT_DIR/sfm"
 sfm_masks="$OUTPUT_DIR/feature_masks"
 train_masks="$OUTPUT_DIR/train_masks"
@@ -190,6 +196,10 @@ merge_model_splats() {
   merge_pipeline_splats "$OUTPUT_DIR/$EXPORT_SPLAT_NAME" "$MERGE_STRENGTH" "${splats[@]}"
   "$PYTHON_BIN" "$repo_root/tools/libs/python/splat_metadata.py" \
     --splat "$OUTPUT_DIR/$EXPORT_SPLAT_NAME" --pipeline images_to_3dgs --stats "$metadata"
+  for index in "${indices[@]}"; do
+    export_init_sparse "$OUTPUT_DIR/models/$index/blocks" "$OUTPUT_DIR/$EXPORT_SPLAT_NAME" "_model_$index"
+  done
+  export_gauge "$OUTPUT_DIR/models/${indices[0]}/georef/0/gauge.txt" "$OUTPUT_DIR/$EXPORT_SPLAT_NAME"
 }
 
 select_models_for_blocks() {
@@ -228,6 +238,8 @@ prepare() {
     bash "$repo_root/tools/sfm/run_standard_images.sh" "$config" --images "$SFM_IMAGES_DIR"
     select_models_for_blocks
   fi
+  [[ "$COLMAP_USE_MVS" != true ]] || set_stage "densification MVS"
+  mvs_stage "$sfm/sparse/0" "$selected" "$sfm/mvs"
   set_stage "géoréférencement"
   georef_run "$sfm_model"
   if [[ -n "${BBOX:-}" ]] && ! georef_applied; then
@@ -246,23 +258,19 @@ prepare() {
     lidar_pipeline_hook prepare --workspace "$OUTPUT_DIR" --model "$lidar_input" --images "$selected"
   fi
   "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$OUTPUT_DIR" --partition prepare
+  if [[ "$SFM_GROUND_ENRICH" == true ]]; then
+    set_stage "enrichissement sol expérimental"
+  fi
+  sparse_ground_stage "$sparse" "$OUTPUT_DIR/sparse_ground"
+  sparse="$ground_sparse"
+  blocks_check_split_source "$blocks" "$gs_root" "$sparse"
   if [[ ! -s "$blocks/manifest.json" ]]; then
-    if [[ "$SFM_GROUND_ENRICH" == true ]]; then
-      set_stage "enrichissement sol expérimental"
-    fi
-    sparse_ground_stage "$sparse" "$OUTPUT_DIR/sparse_ground"
-    sparse="$ground_sparse"
     set_stage "découpage COLMAP"
     "$PYTHON_BIN" "$repo_root/tools/sfm/colmap_split_blocks.py" \
       --input "$sparse" --output "$blocks" --num-blocks "$SPLIT_NUM_BLOCKS" \
       --overlap-max-fraction "$SPLIT_OVERLAP_MAX_FRACTION" --export-binary
     blocks_record_split_source "$blocks" "$sparse"
-  elif [[ "$SFM_GROUND_ENRICH" == true && -d "$OUTPUT_DIR/sparse_ground" ]] &&
-       "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$OUTPUT_DIR/sparse_ground" >/dev/null 2>&1; then
-    # Reprise : réutiliser sparse_ground seulement s'il est un modèle COLMAP valide.
-    sparse="$OUTPUT_DIR/sparse_ground"
   fi
-  blocks_check_split_source "$blocks" "$sparse"
   "$PYTHON_BIN" - "$blocks/manifest.json" "$SPLIT_NUM_BLOCKS" <<'PY'
 import json, sys
 from pathlib import Path
@@ -343,7 +351,7 @@ if [[ "$phase" == all || "$phase" == train-block ]]; then
     set_stage "entraînement $id"
     args=(--sparse-dir "$blocks/$id" --images-dir "$selected" --output-dir "$gs_root/$id"
           --spirula-bin "$SPIRULA_BIN" --python-bin "$PYTHON_BIN"
-          --export-filter-mode "${POSTPROCESS_FILTER_MODE:-apply}" --name "$id.splat")
+          --export-filter-mode "$POSTPROCESS_FILTER_MODE" --name "$id.splat")
     if [[ "$TRAIN_BACKEND" == spirula && "$SFM_FILTER_DENSITY" == true &&
           "$SPLIT_NUM_BLOCKS" == 1 && "$LIDAR_COLMAP_ALIGN" != true ]]; then
       args+=(--export-points "$OUTPUT_DIR/sparse_clean/points3D.bin")

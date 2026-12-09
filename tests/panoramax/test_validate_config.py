@@ -16,7 +16,7 @@ def effective_panoramax_values():
     loader = 'set -a; source "$1"; load_pipeline_defaults "$2" panoramax; set +a; env -0'
     result = subprocess.run(
         ["bash", "-c", loader, "_", str(REPO / "tools/libs/scripts/pipeline_config.sh"), str(REPO)],
-        capture_output=True, check=True,
+        capture_output=True, check=True, env={"PATH": os.environ["PATH"], "HOME": os.environ.get("HOME", "/")},
     )
     values = {}
     for item in result.stdout.split(b"\0"):
@@ -139,7 +139,6 @@ POSTPROCESS_FILTER_SIZE_FACTOR=1
 POSTPROCESS_FILTER_SIZE_FACTOR=1
 TRAIN_SP_SPLATS_PER_IMAGE=0
 TRAIN_SP_GROWTH_FACTOR=1
-TRAIN_SP_REFINE_STOP_ITER=1.5
 TRAIN_SP_REFINE_STOP_NUM_ITER=-1
 TRAIN_SP_FLOATER_SUPPRESSION=medium
 TRAIN_MASKS=maybe
@@ -163,7 +162,7 @@ SLURM_TIME_LIMIT=48:99:00
                      "POSTPROCESS_FILTER_MODE", "POSTPROCESS_FILTER_SIZE_FACTOR",
                      "POSTPROCESS_CLEANER", "CLEANGS_MODE", "CLEANGS_MIN_VIEWS",
                      "CLEANGS_SKY_CONFIDENCE", "CLEANGS_MAX_REMOVAL_FRACTION",
-                     "TRAIN_SP_SPLATS_PER_IMAGE", "TRAIN_SP_GROWTH_FACTOR", "TRAIN_SP_REFINE_STOP_ITER", "TRAIN_SP_REFINE_STOP_NUM_ITER",
+                     "TRAIN_SP_SPLATS_PER_IMAGE", "TRAIN_SP_GROWTH_FACTOR", "TRAIN_SP_REFINE_STOP_NUM_ITER",
                      "TRAIN_SP_FLOATER_SUPPRESSION", "TRAIN_MASKS", "TRAIN_MASKS_BACKEND", "TRAIN_MASKS_MODE",
                      "TRAIN_MASKS_CONFIDENCE", "TRAIN_MASKS_DILATE", "TRAIN_MASKS_MAX_FRACTION",
                      "NUM_GPUS", "SLURM_GPU_TYPE", "SLURM_MEMORY",
@@ -181,7 +180,6 @@ NUM_GPUS=""
 SFM_SP_MATCHER=bruteforce
 TRAIN_SP_SPLATS_PER_IMAGE=""
 TRAIN_SP_GROWTH_FACTOR=""
-TRAIN_SP_REFINE_STOP_ITER=""
 TRAIN_SP_REFINE_STOP_NUM_ITER=""
 """, mode)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -218,16 +216,10 @@ TRAIN_SP_REFINE_STOP_NUM_ITER=""
                 self.assertIn(name, values)
                 self.assertEqual(values[name], "" if "$" in default else default, name)
         self.assertFalse(required - values.keys(), required - values.keys())
-        block_defaults = {}
-        for name, default in re.findall(
-                r'^\s*([A-Z][A-Z0-9_]*)="\$\{\1:-([^}]*)\}"$',
-                (ROOT.parents[1] / "tools/libs/scripts" / "run_panoramax.sh").read_text(),
-                re.MULTILINE):
-            block_defaults.setdefault(name, default)
-        for name in ("SPLIT_NUM_BLOCKS", "TRAIN_NUM_ITER", "TRAIN_SP_CAP_MAX", "TRAIN_SP_PRESET"):
-            self.assertEqual(values[name], block_defaults[name], name)
-        self.assertIn('NUM_CPUS="${NUM_CPUS:-2}"',
-                      (ROOT.parents[1] / "scripts/local/panoramax_to_3dgs.sh").read_text())
+        expected = {"SPLIT_NUM_BLOCKS": "1", "TRAIN_NUM_ITER": "30000",
+                    "TRAIN_SP_CAP_MAX": "2000000", "TRAIN_SP_PRESET": "3dgs"}
+        for name, value in expected.items():
+            self.assertEqual(values[name], value, name)
         self.assertEqual(values["NUM_CPUS"], "2")
 
     def test_explicit_empty_labels_never_fall_back_to_sky(self):

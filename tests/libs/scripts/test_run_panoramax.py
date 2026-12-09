@@ -93,7 +93,7 @@ class BlockPipelineTest(unittest.TestCase):
                 name = f"img{index}.jpg"
                 Image.new("RGB", (40, 20)).save(source / "images" / name)
                 (source / "metadata" / f"img{index}.json").write_text(json.dumps({
-                    "feature": {"geometry": {"type": "Point", "coordinates": [lon, lat]},
+                    "feature": {"geometry": {"type": "Point", "coordinates": [lon, lat, 0.]},
                                 "properties": {"type": "equirectangular"}}
                 }))
                 image = pycolmap.Image(name=f"front/{name}.jpg", camera_id=1, image_id=index + 1)
@@ -131,7 +131,7 @@ class BlockPipelineTest(unittest.TestCase):
             self.assertEqual(hloc_calls[0][hloc_calls[0].index("--work") + 1],
                              str(data / "sfm/hloc/work"))
             stats = json.loads((data / "sfm/sparse/0/georef_stats.json").read_text())
-            self.assertEqual(stats["mode"], "horizontal")
+            self.assertEqual(stats["mode"], "align")
             commands = [json.loads(line) for line in log.read_text().splitlines()]
             self.assertIn("hloc", [command[0] for command in commands])
             self.assertNotIn(["spirula", "sfm"], [command[:2] for command in commands])
@@ -403,7 +403,7 @@ class BlockPipelineTest(unittest.TestCase):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temporary:
                 root, data, sparse, env, log, execute = self.fixture(temporary)
                 env.update(TRAIN_NUM_ITER="20000", TRAIN_SP_CAP_MAX="8000000",
-                           TRAIN_SP_REFINE_STOP_ITER="14000", TRAIN_SP_REFINE_STOP_NUM_ITER="4000")
+                           TRAIN_SP_REFINE_STOP_NUM_ITER="4000")
                 if mode == "local":
                     env["TRAIN_SP_GROWTH_FACTOR"] = ""
                 else:
@@ -431,9 +431,9 @@ class BlockPipelineTest(unittest.TestCase):
         cases = (
             # Every growth step is strictly inside (500, stop).
             ({}, ["--num-iterations", "20000"], 10 ** (1 / 169), 169, False),
-            ({"TRAIN_SP_REFINE_STOP_ITER": "18000", "TRAIN_SP_REFINE_STOP_NUM_ITER": "12000"},
+            ({"TRAIN_SP_REFINE_STOP_NUM_ITER": "12000"},
              ["--num-iterations", "30000"], 10 ** (1 / 174), 174, False),
-            ({"TRAIN_SP_REFINE_STOP_ITER": "14000", "TRAIN_SP_REFINE_STOP_NUM_ITER": "4000"},
+            ({"TRAIN_SP_REFINE_STOP_NUM_ITER": "4000"},
              ["--num-iterations", "20000", "--min-init-fraction", "0.2"],
              5 ** (1 / 154), 154, False),
             ({}, ["--num-iterations", "700"], 1.05, 1, True),
@@ -471,8 +471,7 @@ class BlockPipelineTest(unittest.TestCase):
     def test_impossible_automatic_growth_is_rejected_before_training(self):
         for args in (["--num-iterations", "600"],
                      ["--num-iterations", "20000", "--min-init-fraction", "0"],
-                     ["--num-iterations", "20000", "--refine-stop-iter", "500",
-                      "--refine-stop-num-iter", "19500"]):
+                     ["--num-iterations", "20000", "--refine-stop-num-iter", "19500"]):
             with self.subTest(args=args), tempfile.TemporaryDirectory() as temporary:
                 root, data, sparse, env, log, execute = self.fixture(temporary)
                 env.pop("TRAIN_SP_GROWTH_FACTOR")
@@ -508,7 +507,7 @@ class BlockPipelineTest(unittest.TestCase):
             wrapper.chmod(0o755)
             env.pop("LC_ALL", None)
             env.update(TRAIN_SP_GROWTH_FACTOR="", LC_NUMERIC="C",
-                       TRAIN_SP_REFINE_STOP_ITER="12000", TRAIN_SP_REFINE_STOP_NUM_ITER="3000")
+                       TRAIN_SP_REFINE_STOP_NUM_ITER="3000")
             result = subprocess.run(
                 ["bash", str(TRAIN_BLOCK_SPIRULA),
                  "--sparse-dir", str(sparse), "--images-dir", str(data / "images"),
@@ -531,8 +530,8 @@ class BlockPipelineTest(unittest.TestCase):
             commands = [json.loads(line) for line in log.read_text().splitlines()]
             self.assertEqual(sum(cmd[0] == "split" for cmd in commands), 1)
             self.assertEqual(sum(cmd[:2] == ["spirula", "train"] for cmd in commands), 2)
-            self.assertTrue(all("--quality" not in cmd for cmd in commands
-                                if cmd[:2] == ["spirula", "train"]))
+            self.assertTrue(all(cmd[cmd.index("--quality") + 1] == "ultra"
+                                for cmd in commands if cmd[:2] == ["spirula", "train"]))
             self.assertTrue(all(cmd[cmd.index("--distraction-robustness") + 1] == "off"
                                 for cmd in commands if cmd[:2] == ["spirula", "train"]))
             self.assertTrue((data / "gs/block_000/splats/block_000.splat").is_file())
@@ -570,8 +569,8 @@ class BlockPipelineTest(unittest.TestCase):
             root, data, sparse, env, log, execute = self.fixture(temporary)
             model = root / "model"
             model.mkdir()
-            env.update(TRAIN_MASKS="on", TRAIN_MASKS_MODEL=str(model),
-                       TRAIN_MASKS_LABELS="sky", SPLIT_NUM_BLOCKS="1")
+            env.update(TRAIN_MASKS="on", TRAIN_MASKS_BACKEND="segmentation", TRAIN_MASKS_MODEL=str(model),
+                       TRAIN_MASKS_LABELS="sky", TRAIN_MASKS_MODE="empty", TRAIN_MASKS_DILATE="0", SPLIT_NUM_BLOCKS="1")
             result = execute()
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             commands = [json.loads(line) for line in log.read_text().splitlines()]
@@ -590,7 +589,7 @@ class BlockPipelineTest(unittest.TestCase):
             self.assertEqual(again.returncode, 0, again.stderr)
             self.assertNotIn("autres masques", again.stderr)
 
-            env.update(TRAIN_MASKS_LABELS="sky,person", TRAIN_MASKS_MODE="auto")
+            env.update(TRAIN_MASKS_LABELS="sky,person", TRAIN_MASKS_MODE="auto", TRAIN_MASKS_DILATE="auto")
             changed = execute()
             self.assertEqual(changed.returncode, 0, changed.stderr)
             self.assertIn("autres masques", changed.stderr)
@@ -613,7 +612,7 @@ class BlockPipelineTest(unittest.TestCase):
     def test_training_masks_require_model(self):
         with tempfile.TemporaryDirectory() as temporary:
             root, data, sparse, env, log, execute = self.fixture(temporary)
-            env.update(TRAIN_MASKS="on", TRAIN_MASKS_MODEL=str(root / "missing"))
+            env.update(TRAIN_MASKS="on", TRAIN_MASKS_BACKEND="segmentation", TRAIN_MASKS_MODEL=str(root / "missing"))
             result = execute()
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("TRAIN_MASKS_MODEL", result.stderr)
@@ -641,7 +640,7 @@ class BlockPipelineTest(unittest.TestCase):
             self.assertLess(next(i for i, cmd in enumerate(commands) if cmd[0] == "masks"),
                             commands.index(sfm))
             self.assertIn("--reuse-features", sfm)
-            self.assertEqual(sfm[sfm.index("--matcher") + 1], "lightglue")
+            self.assertEqual(sfm[sfm.index("--matcher") + 1], "bruteforce")
             features = data / "feature_masks"
             self.assertEqual(sfm[sfm.index("--masks") + 1], str(features))
             self.assertTrue(features.is_symlink())
@@ -702,7 +701,7 @@ class BlockPipelineTest(unittest.TestCase):
             root, data, sparse, env, log, execute = self.fixture(temporary)
             model = root / "sam3-q4_0.ggml"
             model.write_bytes(b"sam")
-            env.update(TRAIN_MASKS="on", TRAIN_MASKS_BACKEND="spirula",
+            env.update(TRAIN_MASKS="on", TRAIN_MASKS_BACKEND="spirula", TRAIN_MASKS_MODE="empty",
                        TRAIN_MASKS_SPIRULA_MODEL=str(model),
                        SPIRULA_DEVICE="0",
                        TRAIN_MASKS_MODEL="", TRAIN_MASKS_PYTHON="/missing/python",

@@ -36,12 +36,18 @@ densify_score_mode="${DENSIFY_SCORE_MODE:-}"
 min_init_fraction="${MIN_INIT_FRACTION:-}"
 num_iterations="${TRAIN_NUM_ITER:-50000}"
 train_resolution_divisor="${TRAIN_RESOLUTION_DIVISOR:-}"
+max_resolution="${TRAIN_SP_MAX_RESOLUTION:-}"
 growth_factor="${TRAIN_SP_GROWTH_FACTOR:-}"
-refine_stop_iter="${TRAIN_SP_REFINE_STOP_ITER:-}"
+controlled_growth="${TRAIN_SP_CONTROLLED_GROWTH:-true}"
 refine_stop_num_iter="${TRAIN_SP_REFINE_STOP_NUM_ITER:-}"
 steps_per_save="${TRAIN_SP_STEPS_PER_SAVE:-}"
 floater_suppression="${TRAIN_SP_FLOATER_SUPPRESSION:-}"
 warp_spherical="${TRAIN_SP_WARP_SPHERICAL:-}"
+roi_sparse_dilate="${TRAIN_SP_ROI_SPARSE_DILATE:-}"
+depth_supervision_weight="${TRAIN_SP_DEPTH_SUPERVISION_WEIGHT:-}"
+normal_supervision_weight="${TRAIN_SP_NORMAL_SUPERVISION_WEIGHT:-}"
+geometry="${TRAIN_SP_GEOMETRY:-false}"
+geometry_model="${TRAIN_SP_GEOMETRY_MODEL:-moge2-vitb}"
 masks_dir="${MASKS_DIR:-}"
 mask_mode="${MASK_MODE:-ignore}"
 
@@ -83,11 +89,16 @@ Options:
   --min-init-fraction N
   --num-iterations N
   --train-resolution-divisor N
+  --max-resolution N        Plus grand côté en pixels après le diviseur ; vide : pas de limite (défaut Spirula 0)
   --growth-factor X         Croissance explicite (> 1); sinon estimation [1.001, 1.05]
-  --refine-stop-iter N      Pas minimal d'arrêt de la croissance
-  --refine-stop-num-iter N  Arrêt de la croissance N pas avant la fin
+  --controlled-growth B     true (défaut) : estimation du facteur ; false : pas de facteur estimé, croissance Spirula native (un facteur explicite reste utilisé)
+  --refine-stop-num-iter N  Itérations finales sans densification : arrêt à num-iterations - N (dérivé en --refine-stop-iter)
   --steps-per-save N        Sauvegarde toutes les N itérations (défaut Spirula 2000) ; seul le dernier checkpoint est conservé
   --floater-suppression M   off, mild ou strong
+  --depth-supervision-weight N  Poids de la perte de profondeur (vide : désactivée)
+  --normal-supervision-weight N Poids de la perte de normales (vide : défaut Spirula)
+  --geometry B              true : génère depths/ et normals/ avec spirula geometry (défaut false)
+  --geometry-model NAME     moge2-vits|moge2-vitb|moge2-vitl|metric3d-vit-small|metric3d-vit-large|marigold-v2 (défaut moge2-vitb) ; utilisé avec --geometry true
   --warp-spherical-to-pinhole B  true (défaut Spirula) : 360 découpée en vues pinhole ; false : équirectangulaire direct
   --masks-dir PATH          Masques d'entraînement (<image>.png, 255 gardé, 0 masqué)
   --mask-mode MODE          ignore (pixels exclus de la perte) ou empty (appris vides)
@@ -145,11 +156,16 @@ while [[ $# -gt 0 ]]; do
     --min-init-fraction) need_arg "$@"; min_init_fraction="$2"; shift 2 ;;
     --num-iterations) need_arg "$@"; num_iterations="$2"; shift 2 ;;
     --train-resolution-divisor) need_arg "$@"; train_resolution_divisor="$2"; shift 2 ;;
+    --max-resolution) need_arg "$@"; max_resolution="$2"; shift 2 ;;
     --growth-factor) need_arg "$@"; growth_factor="$2"; shift 2 ;;
-    --refine-stop-iter) need_arg "$@"; refine_stop_iter="$2"; shift 2 ;;
+    --controlled-growth) need_arg "$@"; controlled_growth="$2"; shift 2 ;;
     --refine-stop-num-iter) need_arg "$@"; refine_stop_num_iter="$2"; shift 2 ;;
     --steps-per-save) need_arg "$@"; steps_per_save="$2"; shift 2 ;;
     --floater-suppression) need_arg "$@"; floater_suppression="$2"; shift 2 ;;
+    --depth-supervision-weight) need_arg "$@"; depth_supervision_weight="$2"; shift 2 ;;
+    --normal-supervision-weight) need_arg "$@"; normal_supervision_weight="$2"; shift 2 ;;
+    --geometry) need_arg "$@"; geometry="$2"; shift 2 ;;
+    --geometry-model) need_arg "$@"; geometry_model="$2"; shift 2 ;;
     --warp-spherical-to-pinhole) need_arg "$@"; warp_spherical="$2"; shift 2 ;;
     --masks-dir) need_arg "$@"; masks_dir="$2"; shift 2 ;;
     --mask-mode) need_arg "$@"; mask_mode="$2"; shift 2 ;;
@@ -224,14 +240,18 @@ if [[ -n "$train_resolution_divisor" ]]; then
   is_nonnegative_integer "$train_resolution_divisor" ||
     die "--train-resolution-divisor doit être un entier >= 0"
 fi
+if [[ -n "$max_resolution" ]]; then
+  is_nonnegative_integer "$max_resolution" ||
+    die "TRAIN_SP_MAX_RESOLUTION doit être vide ou un entier >= 0"
+fi
 
 if [[ -n "$growth_factor" ]]; then
   is_number "$growth_factor" && awk -v x="$growth_factor" 'BEGIN { exit !(x > 1) }' ||
     die "--growth-factor doit être un nombre > 1"
 fi
-for value in "$refine_stop_iter" "$refine_stop_num_iter"; do
+for value in "$refine_stop_num_iter"; do
   [[ -z "$value" ]] || is_nonnegative_integer "$value" ||
-    die "--refine-stop-iter et --refine-stop-num-iter attendent un entier >= 0"
+    die "--refine-stop-num-iter attend un entier >= 0"
 done
 [[ -z "$steps_per_save" ]] || [[ "$steps_per_save" =~ ^[1-9][0-9]*$ ]] ||
   die "--steps-per-save attend un entier > 0"
@@ -319,7 +339,11 @@ if [[ -n "$splats_per_image" ]]; then
     --sparse "$sparse_dir" --cap-max "$cap_max" --splats-per-image "$splats_per_image")"
 fi
 
-if [[ -z "$growth_factor" ]]; then
+refine_stop_iter=""
+if [[ -n "$refine_stop_num_iter" ]]; then
+  refine_stop_iter=$(( num_iterations > refine_stop_num_iter ? num_iterations - refine_stop_num_iter : 0 ))
+fi
+if [[ -z "$growth_factor" && "$controlled_growth" == true ]]; then
   # Spirula grows at multiples of 100 strictly after 500 and before the stop.
   growth_estimate="$(LC_ALL=C awk \
     -v total="$num_iterations" \
@@ -647,6 +671,40 @@ elif [[ -e "$masks_link" ]]; then
 fi
 [[ -z "$masks_dir" ]] || ln -s "$masks_dir" "$masks_link"
 
+case "$geometry" in true|false) ;; *) die "TRAIN_SP_GEOMETRY doit être true ou false." ;; esac
+positive_weight() { [[ -n "$1" ]] && awk -v x="$1" 'BEGIN { exit !(x ~ /^[0-9]+([.][0-9]+)?$/ && x + 0 > 0) }'; }
+depth_on=false
+normal_on=true
+positive_weight "$depth_supervision_weight" && depth_on=true
+if [[ -n "$normal_supervision_weight" ]] && ! positive_weight "$normal_supervision_weight"; then
+  normal_on=false
+fi
+if [[ "$geometry" == true && ( "$depth_on" == true || "$normal_on" == true ) ]]; then
+  geometry_args=(--model "$geometry_model")
+  [[ "$depth_on" != true ]] || geometry_args+=(--depth)
+  [[ "$normal_on" == true ]] || geometry_args+=(--no-normal)
+  log "Cartes de géométrie : modèle $geometry_model (spirula geometry)"
+  "$spirula_bin" geometry "$output_dir" "${geometry_args[@]}" ||
+    die "spirula geometry a échoué sur $output_dir"
+fi
+roi_args=()
+if [[ -n "$roi_sparse_dilate" ]]; then
+  [[ "$roi_sparse_dilate" =~ ^[0-9]+([.][0-9]+)?$ ]] ||
+    die "TRAIN_SP_ROI_SPARSE_DILATE doit être un nombre positif ou nul : $roi_sparse_dilate"
+  "$python_bin" "$script_dir/../sparse_roi.py" --sparse "$output_dir/sparse/0" \
+    --output "$output_dir/roi/sparse_bbox.json" --dilate "$roi_sparse_dilate" ||
+    die "Région ROI du sparse impossible pour $output_dir/sparse/0"
+  roi_args=(--roi-region roi/sparse_bbox.json)
+fi
+depth_flag=()
+normal_flag=()
+if [[ "$depth_on" == true && -d "$output_dir/depths" ]]; then
+  depth_flag=(--depth-supervision-weight "$depth_supervision_weight")
+fi
+if [[ -n "$normal_supervision_weight" && -d "$output_dir/normals" ]]; then
+  normal_flag=(--normal-supervision-weight "$normal_supervision_weight")
+fi
+
 cmd=(
   "$spirula_bin" train "$train_preset"
   --data "$output_dir"
@@ -670,6 +728,7 @@ cmd+=(--distraction-robustness "$distraction_robustness")
 [[ -z "$min_init_fraction" ]] || cmd+=(--min-init-fraction "$min_init_fraction")
 [[ -z "$num_iterations" ]] || cmd+=(--num-iterations "$num_iterations")
 [[ -z "$train_resolution_divisor" ]] || cmd+=(--train-resolution-divisor "$train_resolution_divisor")
+[[ -z "$max_resolution" ]] || cmd+=(--max-resolution "$max_resolution")
 [[ -z "$growth_factor" ]] || cmd+=(--growth-factor "$growth_factor")
 [[ -z "$refine_stop_iter" ]] || cmd+=(--refine-stop-iter "$refine_stop_iter")
 [[ -z "$refine_stop_num_iter" ]] || cmd+=(--refine-stop-num-iter "$refine_stop_num_iter")
@@ -677,6 +736,7 @@ cmd+=(--distraction-robustness "$distraction_robustness")
 cmd+=(--save-only-latest-checkpoint 0)
 [[ -z "$floater_suppression" ]] || cmd+=(--floater-suppression "$floater_suppression")
 [[ -z "$warp_spherical" ]] || cmd+=(--warp-spherical-to-pinhole "$warp_spherical")
+cmd+=(${depth_flag[@]+"${depth_flag[@]}"} ${normal_flag[@]+"${normal_flag[@]}"} ${roi_args[@]+"${roi_args[@]}"})
 for pair in \
   "use-ppisp:$sp_use_ppisp" \
   "ppisp-exposure-from-exif:$sp_ppisp_exposure_from_exif" \

@@ -377,6 +377,7 @@ def read_points3d_text(path):
 
 def load_colmap_model(folder):
     names = ("cameras", "images", "points3D")
+    print(f"[sparse] Lecture du modèle : {folder}", flush=True)
 
     if all((folder / f"{name}.bin").is_file() for name in names):
         return (

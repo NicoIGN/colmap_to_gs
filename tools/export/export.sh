@@ -34,6 +34,44 @@ finalize_splat() {
 # Tail commun images, vidéo et Panoramax : les blocs sont déjà filtrés par export_ply
 # (support 3σ et filtre contextuel), puis fusionnés et reçoivent la référence géographique.
 # Args: gs_root block_count final_splat pipeline stats_path
+# Copie le sparse COLMAP consommé par l'entraînement (blocs) dans <dossier du splat>/colmap, avant nettoyage.
+# Nom : <stem du splat>[<tag>]_cameras.bin (un bloc), ou <stem>[<tag>]_block_NNN_cameras.bin (plusieurs blocs).
+# Args: blocks_dir final_splat [tag]
+export_init_sparse() {
+  local blocks="$1" final="$2" tag="${3:-}" root stem dir id dest bin
+  [[ -d "$blocks" ]] || return 0
+  stem="$(basename -- "$final" .splat)"
+  root="$(dirname -- "$final")/colmap/$stem$tag"
+  for dir in "$blocks"/block_*/; do
+    [[ -d "$dir" ]] || continue
+    id="$(basename -- "$dir")"
+    dest="$root"
+    (( SPLIT_NUM_BLOCKS > 1 )) && dest="$root/$id"
+    mkdir -p "$dest"
+    for bin in cameras.bin images.bin points3D.bin; do
+      cp -f -- "$dir$bin" "$dest/$bin" || return 1
+    done
+  done
+}
+
+# Copie inputs.json (entrées du run) à côté du splat final : <stem>_inputs.json, avant nettoyage.
+# Args: inputs_json final_splat
+export_inputs_marker() {
+  local inputs="$1" final="$2"
+  [[ -f "$inputs" ]] || return 0
+  cp -f -- "$inputs" "$(dirname -- "$final")/$(basename -- "$final" .splat)_inputs.json"
+}
+
+# Copie le repère géographique (gauge.txt) dans <dossier du splat>/colmap, avec le sparse exporté.
+# Args: gauge_txt final_splat
+export_gauge() {
+  local gauge="$1" final="$2" dest
+  [[ -f "$gauge" ]] || return 0
+  dest="$(dirname -- "$final")/colmap/$(basename -- "$final" .splat)"
+  mkdir -p "$dest"
+  cp -f -- "$gauge" "$dest/gauge.txt"
+}
+
 finish_block_splats() {
   local gs_root="$1" count="$2" final="$3" pipeline="$4" stats="$5"
   local index id
@@ -47,6 +85,9 @@ finish_block_splats() {
   merge_pipeline_splats "$final" "$MERGE_STRENGTH" "${inputs[@]}"
   pipeline_report_phase "référence géographique et nettoyage LiDAR"
   finalize_splat "$final" "$pipeline" "$stats"
+  export_init_sparse "$(dirname -- "$gs_root")/blocks" "$final"
+  export_inputs_marker "$(dirname -- "$gs_root")/inputs.json" "$final"
+  export_gauge "$(dirname -- "$gs_root")/georef/0/gauge.txt" "$final"
   touch -- "$OUTPUT_DIR/.merge_done"
 }
 

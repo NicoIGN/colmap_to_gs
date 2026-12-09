@@ -69,8 +69,10 @@ esac
 source "$repo_root/tools/libs/scripts/shell_helpers.sh"
 reject_grid_params "$config_path"
 source "$repo_root/tools/libs/scripts/pipeline_config.sh"
+set -a
 load_pipeline_defaults "$repo_root" panoramax
 source "$config_path"
+set +a
 source "$script_dir/validate_config.sh"
 validate_config || exit 1
 
@@ -80,19 +82,6 @@ validate_config || exit 1
 : "${SPLIT_NUM_BLOCKS:?SPLIT_NUM_BLOCKS doit être défini dans la configuration}"
 : "${TRAIN_NUM_ITER:?TRAIN_NUM_ITER doit être défini dans la configuration}"
 
-PANORAMAX_API_URL="${PANORAMAX_API_URL:-https://explore.panoramax.fr/api}"
-GEOREF_CRS="${GEOREF_CRS:-EPSG:2154}"
-PANORAMAX_QUALITY="${PANORAMAX_QUALITY:-hd}"
-PANORAMAX_DATETIME="${PANORAMAX_DATETIME:-}"
-PANORAMAX_IMAGE_MAX="${PANORAMAX_IMAGE_MAX:-}"
-PANORAMAX_PICTURE_TYPE="${PANORAMAX_PICTURE_TYPE:-all}"
-PANORAMAX_PROVIDER="${PANORAMAX_PROVIDER:-}"
-# Filtres : "KEY=V1,V2;KEY2=V3" ; ';' sépare les clés (ET), ',' sépare les valeurs (OU).
-PANORAMAX_FILTERS="${PANORAMAX_FILTERS:-}"
-export PANORAMAX_MULTI_CAM="${PANORAMAX_MULTI_CAM:-false}"
-PANORAMAX_REPLACE_REQUEST="${PANORAMAX_REPLACE_REQUEST:-false}"
-SPIRULA_BIN="${SPIRULA_BIN:-}"
-PYTHON_BIN="${PYTHON_BIN:-python3}"
 source "$repo_root/tools/georef/georef.sh"
 source "$repo_root/tools/libs/scripts/pipeline_lidar.sh"
 load_lidar_config
@@ -104,6 +93,7 @@ pipeline_exit() {
   local status=$?
   trap - EXIT
   pipeline_report_finish "$status" || { [[ "$status" != 0 ]] || status=1; }
+  [[ -z "${FINAL_SPLAT:-}" ]] || pipeline_report_export "$FINAL_SPLAT" || echo "[AVERTISSEMENT] Rapport de pipeline non exporté." >&2
   exit "$status"
 }
 trap pipeline_exit EXIT
@@ -122,47 +112,10 @@ export SFM_MASKS_DIR="${SFM_MASKS_DIR:-}" TRAIN_MASKS_DIR="${TRAIN_MASKS_DIR:-}"
 if [[ "$TRAIN_BACKEND" == nerfstudio && ( "$phase" == all || "$phase" == train-block ) ]]; then
   "$PYTHON_BIN" "$repo_root/tools/libs/python/nerfstudio_runtime.py"
 fi
-SFM_MAX_IMAGE_SIZE="${SFM_MAX_IMAGE_SIZE:-4096}"
-SFM_ALIKED_MAX_FEATURES="${SFM_ALIKED_MAX_FEATURES:-4096}"
-SFM_SP_PAIRS="${SFM_SP_PAIRS:-prefilter}"
-SFM_SP_PREFILTER_NEIGHBORS="${SFM_SP_PREFILTER_NEIGHBORS:-16}"
-SFM_SP_FEATURES="${SFM_SP_FEATURES:-aliked-n16rot}"
-SFM_SP_MATCHER="${SFM_SP_MATCHER:-lightglue}"
-NUM_CPUS="${NUM_CPUS:-2}"
 init_sfm_geometry_config
-SFM_SP_PAIR_MAX_DISTANCE="${SFM_SP_PAIR_MAX_DISTANCE:-}"
-SPLIT_OVERLAP_MAX_FRACTION="${SPLIT_OVERLAP_MAX_FRACTION:-0.05}"
-TRAIN_CLEAN="${TRAIN_CLEAN:-false}"
-EXPORT_SPLAT_NAME="${EXPORT_SPLAT_NAME:-panoramax.splat}"
-MERGE_STRENGTH="${MERGE_STRENGTH:-1.0}"
-export POSTPROCESS_FILTER_MODE="${POSTPROCESS_FILTER_MODE:-apply}"
-TRAIN_SP_SPLATS_PER_IMAGE="${TRAIN_SP_SPLATS_PER_IMAGE:-}"
-TRAIN_SP_GROWTH_FACTOR="${TRAIN_SP_GROWTH_FACTOR:-}"
-TRAIN_SP_REFINE_STOP_ITER="${TRAIN_SP_REFINE_STOP_ITER:-}"
-TRAIN_SP_REFINE_STOP_NUM_ITER="${TRAIN_SP_REFINE_STOP_NUM_ITER:-}"
-TRAIN_SP_FLOATER_SUPPRESSION="${TRAIN_SP_FLOATER_SUPPRESSION:-off}"
-TRAIN_SP_QUALITY="${TRAIN_SP_QUALITY:-}"
-TRAIN_SP_DISTRACTION_ROBUSTNESS="${TRAIN_SP_DISTRACTION_ROBUSTNESS:-off}"
-TRAIN_SP_USE_PPISP="${TRAIN_SP_USE_PPISP:-}"
-TRAIN_SP_PPISP_PARAM_TYPE="${TRAIN_SP_PPISP_PARAM_TYPE:-}"
-TRAIN_SP_PPISP_EXPOSURE_FROM_EXIF="${TRAIN_SP_PPISP_EXPOSURE_FROM_EXIF:-}"
-TRAIN_SP_USE_BILATERAL_GRID="${TRAIN_SP_USE_BILATERAL_GRID:-}"
-TRAIN_SP_BILAGRID_TYPE="${TRAIN_SP_BILAGRID_TYPE:-}"
-SFM_SP_IMAGE_EXPOSURE="${SFM_SP_IMAGE_EXPOSURE:-}"
-SFM_SP_POSITIONS="${SFM_SP_POSITIONS:-}"
-TRAIN_MASKS="${TRAIN_MASKS:-off}"
-TRAIN_MASKS_BACKEND="${TRAIN_MASKS_BACKEND:-segmentation}"
-TRAIN_MASKS_SPIRULA_MODEL="${TRAIN_MASKS_SPIRULA_MODEL:-}"
-SPIRULA_DEVICE="${SPIRULA_DEVICE:-auto}"
-MASKS_ACCEPT_LICENSE="${MASKS_ACCEPT_LICENSE:-false}"
+export POSTPROCESS_FILTER_MODE
 TRAIN_MASKS_PYTHON="${TRAIN_MASKS_PYTHON:-$PYTHON_BIN}"
-TRAIN_MASKS_MODEL="${TRAIN_MASKS_MODEL:-}"
 TRAIN_MASKS_LABELS="${TRAIN_MASKS_LABELS-sky}"
-TRAIN_MASKS_MODE="${TRAIN_MASKS_MODE:-auto}"
-TRAIN_MASKS_CONFIDENCE="${TRAIN_MASKS_CONFIDENCE:-0.5}"
-TRAIN_MASKS_DILATE="${TRAIN_MASKS_DILATE:-auto}"
-TRAIN_MASKS_MAX_FRACTION="${TRAIN_MASKS_MAX_FRACTION:-0.8}"
-TRAIN_MASKS_DEVICE="${TRAIN_MASKS_DEVICE:-auto}"
 
 [[ "$SPLIT_NUM_BLOCKS" =~ ^[1-9][0-9]*$ ]] || die "SPLIT_NUM_BLOCKS doit être un entier positif."
 [[ "$TRAIN_NUM_ITER" =~ ^[1-9][0-9]*$ ]] || die "TRAIN_NUM_ITER doit être un entier positif."
@@ -182,8 +135,9 @@ if [[ "$PANORAMAX_PICTURE_TYPE" == 360 && "${COLMAP_METHOD:-spirula}" == spirula
   SFM_CAMERA_MODEL=equirectangular
   export SFM_CAMERA_MODEL
 fi
-[[ "$EXPORT_SPLAT_NAME" == *.splat && "$EXPORT_SPLAT_NAME" != */* && "$EXPORT_SPLAT_NAME" != .splat ]] ||
-  die "EXPORT_SPLAT_NAME doit être un nom de fichier terminé par .splat."
+[[ "$EXPORT_SPLAT_NAME" != */* && "$EXPORT_SPLAT_NAME" != .* && ( "$EXPORT_SPLAT_NAME" != *.* || "$EXPORT_SPLAT_NAME" == *.splat ) ]] ||
+  die "EXPORT_SPLAT_NAME doit être un nom sans chemin, avec ou sans extension .splat."
+EXPORT_SPLAT_NAME="${EXPORT_SPLAT_NAME%.splat}.splat"
 [[ "$MERGE_STRENGTH" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
   awk -v value="$MERGE_STRENGTH" 'BEGIN { exit !(value > 0) }' ||
   die "MERGE_STRENGTH doit être un nombre positif."
@@ -399,7 +353,12 @@ if [[ "$phase" != merge ]]; then
   TRAIN_SP_CAP_MAX="$TRAIN_SP_CAP_MAX" \
   TRAIN_SP_SPLATS_PER_IMAGE="$TRAIN_SP_SPLATS_PER_IMAGE" \
   TRAIN_SP_GROWTH_FACTOR="$TRAIN_SP_GROWTH_FACTOR" \
-  TRAIN_SP_REFINE_STOP_ITER="$TRAIN_SP_REFINE_STOP_ITER" \
+  TRAIN_SP_CONTROLLED_GROWTH="$TRAIN_SP_CONTROLLED_GROWTH" \
+  TRAIN_SP_MAX_RESOLUTION="$TRAIN_SP_MAX_RESOLUTION" \
+  TRAIN_SP_GEOMETRY="$TRAIN_SP_GEOMETRY" \
+  TRAIN_SP_GEOMETRY_MODEL="$TRAIN_SP_GEOMETRY_MODEL" \
+  TRAIN_SP_DEPTH_SUPERVISION_WEIGHT="$TRAIN_SP_DEPTH_SUPERVISION_WEIGHT" \
+  TRAIN_SP_NORMAL_SUPERVISION_WEIGHT="$TRAIN_SP_NORMAL_SUPERVISION_WEIGHT" \
   TRAIN_SP_REFINE_STOP_NUM_ITER="$TRAIN_SP_REFINE_STOP_NUM_ITER" \
   TRAIN_SP_FLOATER_SUPPRESSION="$TRAIN_SP_FLOATER_SUPPRESSION" \
   TRAIN_SP_PRESET="$TRAIN_SP_PRESET" \

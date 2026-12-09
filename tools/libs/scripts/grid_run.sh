@@ -5,7 +5,8 @@
 #
 # Chaque dalle est une exécution indépendante du pipeline (images ou Panoramax), calculée avec
 # une marge puis clippée à l'emprise de la dalle. Sorties : GRID_OUTPUT_DIR/splats/<dalle>.splat,
-# <dalle>.pipeline_report.json, manifest.json, logs/grid.log et work/<dalle>/tile.log.
+# Sorties : GRID_OUTPUT_DIR/splats/<dalle>.splat, <dalle>.pipeline_report.json, colmap/<stem>/{cameras,images,points3D}.bin
+# (sparse d'initialisation de chaque dalle), manifest.json, logs/grid.log et work/<dalle>/tile.log.
 
 source "$(dirname -- "${BASH_SOURCE[0]}")/shell_helpers.sh"
 source "$(dirname -- "${BASH_SOURCE[0]}")/pipeline_config.sh"
@@ -103,8 +104,10 @@ grid_run() {
   mkdir -p "$GRID_OUTPUT_DIR"
   GRID_OUTPUT_DIR="$(cd -- "$GRID_OUTPUT_DIR" && pwd)"
   local work_dir="$GRID_OUTPUT_DIR/work" log_dir="$GRID_OUTPUT_DIR/logs"
-  local splat_dir="$GRID_OUTPUT_DIR/splats" manifest="$GRID_OUTPUT_DIR/manifest.json"
-  mkdir -p "$work_dir" "$log_dir" "$splat_dir"
+  local splat_dir="$GRID_OUTPUT_DIR/splats" colmap_dir="$GRID_OUTPUT_DIR/colmap" manifest="$GRID_OUTPUT_DIR/manifest.json"
+  local export_base="${EXPORT_SPLAT_NAME:-$(basename -- "$OUTPUT_DIR").splat}"
+  export_base="${export_base%.splat}"
+  mkdir -p "$work_dir" "$log_dir" "$splat_dir" "$colmap_dir"
 
   python3 "$grid_py" plan --bbox "$GRID_BBOX" --crs "$GEOREF_CRS" --tile-size "$GRID_TILE_SIZE" \
     --overlap "$GRID_OVERLAP" --margin "$GRID_MARGIN" --output "$manifest"
@@ -140,14 +143,16 @@ grid_run() {
 
   grid_run_tile() {
     local id="$1" x0="$2" y0="$3" x1="$4" y1="$5" cx0="$6" cy0="$7" cx1="$8" cy1="$9"
-    local tile_dir="$work_dir/$id" run_dir splat_out tile_conf
+    local tile_dir="$work_dir/$id" run_dir splat_out tile_conf tile_splat tile_report
     run_dir="$tile_dir/run"
-    splat_out="$splat_dir/$id.splat"
+    tile_splat="${export_base}_$id.splat"
+    splat_out="$splat_dir/$tile_splat"
+    tile_report="$splat_dir/${export_base}_$id.pipeline_report.json"
     tile_conf="$tile_dir/tile.conf"
 
     if [[ -f "$splat_out" && "$redo" != true ]]; then
       "${PYTHON_BIN:-python3}" "$repo_root/tools/libs/python/pipeline_report.py" merge-grid \
-        --workspace "$tile_dir" --output "$splat_dir/$id.pipeline_report.json" --allow-missing || return 1
+        --workspace "$tile_dir" --output "$tile_report" --allow-missing || return 1
       echo "[SKIP] $id : déjà exporté"
       return 0
     fi
@@ -170,7 +175,7 @@ GEOREF_CRS=\"$GEOREF_CRS\""
 # Généré par grid_run.sh : configuration utilisateur puis surcharges de la dalle.
 source "$config"
 OUTPUT_DIR="$run_dir"
-EXPORT_SPLAT_NAME="$id.splat"
+EXPORT_SPLAT_NAME="$tile_splat"
 SPLIT_NUM_BLOCKS=1
 NUM_GPUS=1
 $panoramax_lines
@@ -185,16 +190,25 @@ EOF
     fi
     echo "[tile] $id : pipeline terminé, export et découpe ($(date '+%F %T'))"
 
+    # Sparse d'initialisation produit par la fin de pipeline (run/colmap/<stem de la dalle>/), copié avant
+    # le nettoyage de run/.
+    local init_file
+    if [[ -d "$run_dir/colmap" ]]; then
+      cp -a -- "$run_dir/colmap/." "$colmap_dir/" || return 1
+    else
+      echo "[AVERTISSEMENT] $id : pas de découpage dans run/, sparse d'initialisation non copié."
+    fi
+
     python3 "$repo_root/tools/export/filter_splat_by_bbox.py" \
-      --input "$run_dir/$id.splat" --output "$splat_out" --format splat \
-      --georef "$run_dir/$id.metadata.json" --crs "$GEOREF_CRS" \
+      --input "$run_dir/$tile_splat" --output "$splat_out" --format splat \
+      --georef "$run_dir/${tile_splat%.splat}.metadata.json" --crs "$GEOREF_CRS" \
       --bbox "$x0,$y0,$x1,$y1" --overwrite || return 1
     if [[ ! -f "$splat_out" ]]; then
       echo "[SKIP] $id : aucun splat dans la dalle après découpage, rien exporté"
       return 0
     fi
     "${PYTHON_BIN:-python3}" "$repo_root/tools/libs/python/pipeline_report.py" merge-grid \
-      --workspace "$tile_dir" --output "$splat_dir/$id.pipeline_report.json" || return 1
+      --workspace "$tile_dir" --output "$tile_report" || return 1
     cleanup_pipeline_artifacts "$tile_dir" "$splat_out" true || return 1
     echo "[OK] $id -> $splat_out"
   }

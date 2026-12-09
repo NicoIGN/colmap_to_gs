@@ -63,32 +63,25 @@ SFM_SP_PREFILTER_NEIGHBORS="16"
 # low|medium|high|extreme : préréglage Spirula ; high plafonne les points max à 8192
 # et écrase SFM_ALIKED_MAX_FEATURES. Utiliser extreme pour aller au-delà.
 SFM_SP_QUALITY="high"
-# video|panoramax : préréglage Spirula. panoramax prépare les images équirectangulaires.
-SFM_SP_PRESET="video"
+# video|individual|panoramax : préréglage Spirula. individual : photos géolocalisées indépendantes ; panoramax : individual + préparation des images équirectangulaires.
+SFM_SP_PRESET="individual"
 SFM_SP_BA_LOSS="huber"       # huber|cauchy|trivial
 SFM_SP_BA_LOSS_PARAM="2"     # ]0,1000], pixels d'extraction : Huber delta / Cauchy c
 # Spirula uniquement : exposition pour l'analyse SfM, pas la correction d'entraînement.
 # Vide = option omise ; sinon auto ou correction en stops (ex. 2 ou -1).
 SFM_SP_IMAGE_EXPOSURE=""
-# Spirula uniquement : fichier texte « nom_image X Y Z » (X, Y, Z en mètres, 4 champs par ligne),
-# une ligne par image. Le nom doit correspondre à celui du modèle SfM (avec ou sans extension).
-# Remplace le GPS EXIF ; incompatible avec SFM_SP_PAIR_MAX_DISTANCE. Vide = désactivé.
-# Format décrit dans tools/sfm/README.md ; produit par tools/sfm/spirula/gps_to_metric_positions.py.
-SFM_SP_POSITIONS=""
-# Mode d'usage de SFM_SP_POSITIONS : prior (défaut) écrit un sidecar XMP GPS par image
-# (a priori GPS dans l'ajustement, patch install/spirula/patch/v2026.11.27/0002) ; gauge passe --metric-positions
-# (repère de sortie seul). Le géoréférencement reçoit le fichier dans les deux cas.
-SFM_SP_POSITIONS_MODE="prior"
-# Mode GPS de Spirula avec SFM_SP_POSITIONS_MODE=prior : horizontal (niveau, échelle) ou full (altitude).
-SFM_SP_POSITIONS_GPS="full"
 # EXPÉRIMENTAL : ajoute au sparse filtré des points posés sur un sol lisse et conservateur (enveloppe des points
 # bas, sans extrapolation hors de leur enveloppe convexe), avec leurs observations dans les images qui les voient.
 # Appliqué avant découpage. Voir tools/sfm/experimental/enrich_ground.py.
 SFM_GROUND_ENRICH="false"
-SFM_GROUND_DENSITY="4"       # points synthétiques par m² dans les zones sans points au-dessus du sol
-SFM_GROUND_SURFACE_MODEL="poly2"  # poly2 : polynôme de degré 2 (plan si peu d'échantillons) ; gaussian : moyenne à noyau
-SFM_GROUND_OVERSHOOT_TOLERANCE_M="0.02"  # dépassement toléré (m) des points posés au-delà de [Zmin, Zmax] des échantillons
-SFM_GROUND_MAX_CAMERA_DISTANCE_M="4"  # distance planimétrique max (m) d'un point synthétique à un centre de caméra posée
+# Actif uniquement si SFM_GROUND_ENRICH=true. Densité de points synthétiques (par m²) dans les zones sans points au-dessus du sol.
+SFM_GROUND_DENSITY="4"
+# Actif uniquement si SFM_GROUND_ENRICH=true. Modèle de surface : poly2 (polynôme de degré 2, plan si peu d'échantillons) ; gaussian (moyenne à noyau).
+SFM_GROUND_SURFACE_MODEL="poly2"
+# Actif uniquement si SFM_GROUND_ENRICH=true. Dépassement toléré (m) des points posés au-delà de [Zmin, Zmax] des échantillons.
+SFM_GROUND_OVERSHOOT_TOLERANCE_M="0.02"
+# Actif uniquement si SFM_GROUND_ENRICH=true. Distance planimétrique max (m) d'un point synthétique à un centre de caméra posée.
+SFM_GROUND_MAX_CAMERA_DISTANCE_M="4"
 # Nouveau OUTPUT_DIR nécessaire pour recalculer avec d'autres seuils.
 # folder : intrinsèques partagés par sous-dossier ; single : une caméra ;
 # image : intrinsèques indépendants par image.
@@ -99,7 +92,7 @@ SFM_CAMERA_MODE="folder"
 # Avec PIPELINE_RESUME=true, les sorties dérivées de l'ancien SfM sont archivées
 # dans camera-split-backups/. Spirula uniquement, pas avec SFM_CAMERA_MODE=image.
 SFM_CAMERA_SPLIT="false"
-# Entier > 0 : taille minimale d'un modèle caméra pour déclencher le découpage.
+# Actif uniquement si SFM_CAMERA_SPLIT=true. Entier > 0 : taille minimale d'un modèle caméra pour déclencher le découpage.
 SFM_CAMERA_SPLIT_MIN_IMAGES=50
 # Modèles Spirula multiples (sparse/N), code 3 accepté si sparse/0 est valide.
 # Un modèle est représentatif s'il a >= SFM_PARTIAL_MIN_IMAGES images ET
@@ -113,48 +106,22 @@ SFM_PARTIAL_MIN_IMAGES=30
 # Sorties COLMAP binaires sparse_clean et sparse_rejected ; original intact.
 # Activer avant préparation ; changer après découpage exige un nouveau workspace.
 SFM_FILTER_DENSITY="${SFM_FILTER_DENSITY:-false}"
-# Seuils du filtre : augmenter far-support-rate ou baisser vote-fraction = plus strict.
+# Actif uniquement si SFM_FILTER_DENSITY=true. Seuils du filtre : augmenter far-support-rate ou baisser vote-fraction = plus strict.
 SFM_DENSITY_VOTE_FRACTION="${SFM_DENSITY_VOTE_FRACTION:-0.75}"   # ]0,1[
-SFM_DENSITY_FAR_SUPPORT_RATE="${SFM_DENSITY_FAR_SUPPORT_RATE:-0.25}"  # ]0,1]
-# Densification MVS COLMAP (patch_match_stereo + stereo_fusion), optionnelle.
+SFM_DENSITY_FAR_SUPPORT_RATE="${SFM_DENSITY_FAR_SUPPORT_RATE:-0.25}"  # ]0,1]. Actif uniquement si SFM_FILTER_DENSITY=true.
+SFM_DENSITY_Z_LOW_QUANTILE="${SFM_DENSITY_Z_LOW_QUANTILE:-0.0005}"    # ]0,1[ : rejet des points sous ce quantile Z.
+SFM_DENSITY_Z_HIGH_QUANTILE="${SFM_DENSITY_Z_HIGH_QUANTILE:-0.9995}"  # ]0,1[ : rejet des points au-dessus de ce quantile Z (> bas).
+SFM_DENSITY_PLANAR_QUANTILE="${SFM_DENSITY_PLANAR_QUANTILE:-0.995}"   # ]0,1] : rejet de la distance planimétrique au-delà de ce quantile.
+SFM_DENSITY_MIN_VIEWS="${SFM_DENSITY_MIN_VIEWS:-2}"                   # entier >= 1 : vues évaluables requises pour voter.
+# Densification MVS (étape optionnelle après le SfM, avant le géoréférencement), COLMAP (patch_match_stereo + stereo_fusion).
 # Nécessite un COLMAP compilé avec CUDA (usage prévu : Slurm). Les points denses
-# remplacent le sparse en entrée du 3DGS ; incompatible avec GEOREF_GPX_FILE.
+# remplacent le sparse en entrée du 3DGS ; incompatible avec SFM_CAMERA_MODEL=equirectangular.
 COLMAP_USE_MVS="${COLMAP_USE_MVS:-false}"
-# Entier > 0 : plus grand côté (px) des images passées à la densification MVS.
+# Actif uniquement si COLMAP_USE_MVS=true. Entier > 0 : plus grand côté (px) des images passées à la densification MVS.
 MVS_MAX_IMAGE_SIZE="${MVS_MAX_IMAGE_SIZE:-2000}"
-# Entier >= 0 : index du GPU CUDA utilisé par MVS (0 = premier GPU).
+# Actif uniquement si COLMAP_USE_MVS=true. Entier >= 0 : index du GPU CUDA utilisé par MVS (0 = premier GPU).
 MVS_GPU_INDEX="${MVS_GPU_INDEX:-0}"
 # Photos individuelles, sans séquence.
 # Sans GPX, les GPS EXIF de plusieurs images géoréférencent automatiquement le SfM.
 # Un GPX configuré ci-dessous reste prioritaire sur les coordonnées EXIF.
 
-# ============================================================================
-# 2b. Géoréférencement GPX OPTIONNEL, avant découpage
-# ============================================================================
-# Vide/absent : GPS EXIF utilisé automatiquement s'il est présent sur plusieurs images.
-# Sinon chemin absolu de la trace ; le SfM brut est conservé dans sfm/sparse/0.
-# Le GPX est prioritaire sur l'EXIF ; le modèle transformé est dans georef/0.
-GEOREF_GPX_FILE=""
-# Dossier de vues pour construire la trajectoire, ex. h00_y0 ; vide = auto.
-# Images ordonnées par _fXXXXX (ex. paris9_f002160.jpg), sans FPS ni horodatage.
-# Nécessite >= 6 indices de frame distincts dans une trajectoire exploitable.
-GEOREF_VIEW_PREFIX=""
-# CRS commun à BBOX, GRID_BBOX et au géoréférencement : 2154, epsg:2154 ou EPSG:2154 (normalisé en EPSG:2154).
-# Origine projetée dans le rapport, PAS celui des coordonnées splat.
-# Les splats restent en ENU local, pas en grandes coordonnées Lambert-93.
-GEOREF_CRS="EPSG:2154"
-# Géoréférencement par positions (SFM_SP_POSITIONS) : check (défaut) refuse un SfM décalé
-# de plus de GEOREF_POSITIONS_MAX_SHIFT mètres ; fallback recale sans tolérance seulement un SfM non métrique (gauge.txt metric 0)
-# (repère non métrique) ; align recale toujours. Peut venir de l'environnement.
-GEOREF_POSITIONS_MODE="${GEOREF_POSITIONS_MODE:-check}"
-# Décalage médian maximal (mètres) toléré en check avant refus.
-GEOREF_POSITIONS_MAX_SHIFT="${GEOREF_POSITIONS_MAX_SHIFT:-0.5}"
-# Erreur maximale admise par image (mètres) pour le recalage par positions ; au-delà, l'image est un outlier, retiré en align.
-GEOREF_POSITIONS_MAX_ERROR="${GEOREF_POSITIONS_MAX_ERROR:-5}"
-# false : bloquer si ambigu ou erreur normalisée > 0.08.
-# true : continuer APRÈS contrôle visuel des rapports et acceptation explicite.
-# Toute solution reste approximative et doit être contrôlée sur la trace.
-GEOREF_ALLOW_UNCERTAIN="false"
-# Dépendances supplémentaires seulement si GPX : fiona et pyproj.
-# Altitudes GPX brutes, sans correction géoïde. Rigs/frames COLMAP non supportés.
-# Changer de GPX implique un nouveau OUTPUT_DIR, même avec TRAIN_CLEAN=true.

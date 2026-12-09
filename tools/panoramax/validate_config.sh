@@ -184,7 +184,24 @@ validate_config() {
     [[ -z "$value" ]] || {
       [[ "$value" =~ ^[0-9]+([.][0-9]+)?$ ]] && awk -v x="$value" 'BEGIN { exit !(x > 1) }'
     } || config_error "TRAIN_SP_GROWTH_FACTOR='$value' doit être vide ou un nombre > 1."
-    for name in TRAIN_SP_REFINE_STOP_ITER TRAIN_SP_REFINE_STOP_NUM_ITER; do
+    case "${TRAIN_SP_CONTROLLED_GROWTH:-true}" in
+      true|false) ;;
+      *) config_error "TRAIN_SP_CONTROLLED_GROWTH='$TRAIN_SP_CONTROLLED_GROWTH' doit être true ou false." ;;
+    esac
+    case "${TRAIN_SP_GEOMETRY:-false}" in
+      true|false) ;;
+      *) config_error "TRAIN_SP_GEOMETRY='${TRAIN_SP_GEOMETRY:-}' doit être true ou false." ;;
+    esac
+    case "${TRAIN_SP_GEOMETRY_MODEL:-moge2-vitb}" in
+      moge2-vits|moge2-vitb|moge2-vitl|metric3d-vit-small|metric3d-vit-large|marigold-v2) ;;
+      *) config_error "TRAIN_SP_GEOMETRY_MODEL='${TRAIN_SP_GEOMETRY_MODEL:-}' inconnu." ;;
+    esac
+    for name in TRAIN_SP_DEPTH_SUPERVISION_WEIGHT TRAIN_SP_NORMAL_SUPERVISION_WEIGHT; do
+      value="${!name:-}"
+      [[ -z "$value" || "$value" =~ ^[0-9]+([.][0-9]+)?$ ]] ||
+        config_error "$name='$value' doit être vide ou un nombre positif ou nul."
+    done
+    for name in TRAIN_SP_REFINE_STOP_NUM_ITER; do
       value="${!name:-}"
       [[ -z "$value" || "$value" =~ ^[0-9]+$ ]] ||
         config_error "$name='$value' doit être vide ou un entier >= 0."
@@ -206,8 +223,8 @@ validate_config() {
   [[ "$value" =~ ^(0([.][0-9]+)?|1([.]0+)?)$ ]] ||
     config_error "SPLIT_OVERLAP_MAX_FRACTION='$value' doit être dans [0,1]."
   value="${EXPORT_SPLAT_NAME:-panoramax.splat}"
-  [[ "$value" == *.splat && "$value" != */* && "$value" != .splat ]] ||
-    config_error "EXPORT_SPLAT_NAME='$value' doit être un nom de fichier terminé par .splat."
+  [[ "$value" != */* && "$value" != .* && ( "$value" != *.* || "$value" == *.splat ) ]] ||
+    config_error "EXPORT_SPLAT_NAME='$value' doit être un nom sans chemin, avec ou sans extension .splat."
   validate_bbox_config
   value="${PANORAMAX_API_URL:-https://explore.panoramax.fr/api}"
   [[ "$value" =~ ^https?://[^/[:space:]]+(/[^[:space:]]*)?$ ]] ||

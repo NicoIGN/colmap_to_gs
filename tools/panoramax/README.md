@@ -277,7 +277,7 @@ directes. Ces éléments latéraux conservent les références nécessaires pour
 retrouver/interpréter ce repère.
 
 - Filtre géométrique : **global, après fusion**, sans seuil en mètres.
-- `POSTPROCESS_FILTER_MODE="diagnostic"` : défaut ; valeurs alternatives
+- `POSTPROCESS_FILTER_MODE="apply"` : défaut ; valeurs alternatives
   `"apply"` ou `"off"`.
   Le mode `diagnostic` conserve la scène et exporte les grands splats
   périphériques sans support de surface dans `NOM.rejected.splat` ; `apply`
@@ -341,7 +341,7 @@ Voir [la description et les limites du filtre](../export/README.md).
   le filtre GPS) et force la réextraction lorsqu'un nouveau SfM est nécessaire.
 - `SFM_MASKS_*` / `TRAIN_MASKS_*` : masques pour le SfM / l'entraînement ;
   réglages, héritage et défauts dans
-  [`config/defaults/masques.default.sh`](../../config/defaults/masques.default.sh).
+  [`config/defaults/mask.default.sh`](../../config/defaults/mask.default.sh).
 - `MASKS_ACCEPT_LICENSE="true"` : transmet explicitement
   `--accept-license sam3=yes` pour les deux calculs SAM 3 non interactifs.
   Défaut `false` ; ne l'activer qu'après lecture et acceptation des conditions Meta.
@@ -386,10 +386,8 @@ Voir [la description et les limites du filtre](../export/README.md).
 - `TRAIN_SP_GROWTH_FACTOR` : défaut vide ; le facteur de croissance est estimé
   automatiquement. Une valeur explicite reste prioritaire et n'est pas bornée
   automatiquement.
-- `TRAIN_SP_REFINE_STOP_ITER` : défaut vide ; valeur d'arrêt effective par défaut
-  déterminée avec `TRAIN_SP_REFINE_STOP_NUM_ITER`.
-- `TRAIN_SP_REFINE_STOP_NUM_ITER` : défaut vide ; paramètres d'arrêt par défaut
-  `14000/2500`.
+- `TRAIN_SP_REFINE_STOP_NUM_ITER` : défaut `4000` ; nombre d'itérations finales sans
+  densification. La densification s'arrête à `TRAIN_NUM_ITER - TRAIN_SP_REFINE_STOP_NUM_ITER`.
 - Avec ces variables vides, le budget reste `TRAIN_SP_CAP_MAX`, la croissance est
   estimée automatiquement et les paramètres d'arrêt utilisés sont `14000/2500`.
 - Estimation automatique : si `TRAIN_SP_GROWTH_FACTOR` est absent ou vide, chaque
@@ -415,10 +413,9 @@ Voir [la description et les limites du filtre](../export/README.md).
   - `TRAIN_SP_SPLATS_PER_IMAGE="2000"` : budget
     `min(TRAIN_SP_CAP_MAX, images × TRAIN_SP_SPLATS_PER_IMAGE)`.
   - `TRAIN_SP_GROWTH_FACTOR="1.03"`.
-  - `TRAIN_SP_REFINE_STOP_ITER="18000"`.
   - `TRAIN_SP_REFINE_STOP_NUM_ITER="12000"`.
-  Avec 30000 itérations, la croissance s'arrête à 60 % du calcul.
-- Arrêt effectif : `max(TRAIN_SP_REFINE_STOP_ITER, TRAIN_NUM_ITER - TRAIN_SP_REFINE_STOP_NUM_ITER)`.
+  Avec 30000 itérations, la densification s'arrête à 18000 itérations (60 %).
+- Arrêt effectif : `TRAIN_NUM_ITER - TRAIN_SP_REFINE_STOP_NUM_ITER`.
 - Calibrer `TRAIN_SP_SPLATS_PER_IMAGE` en comparant des rendus de même vue, pas
   sur le PSNR d'une étape isolée.
 - Réexport des blocs : sans filtre de BBOX/taille lors de leur relance et sans

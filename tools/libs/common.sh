@@ -56,8 +56,6 @@ load_config() {
     fi
   done
   SFM_IMAGES_DIR="${images:-${SFM_IMAGES_DIR:-}}"
-  SFM_IMAGES_RECURSIVE="${SFM_IMAGES_RECURSIVE:-true}"
-  PYTHON_BIN="${PYTHON_BIN:-python3}"
   local adjacent_spirula_root="$(dirname "$repo_root")/spirula-studio"
   SPIRULA_ROOT="${SPIRULA_ROOT:-$adjacent_spirula_root}"
   # Un SPIRULA_BIN absent, ou un chemin non exécutable, déclenche la recherche
@@ -84,81 +82,20 @@ load_config() {
       fi
     done
   fi
-  PIPELINE_RESUME="${PIPELINE_RESUME:-false}"
-  REMOVE_LOCKS="${REMOVE_LOCKS:-false}"
-  SFM_FILTER_DENSITY="${SFM_FILTER_DENSITY:-false}"
   SFM_PREPARE_IMAGES="${SFM_PREPARE_IMAGES:-false}"
-  SFM_DENSITY_VOTE_FRACTION="${SFM_DENSITY_VOTE_FRACTION:-0.75}"
-  SFM_DENSITY_FAR_SUPPORT_RATE="${SFM_DENSITY_FAR_SUPPORT_RATE:-0.25}"
-  COLMAP_METHOD="${COLMAP_METHOD:-spirula}"
-  SFM_COLMAP_BIN="${SFM_COLMAP_BIN:-colmap}"
-  SFM_COLMAP_USE_GPU="${SFM_COLMAP_USE_GPU:-true}"
-  SFM_COLMAP_MATCHING="${SFM_COLMAP_MATCHING:-exhaustive}"
-  HLOC_FEATURES="${HLOC_FEATURES:-superpoint_max}"
-  HLOC_MATCHER="${HLOC_MATCHER:-superpoint+lightglue}"
-  HLOC_PAIRS="${HLOC_PAIRS:-retrieval}"
-  HLOC_RETRIEVAL="${HLOC_RETRIEVAL:-netvlad}"
   HLOC_NUM_NEIGHBORS="${HLOC_NUM_NEIGHBORS:-20}"
-  HLOC_CAMERA_MODEL="${HLOC_CAMERA_MODEL:-OPENCV}"
-  SFM_EQUIRECTANGULAR_VIEW_SIZE="${SFM_EQUIRECTANGULAR_VIEW_SIZE:-1024}"
-  ORIENTATIONS_JSON="${ORIENTATIONS_JSON:-}"
-  LIDAR_PLY="${LIDAR_PLY:-}"
-  SFM_NS_PROCESS_DATA_BIN="${SFM_NS_PROCESS_DATA_BIN:-ns-process-data}"
-  TRAIN_BACKEND="${TRAIN_BACKEND:-spirula}"
-  TRAIN_NS_TRAIN_BIN="${TRAIN_NS_TRAIN_BIN:-ns-train}"
-  TRAIN_NS_EXPORT_BIN="${TRAIN_NS_EXPORT_BIN:-ns-export}"
-  TRAIN_NS_DOWNSCALE_FACTOR="${TRAIN_NS_DOWNSCALE_FACTOR:-1}"
-  if [[ "$COLMAP_METHOD" == spirula ]]; then
-    SFM_SP_FEATURES="${SFM_SP_FEATURES:-aliked-n16rot}"
-    SFM_SP_MATCHER="${SFM_SP_MATCHER:-bruteforce}"
-    SFM_SP_PAIRS="${SFM_SP_PAIRS:-prefilter}"
-    SFM_SP_QUALITY="${SFM_SP_QUALITY:-high}"
-    SFM_SP_PRESET="${SFM_SP_PRESET:-video}"
-  else
-    SFM_SP_FEATURES="${SFM_SP_FEATURES:-}"
-    SFM_SP_MATCHER="${SFM_SP_MATCHER:-}"
-    SFM_SP_PAIRS="${SFM_SP_PAIRS:-}"
-    SFM_SP_QUALITY="${SFM_SP_QUALITY:-}"
-  fi
-  SFM_MAX_IMAGE_SIZE="${SFM_MAX_IMAGE_SIZE:-4096}"
-  SFM_ALIKED_MAX_FEATURES="${SFM_ALIKED_MAX_FEATURES:-8192}"
-  NUM_CPUS="${NUM_CPUS:-2}"
   SFM_CAMERA_MODEL="${SFM_CAMERA_MODEL:-opencv}"
-  SFM_CAMERA_MODE="${SFM_CAMERA_MODE:-folder}"
-  SFM_CAMERA_SPLIT="${SFM_CAMERA_SPLIT:-false}"
-  SFM_CAMERA_SPLIT_MIN_IMAGES="${SFM_CAMERA_SPLIT_MIN_IMAGES:-50}"
-  SFM_PARTIAL_MIN_FRACTION="${SFM_PARTIAL_MIN_FRACTION:-0.05}"
-  SFM_PARTIAL_MIN_IMAGES="${SFM_PARTIAL_MIN_IMAGES:-30}"
-  SFM_SP_IMAGE_EXPOSURE="${SFM_SP_IMAGE_EXPOSURE:-}"
-  GEOREF_GPX_FILE="${GEOREF_GPX_FILE:-}"
   GEOREF_FROM_EXIF="${GEOREF_FROM_EXIF:-true}"
   if [[ -n "${BBOX:-}" && "$GEOREF_FROM_EXIF" != true &&
         -z "${GEOREF_GPX_FILE:-}" && -z "${SFM_SP_POSITIONS:-}" ]]; then
     die "BBOX exige un géoréférencement : activer GEOREF_FROM_EXIF ou fournir des positions métriques ou un GPX."
   fi
-  GEOREF_VIEW_PREFIX="${GEOREF_VIEW_PREFIX:-}"
-  GEOREF_CRS="${GEOREF_CRS:-EPSG:2154}"
-  GEOREF_ALLOW_UNCERTAIN="${GEOREF_ALLOW_UNCERTAIN:-false}"
-  GEOREF_POSITIONS_MODE="${GEOREF_POSITIONS_MODE:-check}"
-  GEOREF_POSITIONS_MAX_SHIFT="${GEOREF_POSITIONS_MAX_SHIFT:-0.5}"
-  GEOREF_POSITIONS_MAX_ERROR="${GEOREF_POSITIONS_MAX_ERROR:-5}"
-  SFM_MASKS="${SFM_MASKS:-on}"
-  TRAIN_MASKS="${TRAIN_MASKS:-on}"
-  SFM_MASKS_DIR="${SFM_MASKS_DIR:-}"
-  TRAIN_MASKS_DIR="${TRAIN_MASKS_DIR:-}"
-  IMAGE_MASK="${IMAGE_MASK:-}"
   local default_mask_backend=spirula
   [[ "$TRAIN_BACKEND" != nerfstudio ]] || default_mask_backend=segmentation
   TRAIN_MASKS_BACKEND="${TRAIN_MASKS_BACKEND:-$default_mask_backend}"
   TRAIN_MASKS_PYTHON="${TRAIN_MASKS_PYTHON:-$PYTHON_BIN}"
-  TRAIN_MASKS_MODEL="${TRAIN_MASKS_MODEL:-}"
   TRAIN_MASKS_SPIRULA_MODEL="${TRAIN_MASKS_SPIRULA_MODEL:-$(default_spirula_model)}"
-  SPIRULA_DEVICE="${SPIRULA_DEVICE:-auto}"
   TRAIN_MASKS_LABELS="${TRAIN_MASKS_LABELS-sky}"
-  TRAIN_MASKS_CONFIDENCE="${TRAIN_MASKS_CONFIDENCE:-0.5}"
-  TRAIN_MASKS_DILATE="${TRAIN_MASKS_DILATE:-0.002}"
-  TRAIN_MASKS_MAX_FRACTION="${TRAIN_MASKS_MAX_FRACTION:-1.0}"
-  TRAIN_MASKS_DEVICE="${TRAIN_MASKS_DEVICE:-auto}"
   local suffix sfm_name train_name
   for suffix in BACKEND PYTHON MODEL SPIRULA_MODEL LABELS CONFIDENCE MAX_FRACTION DEVICE; do
     sfm_name="SFM_MASKS_$suffix"
@@ -166,34 +103,8 @@ load_config() {
     printf -v "$sfm_name" '%s' "${!sfm_name:-${!train_name}}"
     export "$sfm_name"
   done
-  SFM_MASKS_DILATE="${SFM_MASKS_DILATE:-0.002}"
-  MASKS_ACCEPT_LICENSE="${MASKS_ACCEPT_LICENSE:-false}"
-  TRAIN_MASKS_MODE="${TRAIN_MASKS_MODE:-empty}"
-  SPLIT_NUM_BLOCKS="${SPLIT_NUM_BLOCKS:-1}"
-  SPLIT_OVERLAP_MAX_FRACTION="${SPLIT_OVERLAP_MAX_FRACTION:-0.10}"
-  TRAIN_SP_PRESET="${TRAIN_SP_PRESET:-3dgs}"
-  TRAIN_SP_QUALITY="${TRAIN_SP_QUALITY:-ultra}"
-  TRAIN_NUM_ITER="${TRAIN_NUM_ITER:-20000}"
-  TRAIN_SP_CAP_MAX="${TRAIN_SP_CAP_MAX:-2000000}"
-  TRAIN_SP_SPLATS_PER_IMAGE="${TRAIN_SP_SPLATS_PER_IMAGE:-}"
-  TRAIN_SP_GROWTH_FACTOR="${TRAIN_SP_GROWTH_FACTOR:-}"
-  TRAIN_SP_REFINE_STOP_ITER="${TRAIN_SP_REFINE_STOP_ITER:-14000}"
-  TRAIN_SP_REFINE_STOP_NUM_ITER="${TRAIN_SP_REFINE_STOP_NUM_ITER:-4000}"
-  TRAIN_SP_FLOATER_SUPPRESSION="${TRAIN_SP_FLOATER_SUPPRESSION:-mild}"
-  TRAIN_SP_DISTRACTION_ROBUSTNESS="${TRAIN_SP_DISTRACTION_ROBUSTNESS:-off}"
-  TRAIN_SP_USE_PPISP="${TRAIN_SP_USE_PPISP:-}"
-  TRAIN_SP_PPISP_PARAM_TYPE="${TRAIN_SP_PPISP_PARAM_TYPE:-}"
-  TRAIN_SP_PPISP_EXPOSURE_FROM_EXIF="${TRAIN_SP_PPISP_EXPOSURE_FROM_EXIF:-}"
-  TRAIN_SP_USE_BILATERAL_GRID="${TRAIN_SP_USE_BILATERAL_GRID:-}"
-  TRAIN_SP_BILAGRID_TYPE="${TRAIN_SP_BILAGRID_TYPE:-}"
-  TRAIN_CLEAN="${TRAIN_CLEAN:-false}"
-  MERGE_STRENGTH="${MERGE_STRENGTH:-1.0}"
   EXPORT_SPLAT_NAME="${EXPORT_SPLAT_NAME:-scene.splat}"
   SLURM_PARTITION="${SLURM_PARTITION:-jz}"
-  SLURM_MEMORY="${SLURM_MEMORY:-64G}"
-  SLURM_TIME_LIMIT="${SLURM_TIME_LIMIT:-48:00:00}"
-  SLURM_GPU_TYPE="${SLURM_GPU_TYPE:-}"
-  NUM_GPUS="${NUM_GPUS:-1}"
   set +a
   [[ "$SFM_IMAGES_DIR" == /* && -d "$SFM_IMAGES_DIR" ]] ||
     die "SFM_IMAGES_DIR doit être un dossier existant avec un chemin absolu."
@@ -218,6 +129,9 @@ load_config() {
     config_positive_integer TRAIN_SP_CAP_MAX "$TRAIN_SP_CAP_MAX"
     [[ -z "$TRAIN_SP_SPLATS_PER_IMAGE" ]] ||
       config_positive_integer TRAIN_SP_SPLATS_PER_IMAGE "$TRAIN_SP_SPLATS_PER_IMAGE"
+    [[ -z "$TRAIN_SP_ROI_SPARSE_DILATE" ]] ||
+      awk -v x="$TRAIN_SP_ROI_SPARSE_DILATE" 'BEGIN { exit !(x ~ /^[0-9]+([.][0-9]+)?$/) }' ||
+      config_error "TRAIN_SP_ROI_SPARSE_DILATE='$TRAIN_SP_ROI_SPARSE_DILATE' doit être un nombre positif ou nul (vide = désactivé)."
   fi
   config_choice SFM_IMAGES_RECURSIVE "$SFM_IMAGES_RECURSIVE" 'true|false'
   config_choice PIPELINE_RESUME "$PIPELINE_RESUME" 'true|false'
@@ -237,7 +151,20 @@ load_config() {
   if ! awk -v v="$SFM_DENSITY_FAR_SUPPORT_RATE" 'BEGIN { exit !(v > 0 && v <= 1) }'; then
     config_error "SFM_DENSITY_FAR_SUPPORT_RATE='$SFM_DENSITY_FAR_SUPPORT_RATE' doit être dans ]0,1]."
   fi
+  if ! awk -v lo="$SFM_DENSITY_Z_LOW_QUANTILE" -v hi="$SFM_DENSITY_Z_HIGH_QUANTILE" 'BEGIN { exit !(lo >= 0 && lo < hi && hi <= 1) }'; then
+    config_error "SFM_DENSITY_Z_LOW_QUANTILE/SFM_DENSITY_Z_HIGH_QUANTILE doivent vérifier 0 <= bas < haut <= 1."
+  fi
+  if ! awk -v v="$SFM_DENSITY_PLANAR_QUANTILE" 'BEGIN { exit !(v > 0 && v <= 1) }'; then
+    config_error "SFM_DENSITY_PLANAR_QUANTILE='$SFM_DENSITY_PLANAR_QUANTILE' doit être dans ]0,1]."
+  fi
+  if ! [[ "$SFM_DENSITY_MIN_VIEWS" =~ ^[1-9][0-9]*$ ]]; then
+    config_error "SFM_DENSITY_MIN_VIEWS='$SFM_DENSITY_MIN_VIEWS' doit être un entier >= 1."
+  fi
   config_choice COLMAP_METHOD "$COLMAP_METHOD" 'spirula|colmap|nerfstudio|orientations|hloc'
+  if [[ "${COLMAP_USE_MVS:-false}" == true ]] &&
+     [[ "$(printf '%s' "${SFM_CAMERA_MODEL:-}" | tr '[:upper:]' '[:lower:]')" == equirectangular ]]; then
+    config_error "COLMAP_USE_MVS=true est incompatible avec SFM_CAMERA_MODEL=equirectangular (panoramas 360°) : COLMAP ne dé-distord pas ce modèle."
+  fi
   [[ -z "$IMAGE_MASK" || -f "$IMAGE_MASK" ]] ||
     config_error "IMAGE_MASK doit être un fichier existant."
   config_positive_integer SFM_EQUIRECTANGULAR_VIEW_SIZE "$SFM_EQUIRECTANGULAR_VIEW_SIZE"
@@ -319,7 +246,7 @@ load_config() {
     config_choice SFM_SP_MATCHER "$SFM_SP_MATCHER" 'bruteforce|lightglue|loma-b128|loma-b|loma-r|loma-l|loma-g'
     config_choice SFM_SP_PAIRS "$SFM_SP_PAIRS" 'auto|prefilter|exhaustive|sequential'
     config_choice SFM_SP_QUALITY "$SFM_SP_QUALITY" 'low|medium|high|extreme'
-    config_choice SFM_SP_PRESET "$SFM_SP_PRESET" 'video|panoramax'
+    config_choice SFM_SP_PRESET "$SFM_SP_PRESET" 'video|individual|panoramax'
   fi
   config_choice SFM_CAMERA_MODE "$SFM_CAMERA_MODE" 'folder|single|image'
   config_choice SFM_CAMERA_SPLIT "$SFM_CAMERA_SPLIT" 'true|false'
@@ -339,11 +266,21 @@ load_config() {
     config_choice TRAIN_SP_QUALITY "$TRAIN_SP_QUALITY" 'low|medium|high|ultra'
     config_choice TRAIN_SP_FLOATER_SUPPRESSION "$TRAIN_SP_FLOATER_SUPPRESSION" 'off|mild|strong'
     config_choice TRAIN_SP_DISTRACTION_ROBUSTNESS "$TRAIN_SP_DISTRACTION_ROBUSTNESS" 'off|mild|strong'
+    config_choice TRAIN_SP_GEOMETRY "$TRAIN_SP_GEOMETRY" 'true|false'
+    config_choice TRAIN_SP_GEOMETRY_MODEL "$TRAIN_SP_GEOMETRY_MODEL" 'moge2-vits|moge2-vitb|moge2-vitl|metric3d-vit-small|metric3d-vit-large|marigold-v2'
+    for name in TRAIN_SP_DEPTH_SUPERVISION_WEIGHT TRAIN_SP_NORMAL_SUPERVISION_WEIGHT; do
+      value="${!name}"
+      [[ -z "$value" ]] || awk -v x="$value" 'BEGIN { exit !(x ~ /^[0-9]+([.][0-9]+)?$/) }' ||
+        config_error "$name='$value' doit être vide ou un nombre positif ou nul."
+    done
   fi
   if [[ "$TRAIN_BACKEND" == spirula ]]; then
-    for name in TRAIN_SP_REFINE_STOP_ITER TRAIN_SP_REFINE_STOP_NUM_ITER; do
+    for name in TRAIN_SP_REFINE_STOP_NUM_ITER; do
       [[ "${!name}" =~ ^[0-9]+$ ]] || config_error "$name doit être un entier >= 0."
     done
+    config_choice TRAIN_SP_CONTROLLED_GROWTH "$TRAIN_SP_CONTROLLED_GROWTH" 'true|false'
+    [[ -z "$TRAIN_SP_MAX_RESOLUTION" || "$TRAIN_SP_MAX_RESOLUTION" =~ ^[0-9]+$ ]] ||
+      config_error "TRAIN_SP_MAX_RESOLUTION doit être vide ou un entier >= 0."
     if [[ -n "$TRAIN_SP_GROWTH_FACTOR" ]]; then
       [[ "$TRAIN_SP_GROWTH_FACTOR" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
         awk -v x="$TRAIN_SP_GROWTH_FACTOR" 'BEGIN { exit !(x > 1) }' ||
@@ -392,8 +329,9 @@ load_config() {
         }' || config_error "$name hors limites : consulter config/defaults/*.default.sh."
     done
   done
-  [[ "$EXPORT_SPLAT_NAME" == *.splat && "$EXPORT_SPLAT_NAME" != */* ]] ||
-    config_error "EXPORT_SPLAT_NAME doit être un nom de fichier .splat sans chemin."
+  [[ "$EXPORT_SPLAT_NAME" != */* && "$EXPORT_SPLAT_NAME" != .* && ( "$EXPORT_SPLAT_NAME" != *.* || "$EXPORT_SPLAT_NAME" == *.splat ) ]] ||
+    config_error "EXPORT_SPLAT_NAME doit être un nom sans chemin, avec ou sans extension .splat."
+  EXPORT_SPLAT_NAME="${EXPORT_SPLAT_NAME%.splat}.splat"
   [[ -z "$SLURM_GPU_TYPE" || "$SLURM_GPU_TYPE" =~ ^[a-zA-Z0-9_-]+$ ]] ||
     config_error "SLURM_GPU_TYPE invalide."
   ((config_errors == 0)) || exit 1

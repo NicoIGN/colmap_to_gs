@@ -11,7 +11,7 @@
 # 4. Entraînement de chaque bloc
 # ============================================================================
 # Nombre d'itérations commun aux backends Spirula et Nerfstudio.
-TRAIN_NUM_ITER="20000"   # PAR BLOC, pas réparti entre les blocs
+TRAIN_NUM_ITER="30000"   # PAR BLOC, pas réparti entre les blocs
 
 # --- TRAIN_BACKEND=spirula uniquement ---
 TRAIN_SP_PRESET="3dgs"
@@ -25,21 +25,21 @@ TRAIN_SP_CAP_MAX="2000000"  # PAR BLOC : 4 x 2 M = jusqu'à 8 M avant fusion
 # Vide : plafond TRAIN_SP_CAP_MAX ; sinon limite par bloc à
 # min(TRAIN_SP_CAP_MAX, nombre d'images du bloc x cette valeur).
 TRAIN_SP_SPLATS_PER_IMAGE=""
-# Vide/absent : estimation [1.001,1.05] pour atteindre le cap à l'arrêt.
+# Vide : pas de région ROI. Sinon : boîte englobante des points 3D du sparse, demi-étendues multipliées par (1 + valeur), écrite dans roi/sparse_bbox.json et passée à --roi-region. Ex. 0.05.
+TRAIN_SP_ROI_SPARSE_DILATE=""
+# Actif uniquement si TRAIN_SP_CONTROLLED_GROWTH=true pour l'estimation. Vide/absent : estimation [1.001,1.05] pour atteindre le cap à l'arrêt.
 # Valeur explicite > 1 : prioritaire, non bornée automatiquement.
 TRAIN_SP_GROWTH_FACTOR=""
-# Itération minimale d'arrêt de la densification (ajout/division de splats),
-# pas de l'entraînement : les splats existants restent optimisés ensuite.
-TRAIN_SP_REFINE_STOP_ITER="14000"
-# Nombre d'itérations finales souhaitées sans densification, sous réserve
-# du minimum ci-dessus. Arrêt = max(REFINE_STOP_ITER, TRAIN_NUM_ITER - REFINE_STOP_NUM_ITER).
-# Ici : max(14000, 20000-4000) = 16000, puis 4000 itérations de stabilisation.
-# Si REFINE_STOP_ITER >= TRAIN_NUM_ITER, aucune phase finale sans densification.
+# true : facteur de croissance estimé (vs plafond) ; false : croissance native de Spirula.
+TRAIN_SP_CONTROLLED_GROWTH="true"
+# Plus grand côté (px) des images d'entraînement après le diviseur. Vide ou 0 : pas de limite.
+TRAIN_SP_MAX_RESOLUTION=""
+# Itérations finales sans densification : la densification s'arrête à TRAIN_NUM_ITER - cette valeur.
 TRAIN_SP_REFINE_STOP_NUM_ITER="4000"
 # Sauvegarde du checkpoint toutes les N itérations (Spirula --steps-per-save).
 # Seul le dernier checkpoint est conservé (--save-only-latest-checkpoint 1).
 TRAIN_SP_STEPS_PER_SAVE="2000"
-TRAIN_SP_FLOATER_SUPPRESSION="mild"       # off|mild|strong
+TRAIN_SP_FLOATER_SUPPRESSION="strong"     # off|mild|strong
 TRAIN_SP_DISTRACTION_ROBUSTNESS="off"     # off|mild|strong
 # Corrections photométriques Spirula uniquement ; vide = défauts Spirula observés :
 # true, no_crf_no_vig, false, true, ppisp. Valeurs PPISP : original|rqs|no_crf|

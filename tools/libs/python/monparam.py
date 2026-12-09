@@ -38,6 +38,8 @@ SEGMENTATION_ONLY_KEYS = {
 SPIRULA_MODEL_KEYS = {"TRAIN_MASKS_SPIRULA_MODEL", "SFM_MASKS_SPIRULA_MODEL"}
 
 ASSIGNMENT = re.compile(r"^(?:export\s+)?([A-Z][A-Z0-9_]*)=(.*)$")
+ACTIVATION = re.compile(r"^Actifs? uniquement si ([A-Z0-9_]+=\S+?)\.?$")
+SENTENCE_END = re.compile(r"(?<=\.)\s")
 COMMENTED_ASSIGNMENT = re.compile(r'^#\s*([A-Z][A-Z0-9_]*)="[^"]*"\s*$')
 INTERVAL = re.compile(r"[\[\]]\s*-?[\d.]+\s*,\s*-?[\d.]+\s*[\[\]]")
 
@@ -59,12 +61,18 @@ class Param:
         return " ; ".join(f"{src}={val or '(vide)'}" for src, val in self.defaults.items())
 
 
+def inline_comment(raw):
+    """Commentaire en fin de ligne (`KEY="v"  # texte`), sans la valeur."""
+    match = re.match(r'^(?:"[^"]*"|\'[^\']*\'|[^#\s]*)\s*#\s*(.*)$', raw.strip())
+    return match.group(1).strip() if match else ""
+
+
 def parse_value(raw):
     raw = raw.strip()
     quoted = re.match(r'^"([^"]*)"', raw)
-    if quoted:
-        return quoted.group(1)
-    return raw.split(" #")[0].strip()
+    value = quoted.group(1) if quoted else raw.split(" #")[0].strip()
+    expansion = re.fullmatch(r"\$\{[A-Z0-9_]+:-([^}]*)\}", value)
+    return expansion.group(1) if expansion else value
 
 
 def load_params(path):
@@ -91,7 +99,11 @@ def load_params(path):
         match = ASSIGNMENT.match(stripped)
         if match:
             key, raw = match.groups()
-            params[key] = Param(key, parse_value(raw), list(block))
+            comment = list(block)
+            inline = inline_comment(raw)
+            if inline:
+                comment.append(inline)
+            params[key] = Param(key, parse_value(raw), comment)
         block = []
     for key, comment in documented.items():
         if key not in params:
@@ -177,24 +189,40 @@ def backends_of(key):
     return ["tous"]
 
 
+def split_comment(text):
+    """Sépare la condition d'activation (« Actif uniquement si X=true. ») du reste de la description."""
+    condition = None
+    rest = []
+    for sentence in SENTENCE_END.split(text):
+        match = ACTIVATION.match(sentence.strip())
+        if match and condition is None:
+            condition = match.group(1)
+        else:
+            rest.append(sentence)
+    return condition, " ".join(rest).strip()
+
+
 def summary(param):
-    text = " ".join(param.comment)
-    if not text:
+    condition, explanation = split_comment(" ".join(param.comment))
+    if not explanation:
         return "(pas de commentaire dans config/defaults ou config.default.sh)"
-    first = re.split(r"(?<=\.)\s", text, maxsplit=1)[0]
-    return first if len(first) <= 110 else first[:107] + "..."
+    first = SENTENCE_END.split(explanation, maxsplit=1)[0]
+    text = f"[si {condition}] {first}" if condition else first
+    return text if len(text) <= 110 else text[:107] + "..."
 
 
 def show_param(param):
     text = " ".join(param.comment) or "(pas de commentaire dans config/defaults ou config.default.sh)"
+    condition, explanation = split_comment(text)
     intervals = INTERVAL.findall(text)
     print(param.key)
     print(f"  Phases    : {', '.join(phases_of(param.key))}")
     print(f"  Backends  : {', '.join(backends_of(param.key))}")
     print(f"  Défaut    : {param.default_text()}")
+    print(f"  Condition : {condition or 'aucune (toujours actif)'}")
     print(f"  Intervalle: {', '.join(intervals) if intervals else 'aucun intervalle explicite'}")
     print("  Rôle et valeurs :")
-    for line in text.split(". "):
+    for line in explanation.split(". "):
         print(f"    {line.rstrip('.')}.")
 
 
@@ -206,7 +234,7 @@ def show_unknown(params, name):
     if suggestions:
         print("Paramètres les plus proches :")
         for key in suggestions:
-            print(f"  {key} : {summary(params[key])}")
+            print(f"  {key} = {params[key].default_text()} : {summary(params[key])}")
     return 1
 
 
