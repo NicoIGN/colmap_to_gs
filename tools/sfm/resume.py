@@ -15,6 +15,7 @@ def prepare_partition(output, *, check=False):
     manifest = output / "blocks/manifest.json"
     count = int(os.environ["SPLIT_NUM_BLOCKS"])
     overlap = float(os.environ["SPLIT_OVERLAP_MAX_FRACTION"])
+    problems = []
     if manifest.is_file():
         try:
             record = json.loads(manifest.read_text())
@@ -28,19 +29,32 @@ def prepare_partition(output, *, check=False):
             if legacy.is_file():
                 previous_overlap = json.loads(legacy.read_text()).get(
                     "settings", {}).get("SPLIT_OVERLAP_MAX_FRACTION")
-        complete = all(
-            (output / "blocks" / f"block_{index:03d}" / f"{name}.bin").is_file()
-            and (output / "blocks" / f"block_{index:03d}" / f"{name}.bin").stat().st_size
+        missing = [
+            f"block_{index:03d}/{name}.bin"
             for index in range(count) for name in ("cameras", "images", "points3D")
-        )
-        if (len(record["blocks"]) == count and previous_overlap is not None
-                and float(previous_overlap) == overlap and complete):
+            if not ((output / "blocks" / f"block_{index:03d}" / f"{name}.bin").is_file()
+                    and (output / "blocks" / f"block_{index:03d}" / f"{name}.bin").stat().st_size)
+        ]
+        if len(record["blocks"]) != count:
+            problems.append(f"manifeste : {len(record['blocks'])} bloc(s), attendu {count} (SPLIT_NUM_BLOCKS)")
+        if previous_overlap is None:
+            problems.append("manifeste : overlap_max_fraction absent")
+        elif float(previous_overlap) != overlap:
+            problems.append(f"overlap : découpé avec {previous_overlap}, configuré {overlap} (SPLIT_OVERLAP_MAX_FRACTION)")
+        if missing:
+            problems.append(f"fichiers absents ou vides : {', '.join(missing[:3])}{' ...' if len(missing) > 3 else ''}")
+        if not problems:
             return
     elif not any((output / name).exists() for name in ("blocks", "gs", "gs-nerfstudio")):
         if not check:
             return
+        problems.append(f"{manifest} absent")
+    else:
+        problems.append(f"{manifest} absent alors que blocks/gs existent")
     if check:
-        raise ValueError("Découpage absent ou modifié : relancer --phase prepare avant l'entraînement/fusion.")
+        raise ValueError(
+            "Découpage absent ou modifié : relancer --phase prepare avant l'entraînement/fusion ("
+            + " ; ".join(problems) + ").")
     locks = list(output.glob(".train-block-*.lock")) + list(output.glob(".merge-*.lock"))
     for name in ("gs", "gs-nerfstudio"):
         locks.extend(path for path in (output / name).rglob(".training_lock") if path.is_dir())
