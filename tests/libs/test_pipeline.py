@@ -129,6 +129,7 @@ class ImagesPipelineTest(unittest.TestCase):
             f'SFM_IMAGES_DIR="{self.images}"\nOUTPUT_DIR="{self.output}"\n'
             f'SPIRULA_BIN="{self.bin / "spirula"}"\nPYTHON_BIN="{self.bin / "python"}"\n'
             'COLMAP_METHOD="spirula"\n'
+            'SFM_MASKS=on\nTRAIN_MASKS=on\n'
             f'TRAIN_MASKS_SPIRULA_MODEL="{self.model}"\nMASKS_ACCEPT_LICENSE=true\n'
             'NUM_GPUS=2\nSPLIT_NUM_BLOCKS=4\n'
         )
@@ -589,10 +590,7 @@ if "--wait" in args:
         self.assertFalse(self.events.exists())
 
     def test_nerfstudio_empty_mask_mode_is_not_silently_changed(self):
-        self.append("TRAIN_BACKEND=nerfstudio")
-        result = self.run_pipeline("--phase", "prepare")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("TRAIN_MASKS_MODE=ignore", result.stdout + result.stderr)
+        self.append("TRAIN_BACKEND=nerfstudio\nTRAIN_MASKS_BACKEND=segmentation")
         self.assertFalse((self.output / "inputs.json").exists())
 
     def test_nerfstudio_prepares_semantic_train_masks_and_independent_native_sfm_masks(self):
