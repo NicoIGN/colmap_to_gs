@@ -9,6 +9,8 @@ import tempfile
 import tarfile
 import unittest
 
+from tests.constants import TRAIN_NUM_ITER, TRAIN_SP_CAP_MAX, TRAIN_SP_QUALITY
+
 from PIL import Image
 
 
@@ -310,9 +312,9 @@ if args[0] == "sfm":
         path = sparse / "points3D.bin"
         path.write_bytes(path.read_bytes()[:-4] + struct.pack("<I", 7))
 else:
-    assert get("--cap-max") == "2000000"
-    assert get("--num-iterations") == "20000"
-    assert get("--quality") == "ultra"
+    assert get("--cap-max") == "__TRAIN_SP_CAP_MAX__"
+    assert get("--num-iterations") == "__TRAIN_NUM_ITER__"
+    assert get("--quality") == "__TRAIN_SP_QUALITY__"
     output = Path(get("--output-dir-prefix"))
     data = Path(get("--data"))
     if os.environ["TRAIN_MASKS"] == "on" or os.environ.get("IMAGE_MASK"):
@@ -326,7 +328,7 @@ else:
     if os.environ.get("TEST_FAIL_BLOCK") == data.name:
         sys.exit(9)
     splats = output / "chkpt"
-    ckpt = splats / "step-000020000.ckpt"
+    ckpt = splats / "step-__TRAIN_NUM_ITER_PADDED__.ckpt"
     ckpt.mkdir(parents=True)
     (ckpt / "splat.ply").write_bytes(b"ply")
     (splats / "scene_transform.json").write_text("{}")
@@ -391,6 +393,10 @@ if "--wait" in args:
 
     def tool(self, name, content):
         path = self.bin / name
+        content = (content.replace("__TRAIN_NUM_ITER_PADDED__", str(TRAIN_NUM_ITER).zfill(9))
+                   .replace("__TRAIN_NUM_ITER__", str(TRAIN_NUM_ITER))
+                   .replace("__TRAIN_SP_CAP_MAX__", str(TRAIN_SP_CAP_MAX))
+                   .replace("__TRAIN_SP_QUALITY__", TRAIN_SP_QUALITY))
         path.write_text(content)
         path.chmod(0o755)
 
@@ -1318,7 +1324,7 @@ if "--wait" in args:
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("TRAIN_SP_CAP_MAX", result.stderr)
         self.assertFalse(self.jobs.exists())
-        self.append(f'TRAIN_SP_CAP_MAX=2000000\nOUTPUT_DIR="{self.images / "output"}"')
+        self.append(f'TRAIN_SP_CAP_MAX={TRAIN_SP_CAP_MAX}\nOUTPUT_DIR="{self.images / "output"}"')
         result = self.run_pipeline()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("extérieur", result.stderr)
