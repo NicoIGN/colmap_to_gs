@@ -275,7 +275,7 @@ load_config() {
     done
   fi
   if [[ "$TRAIN_BACKEND" == spirula ]]; then
-    for name in TRAIN_SP_REFINE_STOP_ITER TRAIN_SP_REFINE_STOP_NUM_ITER; do
+    for name in TRAIN_SP_REFINE_STOP_NUM_ITER; do
       [[ "${!name}" =~ ^[0-9]+$ ]] || config_error "$name doit être un entier >= 0."
     done
     config_choice TRAIN_SP_CONTROLLED_GROWTH "$TRAIN_SP_CONTROLLED_GROWTH" 'true|false'

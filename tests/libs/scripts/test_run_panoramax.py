@@ -403,7 +403,7 @@ class BlockPipelineTest(unittest.TestCase):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temporary:
                 root, data, sparse, env, log, execute = self.fixture(temporary)
                 env.update(TRAIN_NUM_ITER="20000", TRAIN_SP_CAP_MAX="8000000",
-                           TRAIN_SP_REFINE_STOP_ITER="14000", TRAIN_SP_REFINE_STOP_NUM_ITER="4000")
+                           TRAIN_SP_REFINE_STOP_NUM_ITER="4000")
                 if mode == "local":
                     env["TRAIN_SP_GROWTH_FACTOR"] = ""
                 else:
@@ -431,9 +431,9 @@ class BlockPipelineTest(unittest.TestCase):
         cases = (
             # Every growth step is strictly inside (500, stop).
             ({}, ["--num-iterations", "20000"], 10 ** (1 / 169), 169, False),
-            ({"TRAIN_SP_REFINE_STOP_ITER": "18000", "TRAIN_SP_REFINE_STOP_NUM_ITER": "12000"},
+            ({"TRAIN_SP_REFINE_STOP_NUM_ITER": "12000"},
              ["--num-iterations", "30000"], 10 ** (1 / 174), 174, False),
-            ({"TRAIN_SP_REFINE_STOP_ITER": "14000", "TRAIN_SP_REFINE_STOP_NUM_ITER": "4000"},
+            ({"TRAIN_SP_REFINE_STOP_NUM_ITER": "4000"},
              ["--num-iterations", "20000", "--min-init-fraction", "0.2"],
              5 ** (1 / 154), 154, False),
             ({}, ["--num-iterations", "700"], 1.05, 1, True),
@@ -471,8 +471,7 @@ class BlockPipelineTest(unittest.TestCase):
     def test_impossible_automatic_growth_is_rejected_before_training(self):
         for args in (["--num-iterations", "600"],
                      ["--num-iterations", "20000", "--min-init-fraction", "0"],
-                     ["--num-iterations", "20000", "--refine-stop-iter", "500",
-                      "--refine-stop-num-iter", "19500"]):
+                     ["--num-iterations", "20000", "--refine-stop-num-iter", "19500"]):
             with self.subTest(args=args), tempfile.TemporaryDirectory() as temporary:
                 root, data, sparse, env, log, execute = self.fixture(temporary)
                 env.pop("TRAIN_SP_GROWTH_FACTOR")
@@ -508,7 +507,7 @@ class BlockPipelineTest(unittest.TestCase):
             wrapper.chmod(0o755)
             env.pop("LC_ALL", None)
             env.update(TRAIN_SP_GROWTH_FACTOR="", LC_NUMERIC="C",
-                       TRAIN_SP_REFINE_STOP_ITER="12000", TRAIN_SP_REFINE_STOP_NUM_ITER="3000")
+                       TRAIN_SP_REFINE_STOP_NUM_ITER="3000")
             result = subprocess.run(
                 ["bash", str(TRAIN_BLOCK_SPIRULA),
                  "--sparse-dir", str(sparse), "--images-dir", str(data / "images"),

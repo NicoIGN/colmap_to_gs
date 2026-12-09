@@ -39,7 +39,6 @@ train_resolution_divisor="${TRAIN_RESOLUTION_DIVISOR:-}"
 max_resolution="${TRAIN_SP_MAX_RESOLUTION:-}"
 growth_factor="${TRAIN_SP_GROWTH_FACTOR:-}"
 controlled_growth="${TRAIN_SP_CONTROLLED_GROWTH:-true}"
-refine_stop_iter="${TRAIN_SP_REFINE_STOP_ITER:-}"
 refine_stop_num_iter="${TRAIN_SP_REFINE_STOP_NUM_ITER:-}"
 steps_per_save="${TRAIN_SP_STEPS_PER_SAVE:-}"
 floater_suppression="${TRAIN_SP_FLOATER_SUPPRESSION:-}"
@@ -93,8 +92,7 @@ Options:
   --max-resolution N        Plus grand côté en pixels après le diviseur ; vide : pas de limite (défaut Spirula 0)
   --growth-factor X         Croissance explicite (> 1); sinon estimation [1.001, 1.05]
   --controlled-growth B     true (défaut) : estimation du facteur ; false : pas de facteur estimé, croissance Spirula native (un facteur explicite reste utilisé)
-  --refine-stop-iter N      Pas minimal d'arrêt de la croissance
-  --refine-stop-num-iter N  Arrêt de la croissance N pas avant la fin
+  --refine-stop-num-iter N  Itérations finales sans densification : arrêt à num-iterations - N (dérivé en --refine-stop-iter)
   --steps-per-save N        Sauvegarde toutes les N itérations (défaut Spirula 2000) ; seul le dernier checkpoint est conservé
   --floater-suppression M   off, mild ou strong
   --depth-supervision-weight N  Poids de la perte de profondeur (vide : désactivée)
@@ -161,7 +159,6 @@ while [[ $# -gt 0 ]]; do
     --max-resolution) need_arg "$@"; max_resolution="$2"; shift 2 ;;
     --growth-factor) need_arg "$@"; growth_factor="$2"; shift 2 ;;
     --controlled-growth) need_arg "$@"; controlled_growth="$2"; shift 2 ;;
-    --refine-stop-iter) need_arg "$@"; refine_stop_iter="$2"; shift 2 ;;
     --refine-stop-num-iter) need_arg "$@"; refine_stop_num_iter="$2"; shift 2 ;;
     --steps-per-save) need_arg "$@"; steps_per_save="$2"; shift 2 ;;
     --floater-suppression) need_arg "$@"; floater_suppression="$2"; shift 2 ;;
@@ -252,9 +249,9 @@ if [[ -n "$growth_factor" ]]; then
   is_number "$growth_factor" && awk -v x="$growth_factor" 'BEGIN { exit !(x > 1) }' ||
     die "--growth-factor doit être un nombre > 1"
 fi
-for value in "$refine_stop_iter" "$refine_stop_num_iter"; do
+for value in "$refine_stop_num_iter"; do
   [[ -z "$value" ]] || is_nonnegative_integer "$value" ||
-    die "--refine-stop-iter et --refine-stop-num-iter attendent un entier >= 0"
+    die "--refine-stop-num-iter attend un entier >= 0"
 done
 [[ -z "$steps_per_save" ]] || [[ "$steps_per_save" =~ ^[1-9][0-9]*$ ]] ||
   die "--steps-per-save attend un entier > 0"
@@ -342,6 +339,10 @@ if [[ -n "$splats_per_image" ]]; then
     --sparse "$sparse_dir" --cap-max "$cap_max" --splats-per-image "$splats_per_image")"
 fi
 
+refine_stop_iter=""
+if [[ -n "$refine_stop_num_iter" ]]; then
+  refine_stop_iter=$(( num_iterations > refine_stop_num_iter ? num_iterations - refine_stop_num_iter : 0 ))
+fi
 if [[ -z "$growth_factor" && "$controlled_growth" == true ]]; then
   # Spirula grows at multiples of 100 strictly after 500 and before the stop.
   growth_estimate="$(LC_ALL=C awk \

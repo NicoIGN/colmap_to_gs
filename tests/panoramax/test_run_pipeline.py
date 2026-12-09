@@ -126,7 +126,7 @@ def write_harness(root, extra_config=""):
         'EXPORT_SPLAT_NAME="test.splat"\nMERGE_STRENGTH="1.0"\n'
         'POSTPROCESS_FILTER_MODE="apply"\nPOSTPROCESS_FILTER_SIZE_FACTOR="12"\n'
         'TRAIN_SP_SPLATS_PER_IMAGE="200"\nTRAIN_SP_GROWTH_FACTOR="1.03"\n'
-        'TRAIN_SP_REFINE_STOP_ITER="2"\nTRAIN_SP_REFINE_STOP_NUM_ITER="1"\nTRAIN_SP_FLOATER_SUPPRESSION="mild"\n'
+        'TRAIN_SP_REFINE_STOP_NUM_ITER="1"\nTRAIN_SP_FLOATER_SUPPRESSION="mild"\n'
         + extra_config
     )
     log = root / "commands.log"

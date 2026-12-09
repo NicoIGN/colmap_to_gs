@@ -51,10 +51,8 @@ Variables:
   TRAIN_SP_CAP_MAX                   Maximum splats per block (1500000)
   TRAIN_SP_SPLATS_PER_IMAGE          Optional budget: block cap = min(TRAIN_SP_CAP_MAX, images × value)
   TRAIN_SP_GROWTH_FACTOR             Explicit growth (> 1); empty: estimate in [1.001, 1.05]
-  TRAIN_SP_REFINE_STOP_ITER          Spirula refine_stop_iter (empty: Spirula 14000)
-  TRAIN_SP_REFINE_STOP_NUM_ITER      Spirula refine_stop_num_iter (empty: Spirula 2500)
+  TRAIN_SP_REFINE_STOP_NUM_ITER      Iterations without densification (4000): densification stops at TRAIN_NUM_ITER minus this value
   TRAIN_SP_STEPS_PER_SAVE            Sauvegarde du checkpoint toutes les N itérations (Spirula steps_per_save, défaut 2000 ; seul le dernier est conservé)
-                            Growth stops at max(TRAIN_SP_REFINE_STOP_ITER, TRAIN_NUM_ITER - TRAIN_SP_REFINE_STOP_NUM_ITER)
   TRAIN_SP_FLOATER_SUPPRESSION       Optional Spirula floater suppression: off, mild, strong
   TRAIN_SP_PRESET              Spirula training preset (3dgs)
   TRAIN_SP_QUALITY             Optional macro: low, medium, high, ultra;
@@ -167,13 +165,12 @@ if [[ "$TRAIN_BACKEND" == spirula ]]; then
     [[ "$TRAIN_SP_GROWTH_FACTOR" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
       awk -v x="$TRAIN_SP_GROWTH_FACTOR" 'BEGIN { exit !(x > 1) }'
   } || die "TRAIN_SP_GROWTH_FACTOR doit être vide ou un nombre > 1."
-  for value_name in TRAIN_SP_REFINE_STOP_ITER TRAIN_SP_REFINE_STOP_NUM_ITER TRAIN_SP_STEPS_PER_SAVE; do
+  for value_name in TRAIN_SP_REFINE_STOP_NUM_ITER TRAIN_SP_STEPS_PER_SAVE; do
     value="${!value_name}"
     [[ -z "$value" || "$value" =~ ^[0-9]+$ ]] ||
       die "$value_name doit être vide ou un entier >= 0 : $value"
   done
-  growth_stop=$(( ${TRAIN_SP_REFINE_STOP_ITER:-14000} > TRAIN_NUM_ITER - ${TRAIN_SP_REFINE_STOP_NUM_ITER:-2500} ?
-                  ${TRAIN_SP_REFINE_STOP_ITER:-14000} : TRAIN_NUM_ITER - ${TRAIN_SP_REFINE_STOP_NUM_ITER:-2500} ))
+  growth_stop=$(( TRAIN_NUM_ITER - ${TRAIN_SP_REFINE_STOP_NUM_ITER:-2500} ))
   if ((growth_stop >= TRAIN_NUM_ITER)); then
     printf '[AVERTISSEMENT] Croissance des splats jusqu’à la fin (pas %s >= TRAIN_NUM_ITER=%s) : aucune phase d’affinage seul.\n' \
       "$growth_stop" "$TRAIN_NUM_ITER" >&2
@@ -613,7 +610,6 @@ for ((index = first_index; index < last_index; index++)); do
     [[ -z "$TRAIN_SP_GROWTH_FACTOR" ]] || block_args+=(--growth-factor "$TRAIN_SP_GROWTH_FACTOR")
     [[ -z "$TRAIN_SP_WARP_SPHERICAL" ]] || block_args+=(--warp-spherical-to-pinhole "$TRAIN_SP_WARP_SPHERICAL")
     [[ -z "$TRAIN_SP_FLOATER_SUPPRESSION" ]] || block_args+=(--floater-suppression "$TRAIN_SP_FLOATER_SUPPRESSION")
-    [[ -z "$TRAIN_SP_REFINE_STOP_ITER" ]] || block_args+=(--refine-stop-iter "$TRAIN_SP_REFINE_STOP_ITER")
     [[ -z "$TRAIN_SP_REFINE_STOP_NUM_ITER" ]] || block_args+=(--refine-stop-num-iter "$TRAIN_SP_REFINE_STOP_NUM_ITER")
     [[ -z "$TRAIN_SP_STEPS_PER_SAVE" ]] || block_args+=(--steps-per-save "$TRAIN_SP_STEPS_PER_SAVE")
     printf '[pipeline] Ajout de splats jusqu’au pas %s sur %s.\n' "$((growth_stop < TRAIN_NUM_ITER ? growth_stop : TRAIN_NUM_ITER))" "$TRAIN_NUM_ITER"

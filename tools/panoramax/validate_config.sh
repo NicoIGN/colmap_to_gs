@@ -201,7 +201,7 @@ validate_config() {
       [[ -z "$value" || "$value" =~ ^[0-9]+([.][0-9]+)?$ ]] ||
         config_error "$name='$value' doit être vide ou un nombre positif ou nul."
     done
-    for name in TRAIN_SP_REFINE_STOP_ITER TRAIN_SP_REFINE_STOP_NUM_ITER; do
+    for name in TRAIN_SP_REFINE_STOP_NUM_ITER; do
       value="${!name:-}"
       [[ -z "$value" || "$value" =~ ^[0-9]+$ ]] ||
         config_error "$name='$value' doit être vide ou un entier >= 0."
