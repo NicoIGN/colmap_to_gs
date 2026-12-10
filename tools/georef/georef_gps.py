@@ -359,6 +359,8 @@ MIN_SPREAD_RATIO = 0.05
 # Écart maximal (relatif à l'étalement principal) entre le recalage libre et le recalage à verticale
 # imposée. Au-delà, la verticale du SfM n'est pas celle de l'ENU ou le recalage libre est instable.
 MAX_METHOD_GAP_RATIO = 0.05
+# Écart maximal entre l'échelle médiane des paires (positions/SfM) et 1 : au-delà, le SfM n'est pas métrique.
+MAX_PAIR_SCALE_DEVIATION = 0.02
 # Consensus minimal (images sous --max-error) pour accepter le recalage : au moins MIN_INLIERS et
 # MIN_INLIER_RATIO des images. Un échantillon de 3 positions définit toujours une similitude exacte,
 # d'où un minimum supérieur à 3.
@@ -420,6 +422,27 @@ def read_gauge_metric(sparse):
     return None
 
 
+def pair_scale_ratio(local, target, max_pairs=20000):
+    """Échelle GPS/SfM robuste : médiane des rapports |Δtarget| / |Δlocal| sur les paires d'images.
+
+    Indépendante de l'origine et du recalage. ≈ 1 si le SfM est métrique ; sans contrainte verticale.
+    """
+    count = len(local)
+    rng = np.random.default_rng(0)
+    if count * (count - 1) // 2 > max_pairs:
+        i, j = rng.integers(0, count, (2, max_pairs))
+        keep = i != j
+        i, j = i[keep], j[keep]
+    else:
+        i, j = np.triu_indices(count, k=1)
+    d_local = np.linalg.norm(local[i] - local[j], axis=1)
+    d_target = np.linalg.norm(target[i] - target[j], axis=1)
+    valid = d_local > 1e-9
+    ratios = d_target[valid] / d_local[valid]
+    p10, p50, p90 = np.percentile(ratios, [10, 50, 90])
+    return {"median": float(p50), "p10": float(p10), "p90": float(p90), "pairs": int(len(ratios))}
+
+
 def run_positions(sparse, output, positions_path, epsg, max_error, mode="check", sparse_origin="positions",
                   max_shift=0.5):
     origin = read_header_origin(positions_path)
@@ -477,6 +500,9 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
         gap_ratio = float(gap / spread[0])
         report_check = {"method_gap_m": gap, "method_gap_ratio": gap_ratio, "vertical_tilt_deg": tilt,
                         "method_gap_alert": bool(gap_ratio > MAX_METHOD_GAP_RATIO)}
+    scale_check = pair_scale_ratio(local[consensus], target[consensus])
+    scale_check["alert"] = bool(abs(scale_check["median"] - 1.0) > MAX_PAIR_SCALE_DEVIATION)
+    report_check["scale_check"] = scale_check
     residuals = np.linalg.norm(apply_sim(local, sim) - target, axis=1)
     inliers = residuals <= max_error
     outliers = [name for name, ok in zip(names, inliers) if not ok]
@@ -522,6 +548,10 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
     if outliers:
         print(f"[GPS][ALERTE] {len(outliers)} image(s) au-delà de {max_error} m, exclues du contrôle : "
               f"{', '.join(outliers[:5])}{' ...' if len(outliers) > 5 else ''}", flush=True)
+    if report_check["scale_check"]["alert"]:
+        print(f"[GPS][ALERTE] Échelle SfM/positions : médiane des paires {report_check['scale_check']['median']:.4f} "
+              f"(écart > {MAX_PAIR_SCALE_DEVIATION * 100:.0f} %). Le SfM n'est pas métrique au regard des positions.",
+              flush=True)
     if report_check.get("method_gap_alert"):
         print(f"[GPS][ALERTE] Recalage libre et recalage à verticale imposée divergent : écart "
               f"{report_check['method_gap_m']:.2f} m ({report_check['method_gap_ratio'] * 100:.1f} % de l'étalement), "

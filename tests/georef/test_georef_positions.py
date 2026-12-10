@@ -200,6 +200,21 @@ class GeorefPositionsTest(unittest.TestCase):
             run(sparse, output, self.write_positions(self.target), 2154, 20.0)
         self.assertFalse(output.exists())
 
+    def test_scale_check_flags_non_metric_sfm(self):
+        rng = np.random.default_rng(5)
+        truth = np.cumsum(rng.normal(0, 4, (60, 3)), axis=0)
+        positions = self.root / "positions_scale.txt"
+        positions.write_text("# origin_lat 48.0\n# origin_lon 2.0\n# origin_alt 100\n" +
+                             "".join(f"p{i}.jpg {x} {y} {z}\n" for i, (x, y, z) in enumerate(truth)))
+        for scale, flagged in ((1.0, False), (1.08, True)):
+            sparse, output = self.root / f"sparse_{scale}", self.root / f"georef_{scale}"
+            write_sparse(sparse, truth / scale)
+            with contextlib.redirect_stdout(io.StringIO()):
+                run(sparse, output, positions, 2154, 20.0, mode="align")
+            stats = json.loads((output / "georef_stats.json").read_text())
+            self.assertEqual(stats["scale_check"]["alert"], flagged)
+            self.assertAlmostEqual(stats["scale_check"]["median"], scale, delta=0.01)
+
     def test_tilted_sfm_triggers_method_gap_alert(self):
         sparse, output = self.root / "sparse", self.root / "georef"
         target = np.array([[0, 0, 0], [20, 0, 3], [40, 10, -2], [30, 30, 4], [5, 25, 1], [10, 5, 6]], float)
