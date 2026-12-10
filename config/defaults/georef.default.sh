@@ -32,9 +32,10 @@ GEOREF_CRS="EPSG:2154"
 # de plus de GEOREF_POSITIONS_MAX_SHIFT mètres ; fallback recale sans tolérance seulement un SfM non métrique (gauge.txt metric 0)
 # (repère non métrique) ; align recale toujours. Peut venir de l'environnement.
 GEOREF_POSITIONS_MODE="${GEOREF_POSITIONS_MODE:-check}"
-# Verticale quand les positions sont presque alignées (étalement < 5 % sur un axe, ex. une rue droite) :
-# fit suppose Z SfM = Z ENU (défaut, rien de nouveau) ; manhattan-world et image-orientation orientent d'abord
-# le SfM sur la gravité avec colmap model_orientation_aligner (SFM_COLMAP_BIN, dossier d'images requis).
+# Valeurs : fit | manhattan-world | image-orientation. Utilisé seulement si les positions sont presque
+# alignées (étalement < 5 % sur un axe, ex. rue droite).
+# fit : suppose Z SfM = Z ENU (défaut). manhattan-world et image-orientation : orientent d'abord le SfM
+# sur la gravité avec colmap model_orientation_aligner (binaire SFM_COLMAP_BIN, dossier d'images requis).
 GEOREF_VERTICAL_METHOD="fit"
 # Décalage médian maximal (mètres) toléré en check avant refus.
 GEOREF_POSITIONS_MAX_SHIFT="${GEOREF_POSITIONS_MAX_SHIFT:-0.5}"
