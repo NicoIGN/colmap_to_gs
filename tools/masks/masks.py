@@ -56,11 +56,17 @@ def write_json(path, data):
     temporary.replace(path)
 
 
-def without_device(settings):
-    # The device selects where SAM runs, not which masks are produced.
+# Resource settings change how masks are computed (CPU jobs, device), not which masks result.
+RESOURCE_KEYS = ("jobs", "device", "python")
+# Environment variables with the same role, recorded in the workspace signature.
+RESOURCE_ENV = ("SFM_MASKS_DEVICE", "TRAIN_MASKS_DEVICE", "SFM_MASKS_PYTHON", "TRAIN_MASKS_PYTHON",
+                "SFM_COLMAP_USE_GPU")
+
+
+def without_resources(settings):
     if not settings:
         return settings
-    return {key: value for key, value in settings.items() if key != "device"}
+    return {key: value for key, value in settings.items() if key not in RESOURCE_KEYS}
 
 
 def label_list(value):
@@ -250,7 +256,7 @@ def generate(settings, images, output):
 
 def sfm_signature(output, sfm, perspective):
     # A completed SfM is only valid for the SfM mask policy and the exact inputs it was built from.
-    parts = [without_device(sfm), input_digest(output / "images")]
+    parts = [without_resources(sfm), input_digest(output / "images")]
     if perspective:
         parts.append(hashlib.sha256((output / "projection.json").read_bytes()).hexdigest())
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
@@ -290,7 +296,8 @@ def prepare_policy(settings, images, directory):
         report_path = directory / "masks.json"
         report = read_report(report_path)
         if directory.exists() and any(directory.iterdir()):
-            if not report or report.get("settings") != settings or report.get("input_digest") != digest:
+            if not report or without_resources(report.get("settings")) != without_resources(settings) \
+                    or report.get("input_digest") != digest:
                 raise ValueError(f"Politique ou images modifiées : sauvegarder {directory} avant de continuer.")
         directory.mkdir(parents=True, exist_ok=True)
         write_json(report_path, {"status": "partial", "settings": settings, "input_digest": digest})
@@ -320,7 +327,7 @@ def prepare_policy(settings, images, directory):
                     "Le dossier de sortie existe déjà et ne provient pas des masques externes : "
                     f"{directory}. Le sauvegarder avant de continuer."
                 )
-            if (existing.get("settings") or {}).get("requested_policy") != settings:
+            if without_resources((existing.get("settings") or {}).get("requested_policy")) != without_resources(settings):
                 raise ValueError(f"Politique de masques externes modifiée : {directory}")
             if fixed and existing.get("input_digest") != input_digest(images):
                 raise ValueError(f"Images modifiées depuis la copie des masques : {directory}")

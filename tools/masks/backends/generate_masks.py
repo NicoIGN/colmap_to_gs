@@ -649,6 +649,13 @@ def mask_one(segmenter, source, label_ids, args):
     return keep, {"masked_fraction": round(masked_fraction, 6), "status": status,
                   "exif_orientation": orientation}, label_map, probability, debug_rgb
 
+def without_device(settings):
+    # The device selects where Spirula runs, not which masks are produced.
+    if not settings:
+        return settings
+    return {key: value for key, value in settings.items() if key != "device"}
+
+
 def run(args, segmenter=None):
     if not 0 <= args.confidence <= 1:
         raise ValueError("--confidence doit être dans [0,1]")
@@ -705,7 +712,7 @@ def run(args, segmenter=None):
     report_path = output / REPORT_NAME
     if report_path.is_file():
         old = json.loads(report_path.read_text(encoding="utf-8"))
-        if old.get("settings") == settings:
+        if without_device(old.get("settings")) == without_device(settings):
             previous = old.get("images", {})
         else:
             log("Paramètres modifiés : régénération complète.", args)

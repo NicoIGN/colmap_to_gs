@@ -464,7 +464,8 @@ PY
   signature="|$max_distance|$gps_pairs|${gps_features:-aliked-n16rot}|${gps_matcher:-lightglue}|${gps_max_image_size:-1600}"
   signature+="|${gps_aliked_max_features:-2048}|${gps_prefilter_neighbors:-16}|${gps_camera_mode:-folder}"
   signature+="|$gps_camera_model|${gps_focal:-}|${gps_max_error:-2}|${gps_min_inliers:-30}|${gps_min_tri_angle:-6}"
-  signature+="|${gps_ba_loss:-huber}|${gps_ba_loss_param:-2}|${gps_threads:-}|$mask_digest"
+  # Thread counts (gps_threads) only change speed, not the model: they stay out of the signature.
+  signature+="|${gps_ba_loss:-huber}|${gps_ba_loss_param:-2}|$mask_digest"
 
   sparse_complete=false
   if [[ -s "$sparse/0/cameras.bin" && -s "$sparse/0/images.bin" && -s "$sparse/0/points3D.bin" ]]; then

@@ -355,5 +355,21 @@ class SpirulaFeatureMaskTests(unittest.TestCase):
             self.assertEqual(stats["status"], "masked")
 
 
+class ResourceSettingsTests(unittest.TestCase):
+    def test_jobs_and_device_do_not_change_sfm_signature(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            (output / "images").mkdir()
+            Image.new("RGB", (4, 2), "white").save(output / "images" / "photo.png")
+            sfm = {"backend": "spirula", "model": "sam.ggml", "labels": ["sky"], "confidence": 0.5,
+                   "dilate": 0.002, "max_masked_fraction": 0.8, "jobs": 1, "device": "cpu"}
+            again = dict(sfm, jobs=8, device="cuda:0")
+            self.assertEqual(prepare_masks.sfm_signature(output, sfm, False),
+                             prepare_masks.sfm_signature(output, again, False))
+            changed = dict(sfm, labels=["sky", "car"])
+            self.assertNotEqual(prepare_masks.sfm_signature(output, sfm, False),
+                                prepare_masks.sfm_signature(output, changed, False))
+
+
 if __name__ == "__main__":
     unittest.main()
