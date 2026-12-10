@@ -22,8 +22,9 @@ SFM_CAMERA_MODEL="${SFM_CAMERA_MODEL:-}"
 init_sfm_geometry_config
 export NUM_CPUS
 TRAIN_MASKS_PYTHON="${TRAIN_MASKS_PYTHON:-$PYTHON_BIN}"
-TRAIN_MASKS_LABELS="${TRAIN_MASKS_LABELS-sky}"
-export IMAGE_MASK SFM_MASKS TRAIN_MASKS TRAIN_MASK_ENCODING TRAIN_BACKEND
+TRAIN_MASKS_EMPTY_LABELS="${TRAIN_MASKS_EMPTY_LABELS-sky}"
+TRAIN_MASKS_IGNORE_LABELS="${TRAIN_MASKS_IGNORE_LABELS-}"
+export IMAGE_MASK SFM_MASKS TRAIN_MASKS TRAIN_BACKEND AUTODETECT_EDGE_MASK_VALUE TRAIN_MASKS_IGNORE_LABELS TRAIN_MASKS_EMPTY_LABELS
 # SfM settings inherit generation settings, not the training loss mode.
 for suffix in BACKEND PYTHON MODEL SPIRULA_MODEL LABELS CONFIDENCE MAX_FRACTION DEVICE; do
   sfm_name="SFM_MASKS_$suffix"
@@ -85,8 +86,9 @@ Variables:
   MASKS_ACCEPT_LICENSE        true to explicitly accept SAM 3 license, false by default
   TRAIN_MASKS_PYTHON        Python of tools/masks/install.sh
   TRAIN_MASKS_MODEL         Local segmentation model directory
-  TRAIN_MASKS_LABELS        Comma-separated labels to mask (sky)
-  TRAIN_MASKS_MODE          auto (empty for sky only, else ignore), ignore, empty (défaut)
+  TRAIN_MASKS_IGNORE_LABELS Comma-separated SAM labels excluded from the loss (vide)
+  TRAIN_MASKS_EMPTY_LABELS  Comma-separated SAM labels trained as empty space (sky)
+  AUTODETECT_EDGE_MASK_VALUE  Vide, 0 ou 255 : bord de l'image à cette valeur exclu de la perte
   TRAIN_MASKS_CONFIDENCE    Minimum label probability (0.5)
   TRAIN_MASKS_DILATE        auto (0 empty, 0.002 ignore) or fraction of image diagonal
   TRAIN_MASKS_MAX_FRACTION  Above this masked fraction, an image is kept unmasked (0.8)
@@ -220,27 +222,15 @@ case "$MASKS_ACCEPT_LICENSE" in
   false|0|no|off) MASKS_ACCEPT_LICENSE=false ;;
   *) die "MASKS_ACCEPT_LICENSE doit être true ou false." ;;
 esac
-if [[ -n "$IMAGE_MASK" && "$TRAIN_MASKS" == off && "$TRAIN_MASKS_MODE" == auto ]]; then
-  TRAIN_MASKS_MODE=ignore
-fi
 if [[ "$TRAIN_MASKS" == on ]]; then
   case "$TRAIN_MASKS_BACKEND" in
     segmentation|spirula) ;;
     *) die "TRAIN_MASKS_BACKEND doit être segmentation ou spirula." ;;
   esac
-  case "$TRAIN_MASKS_MODE" in
-    auto)
-      TRAIN_MASKS_MODE=ignore
-      labels_lower="$(printf '%s' "$TRAIN_MASKS_LABELS" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
-      [[ ! "$labels_lower" =~ ^(sky,?)+$ ]] || TRAIN_MASKS_MODE=empty ;;
-    ignore|empty) ;;
-    *) die "TRAIN_MASKS_MODE doit être auto, ignore ou empty : $TRAIN_MASKS_MODE" ;;
-  esac
-  if [[ "$TRAIN_MASKS_DILATE" == auto ]]; then
-    TRAIN_MASKS_DILATE=0
-    [[ "$TRAIN_MASKS_MODE" != ignore ]] || TRAIN_MASKS_DILATE=0.002
+  if [[ -z "$(printf '%s' "$TRAIN_MASKS_IGNORE_LABELS$TRAIN_MASKS_EMPTY_LABELS" | tr -d ',[:space:]')" ]]; then
+    die "TRAIN_MASKS_IGNORE_LABELS ou TRAIN_MASKS_EMPTY_LABELS doit contenir au moins un label."
   fi
-  [[ "$TRAIN_MASKS_DILATE" =~ ^[0-9]+([.][0-9]+)?$ ]] ||
+  [[ "$TRAIN_MASKS_DILATE" == auto || "$TRAIN_MASKS_DILATE" =~ ^[0-9]+([.][0-9]+)?$ ]] ||
     die "TRAIN_MASKS_DILATE doit être auto ou un nombre >= 0 : $TRAIN_MASKS_DILATE"
   if [[ "$TRAIN_MASKS_BACKEND" == spirula ]]; then
     TRAIN_MASKS_PYTHON="$PYTHON_BIN"
@@ -292,7 +282,7 @@ trap blocks_exit EXIT
 pipeline_report_phase "validation de la configuration des blocs"
 BLOCKS_DIR="$OUTPUT_DIR/blocks"
 MASKS_DIR="$OUTPUT_DIR/train_masks"
-if [[ "$TRAIN_MASK_ENCODING" == ternary ]]; then
+if [[ "${TRAIN_BACKEND:-spirula}" == spirula ]]; then
   MASKS_DIR="$OUTPUT_DIR/train_masks_ternary"
 fi
 GS_ROOT="$OUTPUT_DIR/gs"
@@ -301,8 +291,6 @@ if [[ "${TRAIN_BACKEND:-spirula}" == nerfstudio ]]; then
   if [[ "$mode" != prepare ]]; then
     "$PYTHON_BIN" "$repo_root/tools/libs/python/nerfstudio_runtime.py"
   fi
-  [[ ( "$TRAIN_MASKS" != on && -z "$IMAGE_MASK" ) || "$TRAIN_MASKS_MODE" == ignore ]] ||
-    die "Nerfstudio exige TRAIN_MASKS_MODE=ignore."
   [[ "$TRAIN_MASKS" != on || "$TRAIN_MASKS_BACKEND" == segmentation ]] ||
     die "Nerfstudio exige les masques du tool segmentation (Mask2Former ou SegFormer)."
 fi
@@ -316,8 +304,8 @@ fi
 
 export MVK_CONFIG_LOG_LEVEL="${MVK_CONFIG_LOG_LEVEL:-1}"
 if [[ "$SFM_MASKS" == on || -n "$IMAGE_MASK" ]]; then
-  export PYTHON_BIN SPIRULA_BIN SPIRULA_DEVICE TRAIN_MASKS TRAIN_MASKS_MODE MASKS_ACCEPT_LICENSE
-  for suffix in BACKEND PYTHON MODEL SPIRULA_MODEL LABELS CONFIDENCE DILATE MAX_FRACTION DEVICE; do
+  export PYTHON_BIN SPIRULA_BIN SPIRULA_DEVICE TRAIN_MASKS MASKS_ACCEPT_LICENSE
+  for suffix in BACKEND PYTHON MODEL SPIRULA_MODEL CONFIDENCE DILATE MAX_FRACTION DEVICE; do
     export "SFM_MASKS_$suffix" "TRAIN_MASKS_$suffix"
   done
 fi
@@ -467,7 +455,7 @@ prepare_blocks() {
   if [[ "$TRAIN_MASKS" == on && "$SFM_MASKS" == off ]]; then
     pipeline_report_phase "masques d'entraînement"
     export OUTPUT_DIR PYTHON_BIN SPIRULA_BIN SPIRULA_DEVICE NUM_CPUS MASKS_ACCEPT_LICENSE
-    export TRAIN_MASKS TRAIN_MASKS_MODE TRAIN_MASKS_DIR TRAIN_MASKS_BACKEND TRAIN_MASKS_LABELS
+    export TRAIN_MASKS TRAIN_MASKS_DIR TRAIN_MASKS_BACKEND TRAIN_MASKS_IGNORE_LABELS TRAIN_MASKS_EMPTY_LABELS
     export TRAIN_MASKS_SPIRULA_MODEL TRAIN_MASKS_MODEL TRAIN_MASKS_CONFIDENCE TRAIN_MASKS_DILATE
     export TRAIN_MASKS_MAX_FRACTION TRAIN_MASKS_DEVICE TRAIN_MASKS_PYTHON
     "$PYTHON_BIN" "$repo_root/tools/masks/masks.py" --policy train ||
@@ -617,10 +605,10 @@ for ((index = first_index; index < last_index; index++)); do
     [[ -z "$TRAIN_SP_STEPS_PER_SAVE" ]] || block_args+=(--steps-per-save "$TRAIN_SP_STEPS_PER_SAVE")
     printf '[pipeline] Ajout de splats jusqu’au pas %s sur %s.\n' "$((growth_stop < TRAIN_NUM_ITER ? growth_stop : TRAIN_NUM_ITER))" "$TRAIN_NUM_ITER"
   fi
-  if [[ "$TRAIN_MASK_ENCODING" == ternary ]]; then
-    block_args+=(--masks-dir "$MASKS_DIR" --mask-encoding ternary)
+  if [[ "${TRAIN_BACKEND:-spirula}" == spirula ]]; then
+    block_args+=(--masks-dir "$MASKS_DIR")
   elif [[ "$TRAIN_MASKS" == on || -n "$IMAGE_MASK" ]]; then
-    block_args+=(--masks-dir "$MASKS_DIR" --mask-mode "$TRAIN_MASKS_MODE")
+    block_args+=(--masks-dir "$MASKS_DIR")
   fi
   [[ "$TRAIN_CLEAN" != true ]] || block_args+=(--clean)
   bash "$script_dir/../../training/train_block.sh" "${block_args[@]}"

@@ -33,8 +33,8 @@ TRAIN_MASKS_PYTHON="/chemin/segmentation-masks/venv/bin/python"
 TRAIN_MASKS_MODEL="/chemin/segmentation-masks/models/facebook--mask2former-swin-large-mapillary-vistas-semantic"
 # Alternative SegFormer :
 # TRAIN_MASKS_MODEL="/chemin/segmentation-masks/models/nvidia--segformer-b5-finetuned-ade-640-640"
-TRAIN_MASKS_LABELS="sky" # pas de classe cloud dans ces deux modeles
-TRAIN_MASKS_MODE="ignore"
+TRAIN_MASKS_IGNORE_LABELS="sky" # Nerfstudio : binaire, tous les labels sont exclus (pas de classe cloud dans ces deux modeles)
+TRAIN_MASKS_EMPTY_LABELS=""
 TRAIN_MASKS_DEVICE="auto"
 TRAIN_MASKS_CONFIDENCE="0.5"
 

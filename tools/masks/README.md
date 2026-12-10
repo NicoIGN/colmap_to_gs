@@ -48,8 +48,8 @@ la préparation avant la segmentation.
 Ce masque est combiné aux masques SAM, de segmentation ou fournis par dossier,
 pour le SfM et l'entraînement. Si ceux-ci sont désactivés, il est utilisé seul
 aux deux étapes, sans modèle. Comme les pixels noirs, il reste actif même si le
-garde-fou de segmentation désactive le masque calculé. `TRAIN_MASKS_MODE`
-s'applique à l'ensemble du masque : utiliser `ignore` pour exclure ces pixels de
+garde-fou de segmentation désactive le masque calculé. `AUTODETECT_EDGE_MASK_VALUE`
+s'applique aux bords de chaque image : utiliser `0` ou `255` pour exclure ces pixels de
 la perte, ou `empty` pour les apprendre comme vides. Avec `auto` et sans masque
 d'entraînement calculé, le mode est `ignore` ; Nerfstudio exige de le définir
 explicitement à `ignore`. Un changement de fichier ou de
@@ -78,7 +78,7 @@ des masques par l'entraînement :
 **Nerfstudio.** Le pipeline commun utilise le backend `segmentation` avec
 Mask2Former ou SegFormer pour ses masques d'entraînement. Définir
 `TRAIN_MASKS_BACKEND=segmentation`, `TRAIN_MASKS_MODEL` et
-`TRAIN_MASKS_PYTHON`, puis `TRAIN_MASKS_MODE=ignore`.
+`TRAIN_MASKS_PYTHON`, puis les labels à exclure dans `TRAIN_MASKS_IGNORE_LABELS`.
 Le worker ajoute les chemins PNG dans les champs `mask_path` de
 `transforms.json` : les masques sont donc réellement chargés par Nerfstudio,
 et pas seulement calculés. `sky` convient aux deux modèles ; `cloud` n'est pas
@@ -166,8 +166,8 @@ TRAIN_MASKS="on"
 TRAIN_MASKS_BACKEND="spirula"
 TRAIN_MASKS_SPIRULA_MODEL="/chemin/sam3-q4_0.ggml"
 SPIRULA_DEVICE="auto"
-TRAIN_MASKS_LABELS="sky"
-TRAIN_MASKS_MODE="auto"
+TRAIN_MASKS_EMPTY_LABELS="sky"
+TRAIN_MASKS_IGNORE_LABELS=""
 ```
 
 Il faut un Spirula compilé avec `SS_BUILD_SAM=ON` (backend Vulkan) et un checkpoint **SAM 3 GGML**, pas les poids Transformers de l'installateur.
@@ -204,7 +204,7 @@ Un changement de moteur ou de paramètres de génération invalide les masques e
 
 #### Labels courants
 
-`TRAIN_MASKS_LABELS` et `SFM_MASKS_LABELS` acceptent plusieurs labels anglais
+`TRAIN_MASKS_EMPTY_LABELS`, `TRAIN_MASKS_IGNORE_LABELS` et `SFM_MASKS_LABELS` acceptent plusieurs labels anglais
 séparés par des virgules, par exemple `sky,person,car`.
 
 | Label | Zone à masquer |
@@ -224,8 +224,8 @@ insensible à la casse). Avec SAM, ce sont des prompts libres ; leur détection
 n'est pas garantie. Pour un autre modèle, vérifier son `labels.txt`.
 Tous les labels indiqués sont **exclus**, pas conservés : ne pas ajouter
 `sidewalk`, `road` ou `building` si ces surfaces doivent être reconstruites.
-Pour les objets mobiles (`person,car`), privilégier `TRAIN_MASKS_MODE=ignore`
-plutôt que `empty`, qui apprendrait leurs zones comme vides.
+Pour les objets mobiles (`person,car`), les mettre dans `TRAIN_MASKS_IGNORE_LABELS`
+plutôt que dans `TRAIN_MASKS_EMPTY_LABELS`, qui apprendrait leurs zones comme vides.
 
 #### Réglages
 

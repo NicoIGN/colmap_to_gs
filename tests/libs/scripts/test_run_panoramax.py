@@ -49,7 +49,7 @@ class BlockPipelineTest(unittest.TestCase):
             mask.putpixel((7, 7), 0)
             mask.save(fixed)
             env.update(IMAGE_MASK=str(fixed), SFM_MASKS="off", TRAIN_MASKS="off",
-                       TRAIN_MASKS_MODE="auto")
+                       TRAIN_MASKS_EMPTY_LABELS="sky")
             result = execute()
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             commands = [json.loads(line) for line in log.read_text().splitlines()]
@@ -570,7 +570,7 @@ class BlockPipelineTest(unittest.TestCase):
             model = root / "model"
             model.mkdir()
             env.update(TRAIN_MASKS="on", TRAIN_MASKS_BACKEND="segmentation", TRAIN_MASKS_MODEL=str(model),
-                       TRAIN_MASKS_LABELS="sky", TRAIN_MASKS_MODE="empty", TRAIN_MASKS_DILATE="0", SPLIT_NUM_BLOCKS="1")
+                       TRAIN_MASKS_EMPTY_LABELS="sky", TRAIN_MASKS_DILATE="0", SPLIT_NUM_BLOCKS="1")
             result = execute()
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             commands = [json.loads(line) for line in log.read_text().splitlines()]
@@ -583,13 +583,12 @@ class BlockPipelineTest(unittest.TestCase):
             self.assertEqual(train[train.index("--apply-loss-for-mask") + 1], "1")
             block = data / "gs" / "block_000"
             self.assertEqual((block / "masks").resolve(), masks_dir.resolve())
-            self.assertIn("mode=empty", (block / "train_masks.txt").read_text())
 
             again = execute()
             self.assertEqual(again.returncode, 0, again.stderr)
             self.assertNotIn("autres masques", again.stderr)
 
-            env.update(TRAIN_MASKS_LABELS="sky,person", TRAIN_MASKS_MODE="auto", TRAIN_MASKS_DILATE="auto")
+            env.update(TRAIN_MASKS_EMPTY_LABELS="sky", TRAIN_MASKS_IGNORE_LABELS="person", TRAIN_MASKS_DILATE="auto")
             changed = execute()
             self.assertEqual(changed.returncode, 0, changed.stderr)
             self.assertIn("autres masques", changed.stderr)
@@ -628,7 +627,7 @@ class BlockPipelineTest(unittest.TestCase):
             model = root / "sam3.ggml"
             model.write_bytes(b"sam")
             env.update(SFM_MASKS="on", TRAIN_MASKS="on", TRAIN_MASKS_BACKEND="spirula",
-                       TRAIN_MASKS_LABELS="sky,person,car", TRAIN_MASKS_MODE="ignore",
+                       TRAIN_MASKS_IGNORE_LABELS="sky,person,car",
                        TRAIN_MASKS_SPIRULA_MODEL=str(model), SPLIT_NUM_BLOCKS="1",
                        MASKS_ACCEPT_LICENSE="true")
             result = execute()
@@ -681,7 +680,7 @@ class BlockPipelineTest(unittest.TestCase):
             mask.putpixel((1, 0), 0)
             mask.save(fixed)
             env.update(SFM_MASKS="on", TRAIN_MASKS="on", TRAIN_MASKS_BACKEND="spirula",
-                       TRAIN_MASKS_LABELS="sky,person,car", TRAIN_MASKS_MODE="ignore",
+                       TRAIN_MASKS_IGNORE_LABELS="sky,person,car",
                        TRAIN_MASKS_SPIRULA_MODEL="", SPLIT_NUM_BLOCKS="1", IMAGE_MASK=str(fixed),
                        MASKS_ACCEPT_LICENSE="true", SFM_MASKS_DIR=str(external),
                        TRAIN_MASKS_DIR=str(external))
@@ -701,7 +700,7 @@ class BlockPipelineTest(unittest.TestCase):
             root, data, sparse, env, log, execute = self.fixture(temporary)
             model = root / "sam3-q4_0.ggml"
             model.write_bytes(b"sam")
-            env.update(TRAIN_MASKS="on", TRAIN_MASKS_BACKEND="spirula", TRAIN_MASKS_MODE="empty",
+            env.update(TRAIN_MASKS="on", TRAIN_MASKS_BACKEND="spirula", TRAIN_MASKS_EMPTY_LABELS="sky",
                        TRAIN_MASKS_SPIRULA_MODEL=str(model),
                        SPIRULA_DEVICE="0",
                        TRAIN_MASKS_MODEL="", TRAIN_MASKS_PYTHON="/missing/python",

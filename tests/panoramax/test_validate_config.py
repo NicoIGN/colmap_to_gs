@@ -38,7 +38,7 @@ class ValidateConfigTest(unittest.TestCase):
         extra = (f'IMAGE_MASK="{__file__}"\nSFM_MASKS=on\nTRAIN_MASKS=on\n'
                  f'SFM_MASKS_DIR="{ROOT}"\nTRAIN_MASKS_DIR="{ROOT}"\n'
                  'SFM_MASKS_SPIRULA_MODEL=""\nTRAIN_MASKS_SPIRULA_MODEL=""\n'
-                 'TRAIN_MASKS_BACKEND=spirula\nTRAIN_MASKS_MODE=ignore\n')
+                 'TRAIN_MASKS_BACKEND=spirula\n')
         result, _ = self.execute("validate_config.sh", extra, "slurm")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
@@ -143,7 +143,7 @@ TRAIN_SP_REFINE_STOP_NUM_ITER=-1
 TRAIN_SP_FLOATER_SUPPRESSION=medium
 TRAIN_MASKS=maybe
 TRAIN_MASKS_BACKEND=bad
-TRAIN_MASKS_MODE=hide
+TRAIN_MASKS_EMPTY_LABELS=" , "
 MASKS_ACCEPT_LICENSE=maybe
 TRAIN_MASKS_CONFIDENCE=-1
 TRAIN_MASKS_DILATE=0.5
@@ -163,7 +163,7 @@ SLURM_TIME_LIMIT=48:99:00
                      "POSTPROCESS_CLEANER", "CLEANGS_MODE", "CLEANGS_MIN_VIEWS",
                      "CLEANGS_SKY_CONFIDENCE", "CLEANGS_MAX_REMOVAL_FRACTION",
                      "TRAIN_SP_SPLATS_PER_IMAGE", "TRAIN_SP_GROWTH_FACTOR", "TRAIN_SP_REFINE_STOP_NUM_ITER",
-                     "TRAIN_SP_FLOATER_SUPPRESSION", "TRAIN_MASKS", "TRAIN_MASKS_BACKEND", "TRAIN_MASKS_MODE",
+                     "TRAIN_SP_FLOATER_SUPPRESSION", "TRAIN_MASKS", "TRAIN_MASKS_BACKEND", "TRAIN_MASKS_IGNORE_LABELS", "TRAIN_MASKS_EMPTY_LABELS",
                      "TRAIN_MASKS_CONFIDENCE", "TRAIN_MASKS_DILATE", "TRAIN_MASKS_MAX_FRACTION",
                      "NUM_GPUS", "SLURM_GPU_TYPE", "SLURM_MEMORY",
                      "SLURM_TIME_LIMIT"):
@@ -234,15 +234,15 @@ TRAIN_MASKS=off
         self.assertIn("SFM_MASKS_LABELS doit contenir au moins un label", result.stderr)
 
     def test_training_masks_require_model_and_labels(self):
-        result, _ = self.execute("validate_config.sh", 'TRAIN_MASKS=on\nTRAIN_MASKS_LABELS=" , "\n')
+        result, _ = self.execute("validate_config.sh", 'TRAIN_MASKS=on\nTRAIN_MASKS_EMPTY_LABELS=" , "\n')
         self.assertEqual(result.returncode, 1)
         self.assertIn("TRAIN_MASKS_MODEL", result.stderr)
-        self.assertIn("TRAIN_MASKS_LABELS", result.stderr)
+        self.assertIn("TRAIN_MASKS_EMPTY_LABELS", result.stderr)
         result, _ = self.execute("validate_config.sh", """
 TRAIN_MASKS=on
 TRAIN_MASKS_MODEL=/models/segformer
-TRAIN_MASKS_LABELS="sky,person,car"
-TRAIN_MASKS_MODE=ignore
+TRAIN_MASKS_EMPTY_LABELS="sky"
+TRAIN_MASKS_IGNORE_LABELS="person,car"
 TRAIN_MASKS_DILATE=0.003
 """)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -250,7 +250,8 @@ TRAIN_MASKS_DILATE=0.003
 TRAIN_MASKS=on
 TRAIN_MASKS_BACKEND=spirula
 TRAIN_MASKS_SPIRULA_MODEL=/models/sam3-q4_0.ggml
-TRAIN_MASKS_LABELS="sky,person"
+TRAIN_MASKS_EMPTY_LABELS="sky"
+TRAIN_MASKS_IGNORE_LABELS="person"
 """)
         self.assertEqual(result.returncode, 0, result.stderr)
         result, _ = self.execute("validate_config.sh",

@@ -144,7 +144,7 @@ printf '[installation] Accélérateur détecté ici : %s\n' "$device"
 
 printf '\nÀ ajouter dans config.sh (modèle actuel conservé) :\n'
 printf 'TRAIN_MASKS="on"\nTRAIN_MASKS_BACKEND="segmentation"\nTRAIN_MASKS_PYTHON="%s"\nTRAIN_MASKS_MODEL="%s"\n' "$runtime" "$model_dir"
-printf 'TRAIN_MASKS_LABELS="%s"\nTRAIN_MASKS_MODE="auto"\n' "$labels"
+printf 'TRAIN_MASKS_IGNORE_LABELS=""\nTRAIN_MASKS_EMPTY_LABELS="%s"\n' "$labels"
 printf '\nPour tester le modèle urbain Mapillary Vistas, remplacer TRAIN_MASKS_MODEL par :\n'
 printf 'TRAIN_MASKS_MODEL="%s"\n' "$mapillary_model_dir"
 printf '\nLabels généralistes : %s/labels.txt\n' "$model_dir"

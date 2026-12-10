@@ -95,9 +95,13 @@ load_config() {
   TRAIN_MASKS_BACKEND="${TRAIN_MASKS_BACKEND:-$default_mask_backend}"
   TRAIN_MASKS_PYTHON="${TRAIN_MASKS_PYTHON:-$PYTHON_BIN}"
   TRAIN_MASKS_SPIRULA_MODEL="${TRAIN_MASKS_SPIRULA_MODEL:-$(default_spirula_model)}"
-  TRAIN_MASKS_LABELS="${TRAIN_MASKS_LABELS-sky}"
+  TRAIN_MASKS_IGNORE_LABELS="${TRAIN_MASKS_IGNORE_LABELS-}"
+  TRAIN_MASKS_EMPTY_LABELS="${TRAIN_MASKS_EMPTY_LABELS-sky}"
+  SFM_MASKS_LABELS="${SFM_MASKS_LABELS:-$(printf '%s,%s' "$TRAIN_MASKS_IGNORE_LABELS" "$TRAIN_MASKS_EMPTY_LABELS" |
+    tr ',' '\n' | sed '/^[[:space:]]*$/d' | paste -sd, -)}"
+  export SFM_MASKS_LABELS
   local suffix sfm_name train_name
-  for suffix in BACKEND PYTHON MODEL SPIRULA_MODEL LABELS CONFIDENCE MAX_FRACTION DEVICE; do
+  for suffix in BACKEND PYTHON MODEL SPIRULA_MODEL CONFIDENCE MAX_FRACTION DEVICE; do
     sfm_name="SFM_MASKS_$suffix"
     train_name="TRAIN_MASKS_$suffix"
     printf -v "$sfm_name" '%s' "${!sfm_name:-${!train_name}}"
@@ -209,9 +213,6 @@ load_config() {
   if [[ "$COLMAP_METHOD" == orientations && ( "$SFM_MASKS" == on || -n "$IMAGE_MASK" ) ]]; then
     config_error "La conversion d'orientations ne calcule pas de SfM : définir SFM_MASKS=off et retirer IMAGE_MASK."
   fi
-  if [[ "$TRAIN_BACKEND" == nerfstudio && ( "$TRAIN_MASKS" == on || -n "$IMAGE_MASK" ) && "$TRAIN_MASKS_MODE" != ignore ]]; then
-    config_error "Nerfstudio prend en charge TRAIN_MASKS_MODE=ignore, pas empty/auto ; choisir ignore explicitement."
-  fi
   if [[ "$TRAIN_BACKEND" == nerfstudio && "$TRAIN_MASKS" == on && "$TRAIN_MASKS_BACKEND" != segmentation ]]; then
     config_error "Nerfstudio : utiliser TRAIN_MASKS_BACKEND=segmentation avec Mask2Former ou SegFormer."
   fi
@@ -237,16 +238,21 @@ load_config() {
     config_error "SFM_GROUND_OVERSHOOT_TOLERANCE_M='$SFM_GROUND_OVERSHOOT_TOLERANCE_M' doit être un nombre positif (mètres)."
   awk -v x="$SFM_GROUND_MAX_CAMERA_DISTANCE_M" 'BEGIN { exit !(x ~ /^[0-9]+([.][0-9]+)?$/ && x + 0 > 0) }' ||
     config_error "SFM_GROUND_MAX_CAMERA_DISTANCE_M='$SFM_GROUND_MAX_CAMERA_DISTANCE_M' doit être un nombre strictement positif (mètres)."
-  config_choice TRAIN_MASKS_MODE "$TRAIN_MASKS_MODE" 'auto|ignore|empty'
-  config_choice TRAIN_MASK_ENCODING "$TRAIN_MASK_ENCODING" 'grayscale|ternary'
-  if [[ "$TRAIN_MASK_ENCODING" == ternary ]]; then
-    [[ "$TRAIN_BACKEND" == spirula ]] ||
-      config_error "TRAIN_MASK_ENCODING=ternary exige TRAIN_BACKEND=spirula."
-    [[ -n "$IMAGE_MASK" || "$TRAIN_MASKS" == on ]] ||
-      config_error "TRAIN_MASK_ENCODING=ternary exige IMAGE_MASK ou TRAIN_MASKS=on."
-  fi
-  if [[ -n "$IMAGE_MASK" && "$TRAIN_MASKS" == off && "$TRAIN_MASKS_MODE" == auto ]]; then
-    TRAIN_MASKS_MODE=ignore
+  case "$AUTODETECT_EDGE_MASK_VALUE" in
+    ""|0|255) ;;
+    *) config_error "AUTODETECT_EDGE_MASK_VALUE doit être vide, 0 ou 255." ;;
+  esac
+  if [[ "$TRAIN_MASKS" == on ]]; then
+    [[ -n "$(printf '%s' "$TRAIN_MASKS_IGNORE_LABELS$TRAIN_MASKS_EMPTY_LABELS" | tr -d ',[:space:]')" ]] ||
+      config_error "TRAIN_MASKS_IGNORE_LABELS ou TRAIN_MASKS_EMPTY_LABELS doit contenir au moins un label."
+    local ignore_label empty_label
+    while IFS= read -r ignore_label; do
+      [[ -n "$ignore_label" ]] || continue
+      while IFS= read -r empty_label; do
+        [[ "$ignore_label" != "$empty_label" ]] ||
+          config_error "Le label « $ignore_label » est dans TRAIN_MASKS_IGNORE_LABELS et TRAIN_MASKS_EMPTY_LABELS."
+      done < <(printf '%s' "$TRAIN_MASKS_EMPTY_LABELS" | tr ',' '\n' | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    done < <(printf '%s' "$TRAIN_MASKS_IGNORE_LABELS" | tr ',' '\n' | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
   fi
   if [[ "$COLMAP_METHOD" == spirula ]]; then
     config_choice SFM_SP_FEATURES "$SFM_SP_FEATURES" 'sift|aliked-n16rot|aliked-n32|loma-b128|loma-b'

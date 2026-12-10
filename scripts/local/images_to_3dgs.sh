@@ -85,10 +85,7 @@ if [[ "$validate_only" == true ]]; then
     if [[ "$dilate" == auto ]]; then
       if [[ "$prefix" == SFM_MASKS ]]; then
         needs_scipy=true
-      elif [[ "$TRAIN_MASKS_MODE" == empty ]]; then
-        needs_scipy=false
-      elif [[ "$TRAIN_MASKS_MODE" == auto &&
-              "$(printf '%s' "$TRAIN_MASKS_LABELS" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')" == sky ]]; then
+      elif [[ -z "$(printf '%s' "$TRAIN_MASKS_IGNORE_LABELS" | tr -d '[:space:]')" ]]; then
         needs_scipy=false
       else
         needs_scipy=true
@@ -359,10 +356,10 @@ if [[ "$phase" == all || "$phase" == train-block ]]; then
     [[ "$redo" != true ]] || args+=(--clean)
     [[ -z "${POSTPROCESS_SHAPE_MAX_ASPECT_RATIO:-}" ]] ||
       args+=(--shape-max-aspect-ratio "$POSTPROCESS_SHAPE_MAX_ASPECT_RATIO" --shape-isolation-factor "$POSTPROCESS_SHAPE_ISOLATION_FACTOR")
-    if [[ "$TRAIN_MASK_ENCODING" == ternary ]]; then
-      args+=(--masks-dir "$OUTPUT_DIR/train_masks_ternary" --mask-encoding ternary)
+    if [[ "$TRAIN_BACKEND" == spirula && ( "$TRAIN_MASKS" == on || -n "${IMAGE_MASK:-}" || -n "${AUTODETECT_EDGE_MASK_VALUE:-}" ) ]]; then
+      args+=(--masks-dir "$OUTPUT_DIR/train_masks_ternary")
     elif [[ "$TRAIN_MASKS" == on || -n "${IMAGE_MASK:-}" ]]; then
-      args+=(--masks-dir "$train_masks" --mask-mode "$TRAIN_MASKS_MODE")
+      args+=(--masks-dir "$train_masks")
     fi
     bash "$repo_root/tools/training/train_block.sh" "${args[@]}"
   done

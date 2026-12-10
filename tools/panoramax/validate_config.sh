@@ -29,14 +29,9 @@ validate_config() {
     config_positive_integer TRAIN_NS_DOWNSCALE_FACTOR "${TRAIN_NS_DOWNSCALE_FACTOR:-1}"
     case "${TRAIN_MASKS:-off}" in
       on|true|1|yes)
-        [[ "${TRAIN_MASKS_MODE:-auto}" == ignore ]] ||
-          config_error "Nerfstudio exige TRAIN_MASKS_MODE=ignore."
         [[ "${TRAIN_MASKS_BACKEND:-segmentation}" == segmentation ]] ||
           config_error "Nerfstudio : utiliser TRAIN_MASKS_BACKEND=segmentation avec Mask2Former ou SegFormer." ;;
     esac
-    if [[ -n "${IMAGE_MASK:-}" && "${TRAIN_MASKS_MODE:-auto}" != ignore ]]; then
-      config_error "IMAGE_MASK avec Nerfstudio exige TRAIN_MASKS_MODE=ignore."
-    fi
   fi
   validate_sfm_geometry_config
   validate_spirula_photometric_config "${TRAIN_BACKEND:-spirula}" "${COLMAP_METHOD:-spirula}"
@@ -96,7 +91,6 @@ validate_config() {
   config_choice POSTPROCESS_FILTER_MODE "${POSTPROCESS_FILTER_MODE:-apply}" 'diagnostic|apply|off'
   config_choice TRAIN_MASKS "${TRAIN_MASKS:-off}" 'on|off|true|false|1|0|yes|no'
   config_choice TRAIN_MASKS_BACKEND "${TRAIN_MASKS_BACKEND:-segmentation}" 'segmentation|spirula'
-  config_choice TRAIN_MASKS_MODE "${TRAIN_MASKS_MODE:-auto}" 'auto|ignore|empty'
   config_choice MASKS_ACCEPT_LICENSE "${MASKS_ACCEPT_LICENSE:-false}" 'true|false|1|0|yes|no|on|off'
   config_choice SFM_MASKS "${SFM_MASKS:-off}" 'on|off|true|false|1|0|yes|no'
   local suffix sfm_name train_name backend
@@ -144,8 +138,8 @@ validate_config() {
           [[ -n "${TRAIN_MASKS_MODEL:-}" ]] ||
             config_error "TRAIN_MASKS_MODEL doit désigner le modèle local (tools/masks/install.sh)."
         fi
-        [[ -n "$(printf '%s' "${TRAIN_MASKS_LABELS-sky}" | tr -d ',[:space:]')" ]] ||
-          config_error "TRAIN_MASKS_LABELS doit contenir au moins un label."
+        [[ -n "$(printf '%s' "${TRAIN_MASKS_IGNORE_LABELS-}${TRAIN_MASKS_EMPTY_LABELS-sky}" | tr -d ',[:space:]')" ]] ||
+          config_error "TRAIN_MASKS_IGNORE_LABELS ou TRAIN_MASKS_EMPTY_LABELS doit contenir au moins un label."
       fi
       ;;
   esac
