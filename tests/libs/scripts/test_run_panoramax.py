@@ -592,17 +592,9 @@ class BlockPipelineTest(unittest.TestCase):
 
             env.update(TRAIN_MASKS_EMPTY_LABELS="sky", TRAIN_MASKS_IGNORE_LABELS="person", TRAIN_MASKS_DILATE="auto")
             changed = execute()
-            self.assertEqual(changed.returncode, 0, changed.stderr)
-            self.assertIn("autres masques", changed.stderr)
-            commands = [json.loads(line) for line in log.read_text().splitlines()]
-            masks = [cmd for cmd in commands if cmd[0] == "masks"][-1]
-            self.assertEqual(masks[masks.index("--dilate-fraction") + 1], "0.002")
-
-            env.update(TRAIN_MASKS="off")
-            off = execute()
-            self.assertEqual(off.returncode, 0, off.stderr)
-            self.assertIn("autres masques", off.stderr)
-            env.update(TRAIN_CLEAN="true")
+            self.assertNotEqual(changed.returncode, 0)
+            self.assertIn("Labels de masques modifiés", changed.stderr)
+            env.update(TRAIN_MASKS="off", TRAIN_CLEAN="true")
             clean = execute()
             self.assertEqual(clean.returncode, 0, clean.stderr)
             self.assertFalse((block / "masks").exists() or (block / "masks").is_symlink())

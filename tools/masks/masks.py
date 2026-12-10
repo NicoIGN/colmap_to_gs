@@ -460,8 +460,8 @@ def read_ternary_codes(path, height, width):
         codes = np.asarray(mask.convert("L")).copy()
     if codes.max(initial=0) > 2:
         raise ValueError(
-            f"Masque TRAIN_MASKS_DIR : valeurs au-delà de 2 (attendu 0 vide, 1 garder, 2 ignorer ; "
-            f"les masques 0/255 doivent être convertis) : {path}"
+            f"Masque ternaire : valeurs au-delà de 2 (attendu 0 vide, 1 garder, 2 ignorer ; "
+            f"les masques 0/255 de TRAIN_MASKS_DIR doivent être convertis) : {path}"
         )
     return codes
 
@@ -511,12 +511,33 @@ def write_ternary_train_masks(images, empty_dir, ignore_dir, image_mask, mask_se
 
 def prepare_ternary_train(images, output, selected):
     groups = train_groups()
+    existing = output / "train_masks_ternary"
+    report = read_report(existing / "masks.json") or {}
+    recorded = report.get("settings", {})
+    if recorded and (recorded.get("ignore_labels") != groups["ignore"]
+                     or recorded.get("empty_labels") != groups["empty"]):
+        raise ValueError(f"Labels de masques modifiés : {existing}. Sauvegarder ce dossier ou choisir un nouvel OUTPUT_DIR.")
+    from PIL import Image
+    image_mask, mask_settings = None, None
+    if os.environ.get("IMAGE_MASK"):
+        image_mask, mask_settings = load_image_mask(os.environ["IMAGE_MASK"])
+        validate_image_mask(images, list_images(images), image_mask)
+    edge = int(edge_value()) if edge_value() else None
+    external = selected.get("external_dir")
+    expected = {"encoding": "ternary", "ignore_labels": groups["ignore"], "empty_labels": groups["empty"],
+                "image_mask": mask_settings, "edge_value": edge, "external_dir": external}
+    if recorded:
+        for name in list_images(images):
+            with Image.open(images / name) as image:
+                read_ternary_codes(existing / (name + ".png"), image.height, image.width)
+    if recorded == expected and report.get("input_digest") == input_digest(images):
+        print(f"[masques] Masques ternaires complets réutilisés : {existing}", flush=True)
+        return
     auto_dilate = os.environ.get("TRAIN_MASKS_DILATE", "auto") == "auto"
     base = {key: value for key, value in selected.items() if key not in ("image_mask", "requested_policy")}
     sources = {}
     base_dir = None
     sam_codes = None
-    external = selected.get("external_dir")
     if external:
         base_dir = Path(external)
         if not base_dir.is_dir():
@@ -530,10 +551,10 @@ def prepare_ternary_train(images, output, selected):
         directory = output / "train_masks_sam"
         dilate = 0.002 if auto_dilate else base["dilate"]
         settings = dict(base, labels=groups["ignore"], feature_labels=groups["empty"], dilate=dilate)
-        recorded = read_report(directory / "masks.json") or {}
-        if recorded.get("settings", {}).get("labels") != groups["ignore"] or \
-                recorded.get("settings", {}).get("feature_labels") != groups["empty"] or \
-                recorded.get("input_digest") != input_digest(images) or recorded.get("status") != "complete":
+        sam_report = read_report(directory / "masks.json") or {}
+        if sam_report.get("settings", {}).get("labels") != groups["ignore"] or \
+                sam_report.get("settings", {}).get("feature_labels") != groups["empty"] or \
+                sam_report.get("input_digest") != input_digest(images) or sam_report.get("status") != "complete":
             if directory.exists():
                 shutil.rmtree(directory)
             generate(settings, images, directory)
@@ -548,14 +569,9 @@ def prepare_ternary_train(images, output, selected):
                 dilate = base["dilate"]
             prepare_policy(dict(base, labels=groups[group], dilate=dilate), images, directory)
             sources[group] = directory
-    image_mask, mask_settings = None, None
-    if os.environ.get("IMAGE_MASK"):
-        image_mask, mask_settings = load_image_mask(os.environ["IMAGE_MASK"])
-        validate_image_mask(images, list_images(images), image_mask)
-    edge = int(edge_value()) if edge_value() else None
     write_ternary_train_masks(images, sources.get("empty"), sources.get("ignore"),
                               image_mask, mask_settings, groups, edge, base_dir or sam_codes,
-                              external_dir=external if base_dir else None)
+                              external_dir=external)
 
 
 def prepare(policy_only=None, perspective=False):

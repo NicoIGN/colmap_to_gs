@@ -32,7 +32,7 @@ for suffix in BACKEND PYTHON MODEL SPIRULA_MODEL CONFIDENCE MAX_FRACTION DEVICE;
   printf -v "$sfm_name" '%s' "${!sfm_name:-${!train_name}}"
 done
 SFM_MASKS_LABELS="${SFM_MASKS_LABELS:-$(printf '%s,%s' "$TRAIN_MASKS_IGNORE_LABELS" "$TRAIN_MASKS_EMPTY_LABELS" |
-  tr ',' '\n' | sed '/^[[:space:]]*$/d' | paste -sd, -)}"
+  tr ',' '\n' | sed '/^[[:space:]]*$/d' | awk '!seen[$0]++' | paste -sd, -)}"
 export SFM_MASKS_LABELS
 mode=all
 block_index=""

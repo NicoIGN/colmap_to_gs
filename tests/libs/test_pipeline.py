@@ -40,8 +40,10 @@ class ImagesPipelineTest(unittest.TestCase):
         self.assertIn("--masks", sfm)
         train = next(command for command in commands if command[:2] == ["spirula", "train"])
         self.assertEqual(train[train.index("--load-masks") + 1], "1")
-        with Image.open(self.output / "train_masks/root.jpg.png") as mask:
-            self.assertEqual(mask.getpixel((0, 0)), 0)
+        self.assertEqual(train[train.index("--mask-encoding") + 1], "ternary")
+        with Image.open(self.output / "train_masks_ternary/root.jpg.png") as mask:
+            self.assertEqual(mask.getpixel((0, 0)), 2)
+            self.assertEqual(mask.getpixel((1, 0)), 1)
 
     def test_bbox_requires_georeferencing_and_valid_bounds(self):
         original = self.config.read_text()
@@ -185,7 +187,8 @@ if name == "generate_masks.py":
         target = output / (relative + ".png")
         target.parent.mkdir(parents=True, exist_ok=True)
         with Image.open(source / relative) as image:
-            Image.new("L", image.size, 255).save(target)
+            # Single-pass Spirula output with feature labels is ternary (0 empty, 1 keep, 2 ignore).
+            Image.new("L", image.size, 1 if "--feature-labels" in args else 255).save(target)
     (output / "masks.json").write_text(json.dumps({
         "status": "complete", "settings": {"labels": get("--labels")}, "images": names}))
 elif name == "georef_colmap_from_gpx.py":
@@ -326,7 +329,7 @@ else:
     data = Path(get("--data"))
     if os.environ["TRAIN_MASKS"] == "on" or os.environ.get("IMAGE_MASK"):
         assert get("--mask-encoding") == "ternary"
-        expected = "train_masks"
+        expected = "train_masks_ternary"
         assert (data / "masks").resolve() == (Path(os.environ["OUTPUT_DIR"]) / expected).resolve()
     else:
         assert get("--load-masks") == "0"
@@ -595,10 +598,6 @@ if "--wait" in args:
         self.assertFalse((self.output / "inputs.json").exists())
         self.assertFalse(self.events.exists())
 
-    def test_nerfstudio_empty_mask_mode_is_not_silently_changed(self):
-        self.append("TRAIN_BACKEND=nerfstudio\nTRAIN_MASKS_BACKEND=segmentation")
-        self.assertFalse((self.output / "inputs.json").exists())
-
     def test_nerfstudio_prepares_semantic_train_masks_and_independent_native_sfm_masks(self):
         semantic_model = self.root / "mask2former"
         semantic_model.mkdir()
@@ -738,7 +737,7 @@ if "--wait" in args:
         self.env.pop("TEST_FAIL_TOOL")
         self.events.unlink(missing_ok=True)
         (self.output / "inputs.json").unlink(missing_ok=True)
-        masks = self.output / "train_masks"
+        masks = self.output / "train_masks_ternary"
         sparse = self.output / "sfm/sparse/0"
         shutil.rmtree(sparse)
         sparse.mkdir(parents=True)
@@ -761,7 +760,7 @@ if "--wait" in args:
         self.assertEqual(sum(cmd[:2] == ["spirula", "sfm"] for cmd in commands), 1)
         self.assertTrue((self.output / "scene.splat").is_file())
         self.assertTrue((self.output / "inputs.json").is_file())
-        adopted_masks = json.loads((self.output / "train_masks/masks.json").read_text())
+        adopted_masks = json.loads((self.output / "train_masks_ternary/masks.json").read_text())
         self.assertEqual(adopted_masks["status"], "complete")
         before = len(commands)
         self.assert_ok(self.run_pipeline("--phase", "prepare"))
@@ -820,7 +819,7 @@ if "--wait" in args:
         retained = [
             self.output / "sfm/sparse/0/points3D.bin",
             self.output / "georef/0/points3D.bin",
-            self.output / "train_masks/root.jpg.png",
+            self.output / "train_masks_ternary/root.jpg.png",
         ]
         stamps = {path: (path.stat().st_mtime_ns, path.read_bytes()) for path in retained}
         # Simulate the old workspace signature which included partition settings.
@@ -1198,9 +1197,9 @@ if "--wait" in args:
                 self.append(f'SFM_MASKS="{sfm}"\nTRAIN_MASKS="{train}"\nOUTPUT_DIR="{output}"')
                 self.assert_ok(self.run_pipeline())
                 self.assertTrue((output / "scene.splat").is_file())
-                self.assertEqual((output / "train_masks").exists(), train == "on")
+                self.assertEqual((output / "train_masks_ternary").exists(), train == "on")
                 self.assertEqual((output / "feature_masks").exists(), sfm == "on")
-                self.assertEqual((output / "train_masks").exists(), train == "on" and sfm == "off")
+                self.assertEqual((output / "train_masks_ternary").exists(), train == "on" and sfm == "off")
 
     def test_prefixed_policies_are_independent_local_and_slurm(self):
         self.append('SFM_MASKS_LABELS="sky"\nSPIRULA_DEVICE="NVIDIA A40"\n'
@@ -1216,7 +1215,7 @@ if "--wait" in args:
                 generated = [cmd for cmd in commands if cmd[0] == "generate_masks.py"]
                 self.assertEqual(len(generated), 2)
                 self.assertTrue((output / "feature_masks/masks.json").exists())
-                self.assertTrue((output / "train_masks/masks.json").exists())
+                self.assertTrue((output / "train_masks_ternary/masks.json").exists())
                 sfm = next(cmd for cmd in commands if cmd[:2] == ["spirula", "sfm"])
                 self.assertEqual(sfm[sfm.index("--masks") + 1], str(output / "feature_masks"))
                 self.assertTrue((output / "scene.splat").is_file())
@@ -1227,15 +1226,15 @@ if "--wait" in args:
         self.assert_ok(self.run_pipeline("--phase", "prepare"))
         generated = [cmd for cmd in self.commands() if cmd[0] == "generate_masks.py"]
         self.assertEqual(len(generated), 1)
-        self.assertTrue((self.output / "train_masks/masks.json").exists())
+        self.assertTrue((self.output / "train_masks_ternary/masks.json").exists())
 
     def test_external_mask_changes_identify_file_and_metadata_or_content(self):
         self.assert_ok(self.run_pipeline("--phase", "prepare"))
-        source_masks = self.output / "train_masks"
+        source_masks = self.output / "feature_masks"
         self.output = self.root / "external-mask-diagnostics"
         self.append(
             f'OUTPUT_DIR="{self.output}"\n'
-            f'SFM_MASKS_DIR="{source_masks}"\nTRAIN_MASKS_DIR="{source_masks}"'
+            f'SFM_MASKS_DIR="{source_masks}"'
         )
         self.assert_ok(self.run_pipeline("--phase", "prepare"))
         (self.output / "sparse_clean").mkdir()
@@ -1254,23 +1253,24 @@ if "--wait" in args:
     def test_external_masks_are_reused_for_new_sfm_workspace(self):
         self.append('SFM_MASKS_LABELS="sky"\nTRAIN_MASKS_EMPTY_LABELS="sky"')
         self.assert_ok(self.run_pipeline("--phase", "prepare"))
-        source_masks = self.output / "train_masks"
+        source_masks = self.output / "feature_masks"
         new_output = self.root / "new-sfm-output"
         self.append(
             f'OUTPUT_DIR="{new_output}"\n'
-            f'SFM_MASKS_DIR="{source_masks}"\nTRAIN_MASKS_DIR="{source_masks}"\n'
+            f'SFM_MASKS_DIR="{source_masks}"\n'
             'NUM_CPUS="8"'
         )
         before = len(self.commands())
         self.assert_ok(self.run_pipeline("--phase", "prepare"))
         commands = self.commands()[before:]
-        self.assertFalse(any(command[0] == "generate_masks.py" for command in commands))
-        self.assertTrue((new_output / "train_masks").is_dir())
-        self.assertFalse((new_output / "train_masks").is_symlink())
-        self.assertTrue(any((new_output / "train_masks").iterdir()))
+        self.assertFalse(any(command[0] == "generate_masks.py" and
+                             command[command.index("--output") + 1].endswith("feature_masks")
+                             for command in commands))
+        self.assertTrue((new_output / "feature_masks").is_dir())
+        self.assertFalse((new_output / "feature_masks").is_symlink())
+        self.assertTrue(any((new_output / "feature_masks").iterdir()))
         sfm = next(command for command in commands if command[:2] == ["spirula", "sfm"])
         self.assertEqual(sfm[sfm.index("--masks") + 1], str(new_output / "feature_masks"))
-        self.assertTrue((new_output / "feature_masks").is_symlink())
         self.assertEqual(sfm[sfm.index("--threads") + 1], "8")
 
     def test_segmentation_backend_reuses_panoramax_variables(self):
