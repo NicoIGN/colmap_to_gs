@@ -313,6 +313,25 @@ class TernaryTrainMasksTests(unittest.TestCase):
         self.assertEqual(self.write(None, None, False, edge=0),
                          [[2, 1, 2, 1], [1, 2, 1, 1]])
 
+    def test_external_ternary_dir_is_base_and_image_mask_overrides(self):
+        import numpy as np
+        ext = self.root / "ext"
+        ext.mkdir()
+        Image.fromarray(np.array([[0, 1, 2, 1], [1, 0, 1, 1]], np.uint8)).save(ext / "photo.png.png")
+        mask_array, settings = prepare_masks.load_image_mask(self.fixed)
+        prepare_masks.write_ternary_train_masks(self.images, None, None, mask_array, settings,
+                                                {"ignore": [], "empty": []}, None, ext)
+        self.assertEqual(self.codes(self.root / "train_masks_ternary"), [[0, 1, 2, 2], [1, 0, 1, 1]])
+
+    def test_external_dir_rejects_grayscale_values(self):
+        import numpy as np
+        ext = self.root / "ext"
+        ext.mkdir()
+        Image.fromarray(np.array([[0, 255, 0, 255], [255, 0, 255, 255]], np.uint8)).save(ext / "photo.png.png")
+        with self.assertRaisesRegex(ValueError, "au-delà de 2"):
+            prepare_masks.write_ternary_train_masks(self.images, None, None, None, None,
+                                                    {"ignore": [], "empty": []}, None, ext)
+
     def test_training_without_sam_writes_image_mask_codes_only(self):
         prepare_masks.prepare()
         self.assertEqual(self.codes(self.root / "train_masks_ternary"), [[1, 1, 1, 2], [1, 1, 1, 1]])

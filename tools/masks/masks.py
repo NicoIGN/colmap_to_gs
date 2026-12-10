@@ -446,11 +446,31 @@ def prepare_policy(settings, images, directory):
     record_inputs(directory, digest)
 
 
-def write_ternary_train_masks(images, empty_dir, ignore_dir, image_mask, mask_settings, groups, edge):
+def read_ternary_codes(path, height, width):
+    import numpy as np
+    from PIL import Image
+
+    if not path.is_file():
+        raise ValueError(f"Masque ternaire absent : {path}")
+    with Image.open(path) as mask:
+        if mask.size != (width, height):
+            raise ValueError(f"Masque ternaire aux dimensions incompatibles avec l'image : {path}")
+        codes = np.asarray(mask.convert("L")).copy()
+    if codes.max(initial=0) > 2:
+        raise ValueError(
+            f"Masque TRAIN_MASKS_DIR : valeurs au-delà de 2 (attendu 0 vide, 1 garder, 2 ignorer ; "
+            f"les masques 0/255 doivent être convertis) : {path}"
+        )
+    return codes
+
+
+def write_ternary_train_masks(images, empty_dir, ignore_dir, image_mask, mask_settings, groups, edge,
+                              base_dir=None):
     """Write ternary training masks: 1 keep, 0 empty, 2 ignore.
 
     Priority: ignore (IMAGE_MASK and border pixels, then SAM ignore labels) over empty (SAM empty labels) over keep.
     empty_dir and ignore_dir are SAM mask folders (0 = labelled); None when the group has no labels.
+    base_dir, when set, is a folder of ready ternary masks used instead of keep everywhere.
     """
     import numpy as np
     from PIL import Image
@@ -459,7 +479,10 @@ def write_ternary_train_masks(images, empty_dir, ignore_dir, image_mask, mask_se
     output.mkdir(parents=True, exist_ok=True)
     for name in list_images(images):
         with Image.open(images / name) as image:
-            codes = np.ones((image.height, image.width), np.uint8)
+            height, width = image.height, image.width
+            codes = np.ones((height, width), np.uint8)
+        if base_dir is not None:
+            codes = read_ternary_codes(base_dir / (name + ".png"), height, width)
         if empty_dir is not None:
             with Image.open(empty_dir / (name + ".png")) as sam:
                 codes[np.asarray(sam.convert("L")) == 0] = 0
@@ -478,21 +501,27 @@ def write_ternary_train_masks(images, empty_dir, ignore_dir, image_mask, mask_se
         "status": "complete",
         "settings": {"encoding": "ternary", "ignore_labels": groups["ignore"],
                      "empty_labels": groups["empty"], "image_mask": mask_settings,
-                     "edge_value": edge},
+                     "edge_value": edge, "external_dir": str(base_dir) if base_dir else None},
         "input_digest": input_digest(images),
         "validation": "PNG monochrome, codes 1 keep, 0 empty, 2 ignore",
     })
 
 
 def prepare_ternary_train(images, output, selected):
-    if selected.get("external_dir"):
-        raise ValueError("TRAIN_MASKS_DIR n'est pas compatible avec TRAIN_BACKEND=spirula : "
-                         "les labels ignore/empty sont calculés par SAM.")
     groups = train_groups()
     auto_dilate = os.environ.get("TRAIN_MASKS_DILATE", "auto") == "auto"
     base = {key: value for key, value in selected.items() if key not in ("image_mask", "requested_policy")}
     sources = {}
-    if enabled(os.environ.get("TRAIN_MASKS", "off")):
+    base_dir = None
+    external = selected.get("external_dir")
+    if external:
+        base_dir = Path(external)
+        if not base_dir.is_dir():
+            raise ValueError(f"TRAIN_MASKS_DIR introuvable : {base_dir}")
+        if groups["ignore"] or groups["empty"]:
+            print("[AVERTISSEMENT] TRAIN_MASKS_DIR fourni : les labels SAM ignore/empty ne sont pas recalculés.",
+                  flush=True)
+    elif enabled(os.environ.get("TRAIN_MASKS", "off")):
         for group, dilate in (("ignore", 0.002), ("empty", 0.0)):
             if not groups[group]:
                 continue
@@ -507,7 +536,7 @@ def prepare_ternary_train(images, output, selected):
         validate_image_mask(images, list_images(images), image_mask)
     edge = int(edge_value()) if edge_value() else None
     write_ternary_train_masks(images, sources.get("empty"), sources.get("ignore"),
-                              image_mask, mask_settings, groups, edge)
+                              image_mask, mask_settings, groups, edge, base_dir)
 
 
 def prepare(policy_only=None, perspective=False):
@@ -583,6 +612,8 @@ def check(output, settings, perspective):
         if report.get("status") != "complete":
             raise ValueError(f"Masques ternaires incomplets : {directory}")
         recorded = report.get("settings", {})
+        if recorded.get("external_dir") != (settings["TRAIN_MASKS"] or {}).get("external_dir"):
+            raise ValueError(f"TRAIN_MASKS_DIR modifié : {directory}")
         if recorded.get("edge_value") != (int(edge_value()) if edge_value() else None):
             raise ValueError(f"AUTODETECT_EDGE_MASK_VALUE modifié : {directory}")
         if recorded.get("ignore_labels") != train_groups()["ignore"] or \

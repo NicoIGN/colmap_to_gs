@@ -242,7 +242,7 @@ load_config() {
     ""|0|255) ;;
     *) config_error "AUTODETECT_EDGE_MASK_VALUE doit être vide, 0 ou 255." ;;
   esac
-  if [[ "$TRAIN_MASKS" == on ]]; then
+  if [[ "$TRAIN_MASKS" == on && -z "$TRAIN_MASKS_DIR" ]]; then
     [[ -n "$(printf '%s' "$TRAIN_MASKS_IGNORE_LABELS$TRAIN_MASKS_EMPTY_LABELS" | tr -d ',[:space:]')" ]] ||
       config_error "TRAIN_MASKS_IGNORE_LABELS ou TRAIN_MASKS_EMPTY_LABELS doit contenir au moins un label."
     local ignore_label empty_label

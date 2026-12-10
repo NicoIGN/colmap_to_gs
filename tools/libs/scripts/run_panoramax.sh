@@ -227,7 +227,7 @@ if [[ "$TRAIN_MASKS" == on ]]; then
     segmentation|spirula) ;;
     *) die "TRAIN_MASKS_BACKEND doit être segmentation ou spirula." ;;
   esac
-  if [[ -z "$(printf '%s' "$TRAIN_MASKS_IGNORE_LABELS$TRAIN_MASKS_EMPTY_LABELS" | tr -d ',[:space:]')" ]]; then
+  if [[ -z "${TRAIN_MASKS_DIR:-}" && -z "$(printf '%s' "$TRAIN_MASKS_IGNORE_LABELS$TRAIN_MASKS_EMPTY_LABELS" | tr -d ',[:space:]')" ]]; then
     die "TRAIN_MASKS_IGNORE_LABELS ou TRAIN_MASKS_EMPTY_LABELS doit contenir au moins un label."
   fi
   [[ "$TRAIN_MASKS_DILATE" == auto || "$TRAIN_MASKS_DILATE" =~ ^[0-9]+([.][0-9]+)?$ ]] ||
