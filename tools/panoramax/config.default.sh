@@ -43,7 +43,7 @@ PANORAMAX_FILTERS=""
 
 # Défaut : false. true = SfM multi-caméras : toutes les tailles d'images sont
 # gardées et chaque taille devient une caméra (sous-dossier LxH/). La focale
-# n'est pas transmise à Spirula ; il estime chaque caméra.
+# n'est pas transmise à Spirula ; il estime chaque caméra. Valeurs : true | false.
 PANORAMAX_MULTI_CAM="false"
 
 # Défaut : false. Valeurs : true|false (alias 1|0, yes|no, on|off).

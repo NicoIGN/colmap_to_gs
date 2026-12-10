@@ -37,7 +37,9 @@ PYTHON_BIN="python3"
 # Les changements connus d'images/paramètres restent refusés.
 # Laisser false normalement ; même variable pour le local et Slurm.
 PIPELINE_RESUME="${PIPELINE_RESUME:-false}"
-REMOVE_LOCKS="${REMOVE_LOCKS:-false}" # Forcer seulement après arrêt des anciens calculs.
+# Valeurs : true | false. Forcer seulement après arrêt des anciens calculs.
+REMOVE_LOCKS="${REMOVE_LOCKS:-false}"
+# Valeurs : true | false.
 # Après export réussi : supprimer les intermédiaires propres au calcul.
 # Conserver résultats, logs, entrées, téléchargements et ressources partagées.
 PIPELINE_CLEANUP_ON_SUCCESS="false"
@@ -59,6 +61,7 @@ NUM_GPUS="1"
 # Moteur d'entraînement, indépendant du producteur COLMAP.
 TRAIN_BACKEND="spirula"              # spirula | nerfstudio
 
+# Valeurs : true | false.
 # true UNIQUEMENT après lecture et acceptation des conditions SAM 3 Meta.
 # false par défaut : aucune acceptation automatique implicite.
 MASKS_ACCEPT_LICENSE="false"

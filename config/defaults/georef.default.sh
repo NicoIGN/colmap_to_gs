@@ -24,6 +24,8 @@ GEOREF_GPX_FILE=""
 # Images ordonnées par _fXXXXX (ex. paris9_f002160.jpg), sans FPS ni horodatage.
 # Nécessite >= 6 indices de frame distincts dans une trajectoire exploitable.
 GEOREF_VIEW_PREFIX=""
+# Valeurs : true | false. Géoréférencer depuis les coordonnées EXIF GPS si présentes et si aucun GPX n'est donné.
+GEOREF_FROM_EXIF="true"
 # CRS commun à BBOX, GRID_BBOX et au géoréférencement : 2154, epsg:2154 ou EPSG:2154 (normalisé en EPSG:2154).
 # Origine projetée dans le rapport, PAS celui des coordonnées splat.
 # Les splats restent en ENU local, pas en grandes coordonnées Lambert-93.

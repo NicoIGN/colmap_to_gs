@@ -13,6 +13,7 @@
 TRAIN_NUM_ITER="30000"   # PAR BLOC, pas réparti entre les blocs
 
 # --- TRAIN_BACKEND=spirula uniquement ---
+# Valeurs : 3dgs | 360-camera | in-the-wild | centered-object | hdr | synthetic | meshing.
 TRAIN_SP_PRESET="3dgs"
 # Macro Spirula (--quality) : règle le budget de splats et la durée, pas la résolution.
 # low : 200 k splats, 15 000 itérations ; medium : 1 M, 30 000 ;
