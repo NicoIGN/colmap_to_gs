@@ -284,7 +284,8 @@ case "$mask_encoding" in
   *) die "--mask-encoding attend grayscale ou ternary" ;;
 esac
 if [[ "$mask_encoding" == ternary ]]; then
-  "$spirula_bin" train --help 2>&1 | grep -q -- '--mask-encoding' ||
+  help_all="$("$spirula_bin" train --help-all 2>&1 || true)"
+  [[ "$help_all" == *"--mask-encoding"* ]] ||
     die "Spirula ne prend pas --mask-encoding : installer le correctif install/spirula/patch (TRAIN_MASK_ENCODING=ternary)."
 fi
 if [[ -n "$masks_dir" ]]; then
