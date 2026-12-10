@@ -1,4 +1,4 @@
-From 5cd62ff0e7944c5e3ae97a130f8428c9e384d6a6 Mon Sep 17 00:00:00 2001
+From 05377fab158ca2042df33f6e32ed79ef512d8f7d Mon Sep 17 00:00:00 2001
 From: NicoIGN <8655301+NicoIGN@users.noreply.github.com>
 Date: Thu, 10 Dec 2026 20:25:32 +0000
 Subject: [PATCH] Accept ternary training masks (codes 0 empty, 1 keep, 2
@@ -7,13 +7,13 @@ Subject: [PATCH] Accept ternary training masks (codes 0 empty, 1 keep, 2
 ---
  src/app/TrainerCore.cpp            |  3 ++-
  src/config/TrainConfig.h           |  1 +
- src/data/DataManager.cpp           | 30 ++++++++++++++++++++-----
+ src/data/DataManager.cpp           | 32 +++++++++++++++++++++-----
  src/data/DataManager.h             |  4 ++++
  src/data/ScenePartition.cpp        | 17 +++++++++++---
  src/data/ScenePartition.h          |  3 ++-
  src/data/tests/alpha_mask_test.cpp | 36 +++++++++++++++++++++++++++++-
  src/i18n/catalog/TrainFields.h     |  4 ++++
- 8 files changed, 86 insertions(+), 12 deletions(-)
+ 8 files changed, 88 insertions(+), 12 deletions(-)
 
 diff --git a/src/app/TrainerCore.cpp b/src/app/TrainerCore.cpp
 index 1b9a4c3a..1d001c05 100644
@@ -49,10 +49,10 @@ index 11c5ad61..16e46c3f 100644
      X(std::optional<bool>, apply_loss_for_mask, std::nullopt, "dataset", "basic", "") \
      X(std::optional<bool>, preserve_background, std::nullopt, "dataset", "basic", "") \
 diff --git a/src/data/DataManager.cpp b/src/data/DataManager.cpp
-index f08023c4..63d7e047 100644
+index f08023c4..7e9bbfca 100644
 --- a/src/data/DataManager.cpp
 +++ b/src/data/DataManager.cpp
-@@ -533,17 +533,34 @@ void decode_mask_into(const std::string& path,
+@@ -533,17 +533,36 @@ void decode_mask_into(const std::string& path,
                        float boundary_offset_frac,
                        uint8_t* dst,
                        int turns_cw = 0,
@@ -81,7 +81,9 @@ index f08023c4..63d7e047 100644
 +        if (v > 2) {
 +            stbi_image_free(img);
 +            throw std::runtime_error(
-+                "ternary mask holds values above 2 (" + path + ")"
++                "ternary mask holds value " + std::to_string(v) +
++                ", expected 0, 1 or 2 (0 empty, 1 keep, 2 ignore). "
++                "For 0/255 masks use --mask-encoding grayscale: " + path
 +            );
 +        }
 +
@@ -91,7 +93,7 @@ index f08023c4..63d7e047 100644
      }
  
      const stbi_uc* src = img;
-@@ -1473,13 +1490,14 @@ void DataManagerImpl::decode_mask_classes(int64_t i, int dst_h, int dst_w,
+@@ -1473,13 +1492,14 @@ void DataManagerImpl::decode_mask_classes(int64_t i, int dst_h, int dst_w,
      if (!alpha_mask(i)) {
          if (file.empty()) std::memset(dst, 1, (size_t)dst_h * dst_w);
          else decode_mask_into(file, dst_h, dst_w, _cfg.flip_mask,
