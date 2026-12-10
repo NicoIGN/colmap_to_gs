@@ -1,6 +1,8 @@
 import contextlib
 import io
 import json
+import math
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -199,6 +201,41 @@ class GeorefPositionsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "décalé de 1.00 m"):
             run(sparse, output, self.write_positions(self.target), 2154, 20.0)
         self.assertFalse(output.exists())
+
+    @unittest.skipUnless(shutil.which("colmap"), "binaire colmap absent")
+    def test_image_orientation_fixes_tilted_sfm_on_straight_street(self):
+        n = 120
+        rng = np.random.default_rng(7)
+        truth = np.c_[np.linspace(0, 800, n), rng.normal(0, 0.2, n), rng.normal(0, 0.1, n)]
+        c, s_ = math.cos(math.radians(3)), math.sin(math.radians(3))
+        tilt = np.array([[c, 0, s_], [0, 1, 0], [-s_, 0, c]])
+        sfm = (tilt @ truth.T).T
+        images = self.root / "images"
+        images.mkdir()
+        for i in range(n):
+            (images / f"p{i}.jpg").write_bytes(b"")
+        positions = self.root / "positions_street.txt"
+        positions.write_text("# origin_lat 48.0\n# origin_lon 2.0\n# origin_alt 100\n" + "".join(
+            f"p{i}.jpg {x:.4f} {y:.4f} {z:.4f}\n" for i, (x, y, z) in enumerate(truth + rng.normal(0, 0.3, truth.shape))))
+        down, east = tilt @ np.array([0, 0, -1.0]), tilt @ np.array([0, 1.0, 0])
+        rotation = np.vstack([east, down, np.cross(east, down)])
+        camera = pycolmap.Camera(model="PINHOLE", width=16, height=16, params=[8, 8, 8, 8], camera_id=1)
+        model = pycolmap.Reconstruction()
+        model.add_camera_with_trivial_rig(camera)
+        for i, center in enumerate(sfm):
+            image = pycolmap.Image(name=f"p{i}.jpg", camera_id=1, image_id=i + 1, keypoints=np.array([[8., 8.]]))
+            model.add_image_with_trivial_frame(image, pycolmap.Rigid3d(pycolmap.Rotation3d(rotation), -rotation @ center))
+        sparse = self.root / "sparse_tilted"
+        sparse.mkdir()
+        model.write(str(sparse))
+        output = self.root / "georef_oriented"
+        with contextlib.redirect_stdout(io.StringIO()):
+            run(sparse, output, positions, 2154, 20.0, mode="align", vertical_method="image-orientation",
+                colmap_bin="colmap", image_dir=images)
+        aligned = pycolmap.Reconstruction(str(output))
+        by_name = {image.name: image for image in aligned.images.values()}
+        centers = np.array([by_name[f"p{i}.jpg"].projection_center() for i in range(n)])
+        self.assertLess(float(np.median(np.linalg.norm(centers - truth, axis=1))), 0.5)
 
     def test_scale_check_flags_non_metric_sfm(self):
         rng = np.random.default_rng(5)
