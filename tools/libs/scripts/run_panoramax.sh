@@ -26,11 +26,14 @@ TRAIN_MASKS_EMPTY_LABELS="${TRAIN_MASKS_EMPTY_LABELS-sky}"
 TRAIN_MASKS_IGNORE_LABELS="${TRAIN_MASKS_IGNORE_LABELS-}"
 export IMAGE_MASK SFM_MASKS TRAIN_MASKS TRAIN_BACKEND AUTODETECT_EDGE_MASK_VALUE TRAIN_MASKS_IGNORE_LABELS TRAIN_MASKS_EMPTY_LABELS
 # SfM settings inherit generation settings, not the training loss mode.
-for suffix in BACKEND PYTHON MODEL SPIRULA_MODEL LABELS CONFIDENCE MAX_FRACTION DEVICE; do
+for suffix in BACKEND PYTHON MODEL SPIRULA_MODEL CONFIDENCE MAX_FRACTION DEVICE; do
   sfm_name="SFM_MASKS_$suffix"
   train_name="TRAIN_MASKS_$suffix"
   printf -v "$sfm_name" '%s' "${!sfm_name:-${!train_name}}"
 done
+SFM_MASKS_LABELS="${SFM_MASKS_LABELS:-$(printf '%s,%s' "$TRAIN_MASKS_IGNORE_LABELS" "$TRAIN_MASKS_EMPTY_LABELS" |
+  tr ',' '\n' | sed '/^[[:space:]]*$/d' | paste -sd, -)}"
+export SFM_MASKS_LABELS
 mode=all
 block_index=""
 
@@ -605,9 +608,7 @@ for ((index = first_index; index < last_index; index++)); do
     [[ -z "$TRAIN_SP_STEPS_PER_SAVE" ]] || block_args+=(--steps-per-save "$TRAIN_SP_STEPS_PER_SAVE")
     printf '[pipeline] Ajout de splats jusqu’au pas %s sur %s.\n' "$((growth_stop < TRAIN_NUM_ITER ? growth_stop : TRAIN_NUM_ITER))" "$TRAIN_NUM_ITER"
   fi
-  if [[ "${TRAIN_BACKEND:-spirula}" == spirula ]]; then
-    block_args+=(--masks-dir "$MASKS_DIR")
-  elif [[ "$TRAIN_MASKS" == on || -n "$IMAGE_MASK" ]]; then
+  if [[ "$TRAIN_MASKS" == on || -n "$IMAGE_MASK" || -n "$AUTODETECT_EDGE_MASK_VALUE" ]]; then
     block_args+=(--masks-dir "$MASKS_DIR")
   fi
   [[ "$TRAIN_CLEAN" != true ]] || block_args+=(--clean)

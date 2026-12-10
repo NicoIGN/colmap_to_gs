@@ -284,7 +284,7 @@ class SpirulaSegmenter:
              "--mask-mode", "image", "--remove-prompted", "--dilate-ratio", "0",
              "--threshold", str(self.args.confidence),
              "--device", self.device]
-        if self.args.feature_labels:
+        if getattr(self.args, "feature_labels", ""):
             command += ["--feature-text", "; ".join(parse_labels(self.args.feature_labels))]
         if self.args.accept_spirula_license:
             command += ["--accept-license", "sam3=yes"]
@@ -611,7 +611,7 @@ def mask_one(segmenter, source, label_ids, args):
     if isinstance(segmenter, SpirulaSegmenter):
         keep, stats = spirula_keep(source, segmenter.paths[str(source)],
                                    args.dilate_fraction, args.max_masked_fraction,
-                                   bool(args.feature_labels))
+                                   bool(getattr(args, "feature_labels", "")))
         if args.verbose:
             # Spirula SAM returns one union mask for all text prompts, not class IDs.
             label_map = np.where(keep == 0, 1, 0).astype(np.uint16)
@@ -688,7 +688,7 @@ def run(args, segmenter=None):
         "model": str(Path(args.model).resolve()),
         "model_fingerprint": model_fingerprint(args.model),
         "labels": labels,
-        "feature_labels": args.feature_labels,
+        "feature_labels": getattr(args, "feature_labels", ""),
         "label_ids": label_ids,
         "label_names": [segmenter.id2label[i] for i in label_ids],
         "confidence": args.confidence,
@@ -752,7 +752,7 @@ def run(args, segmenter=None):
             pool = ProcessPoolExecutor(max_workers=segmenter.jobs)
             computed = pool.map(spirula_keep_task, [
                 (images_dir / name, segmenter.paths[str(images_dir / name)],
-                 args.dilate_fraction, args.max_masked_fraction, bool(args.feature_labels))
+                 args.dilate_fraction, args.max_masked_fraction, bool(getattr(args, "feature_labels", "")))
                 for name in todo], chunksize=4)
         for index, name in enumerate(images, 1):
             path = target / (name + ".png")

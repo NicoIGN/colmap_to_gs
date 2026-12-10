@@ -328,9 +328,10 @@ load_config() {
       model_key="${prefix}_MODEL"
       [[ -d "${!model_key}" ]] || config_error "$model_key doit être un modèle local."
     fi
-    name="${prefix}_LABELS"
-    [[ -n "$(printf '%s' "${!name}" | tr -d ',[:space:]')" ]] ||
-      config_error "$name doit contenir au moins un label."
+    if [[ "$prefix" == SFM_MASKS ]]; then
+      [[ -n "$(printf '%s' "$SFM_MASKS_LABELS" | tr -d ',[:space:]')" ]] ||
+        config_error "SFM_MASKS_LABELS doit contenir au moins un label."
+    fi
     for suffix in CONFIDENCE DILATE MAX_FRACTION; do
       name="${prefix}_$suffix"
       if [[ "$suffix" == DILATE && "${!name}" == auto ]]; then continue; fi

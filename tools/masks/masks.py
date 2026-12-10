@@ -72,7 +72,7 @@ def train_groups():
     env = os.environ
     return {
         "ignore": label_list(env.get("TRAIN_MASKS_IGNORE_LABELS", "")),
-        "empty": label_list(env.get("TRAIN_MASKS_EMPTY_LABELS", "")),
+        "empty": label_list(env.get("TRAIN_MASKS_EMPTY_LABELS", "sky")),
     }
 
 

@@ -163,8 +163,11 @@ if name == "generate_masks.py":
     from PIL import Image
     source, output = Path(get("--images")), Path(get("--output"))
     prefix = "SFM_MASKS" if output.name == "feature_masks" else "TRAIN_MASKS"
-    expected_labels = ",".join(sorted(os.environ[prefix + "_LABELS"].split(",")))
-    assert get("--labels") == expected_labels
+    if prefix == "SFM_MASKS":
+        assert get("--labels") == ",".join(sorted(os.environ["SFM_MASKS_LABELS"].split(",")))
+    else:
+        groups = {os.environ.get("TRAIN_MASKS_IGNORE_LABELS", ""), os.environ.get("TRAIN_MASKS_EMPTY_LABELS", "sky")}
+        assert set(get("--labels").split(",")) <= set(",".join(groups).split(","))
     assert get("--backend") == os.environ[prefix + "_BACKEND"]
     assert float(get("--confidence")) == float(os.environ[prefix + "_CONFIDENCE"])
     assert float(get("--max-masked-fraction")) == float(os.environ[prefix + "_MAX_FRACTION"])
@@ -234,6 +237,9 @@ from pathlib import Path
 import sys
 args = sys.argv[1:]
 def get(flag): return args[args.index(flag) + 1]
+if args[:2] == ["train", "--help-all"]:
+    print("  --mask-encoding  [grayscale] {grayscale|ternary}")
+    sys.exit(0)
 with open(os.environ["TEST_EVENTS"], "a") as log:
     log.write(json.dumps(["spirula", *args]) + "\n")
 if args[0] == "sfm":
