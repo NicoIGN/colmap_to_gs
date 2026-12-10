@@ -42,6 +42,8 @@ LIDAR_PLY=""
 # (Spirula ou COLMAP direct). Les options spécifiques sont dans les groupes
 # SFM_SP_*, SFM_COLMAP_* et SFM_NS_*.
 SFM_MAX_IMAGE_SIZE="4096"
+# Valeurs : opencv | pinhole | simple_pinhole | opencv_fisheye (nerfstudio) ; equirectangular pour Spirula (panoramas 360°).
+SFM_CAMERA_MODEL="opencv"
 # Nombre maximal de points extraits par image (entier > 0), ALIKED.
 SFM_ALIKED_MAX_FEATURES="8192"
 # Seuils géométriques partagés avec COLMAP direct ; le SfM Nerfstudio garde
