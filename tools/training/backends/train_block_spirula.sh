@@ -572,6 +572,11 @@ if [[ -n "$masks_dir" ]]; then
   masks_settings="$("$python_bin" -c 'import json, sys
 print(json.dumps(json.load(open(sys.argv[1], encoding="utf-8"))["settings"], sort_keys=True))' \
     "$masks_dir/masks.json")" || die "masks.json illisible : $masks_dir/masks.json"
+  masks_encoding="$("$python_bin" -c 'import json, sys
+print(json.load(open(sys.argv[1], encoding="utf-8"))["settings"].get("encoding", "grayscale"))' \
+    "$masks_dir/masks.json")" || die "masks.json illisible : $masks_dir/masks.json"
+  [[ "$masks_encoding" == "$mask_encoding" ]] ||
+    die "Masques en encodage $masks_encoding (dans $masks_dir) mais TRAIN_MASK_ENCODING=$mask_encoding : aligner la configuration sur le dossier de masques."
   masks_signature="$(printf 'masks=%s\nmode=%s\nsettings=%s' "$masks_dir" "$mask_mode" "$masks_settings")"
 fi
 

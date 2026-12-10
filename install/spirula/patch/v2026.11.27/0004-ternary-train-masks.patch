@@ -1,3 +1,20 @@
+From 5cd62ff0e7944c5e3ae97a130f8428c9e384d6a6 Mon Sep 17 00:00:00 2001
+From: NicoIGN <8655301+NicoIGN@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 20:25:32 +0000
+Subject: [PATCH] Accept ternary training masks (codes 0 empty, 1 keep, 2
+ ignore)
+
+---
+ src/app/TrainerCore.cpp            |  3 ++-
+ src/config/TrainConfig.h           |  1 +
+ src/data/DataManager.cpp           | 30 ++++++++++++++++++++-----
+ src/data/DataManager.h             |  4 ++++
+ src/data/ScenePartition.cpp        | 17 +++++++++++---
+ src/data/ScenePartition.h          |  3 ++-
+ src/data/tests/alpha_mask_test.cpp | 36 +++++++++++++++++++++++++++++-
+ src/i18n/catalog/TrainFields.h     |  4 ++++
+ 8 files changed, 86 insertions(+), 12 deletions(-)
+
 diff --git a/src/app/TrainerCore.cpp b/src/app/TrainerCore.cpp
 index 1b9a4c3a..1d001c05 100644
 --- a/src/app/TrainerCore.cpp
@@ -107,7 +124,7 @@ index bfae5428..a8a664d7 100644
      bool segment_masks = false;
      // Segment pixels keep their RGB loss (preserve_background).
 diff --git a/src/data/ScenePartition.cpp b/src/data/ScenePartition.cpp
-index d6b49da8..d7439557 100644
+index d6b49da8..5fb3b7a5 100644
 --- a/src/data/ScenePartition.cpp
 +++ b/src/data/ScenePartition.cpp
 @@ -1369,7 +1369,7 @@ std::vector<std::string> write_region_masks(const ParsedDataset& ds, const doubl
@@ -119,19 +136,20 @@ index d6b49da8..d7439557 100644
      constexpr int kScale = 4;
      // pixel_ray is a Newton solve under a lens, so rays are exact every
      // kRayStride cells and interpolated between.
-@@ -1528,8 +1528,18 @@ std::vector<std::string> write_region_masks(const ParsedDataset& ds, const doubl
+@@ -1528,8 +1528,19 @@ std::vector<std::string> write_region_masks(const ParsedDataset& ds, const doubl
          for (uint8_t k : keep) masked += k == 0;
          total += (double)keep.size();
          // Written in the loader's polarity: it flips every mask when asked to.
 -        if (flip_existing)
 -            for (uint8_t& k : keep) k = (uint8_t)(255 - k);
 +        if (ternary_masks) {
++            // 1 keep, 2 ignore: outside the region is ignored, as with grayscale 0.
 +            for (uint8_t& k : keep)
-+                k = k ? 1 : 0;
++                k = k ? 1 : 2;
 +
 +            if (flip_existing)
 +                for (uint8_t& k : keep)
-+                    k = (uint8_t)(1 - k);
++                    k = (uint8_t)(3 - k);
 +        } else if (flip_existing) {
 +            for (uint8_t& k : keep)
 +                k = (uint8_t)(255 - k);
@@ -237,3 +255,6 @@ index c36b2b24..25b8dd5e 100644
  SS_MSG(mask_mode,
      EN("Mask mode"), JA("マスクモード"),
      ZH_HANS("蒙版模式"), ZH_HANT("遮罩模式"),
+-- 
+2.56.1
+
