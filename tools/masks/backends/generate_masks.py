@@ -284,6 +284,8 @@ class SpirulaSegmenter:
              "--mask-mode", "image", "--remove-prompted", "--dilate-ratio", "0",
              "--threshold", str(self.args.confidence),
              "--device", self.device]
+        if self.args.feature_labels:
+            command += ["--feature-text", "; ".join(parse_labels(self.args.feature_labels))]
         if self.args.accept_spirula_license:
             command += ["--accept-license", "sam3=yes"]
         return command
@@ -557,17 +559,34 @@ def write_json(data, path):
         stream.write("\n")
     os.replace(temporary, path)
 
-def spirula_keep(source, mask_path, dilate_fraction, max_masked_fraction):
+def spirula_keep(source, mask_path, dilate_fraction, max_masked_fraction, feature=False):
     """Final keep mask for one Spirula frame, in the raw (non-rotated) orientation.
 
-    Pure per-image work, so it can run in a worker process.
+    Pure per-image work, so it can run in a worker process. With feature=True, Spirula
+    returned a three-class mask (0 ignore, 128 feature/empty, 255 keep) and the result
+    is ternary (0 empty, 1 keep, 2 ignore); only the ignore class is dilated.
     """
     from PIL import Image
     with Image.open(source) as image, Image.open(mask_path) as mask:
         orientation = int(image.getexif().get(0x0112, 1) or 1)
-        probability = np.asarray(mask) < 128
+        raw = np.asarray(mask)
         radius = dilation_radius(image.width, image.height, dilate_fraction)
         frame = image.convert("RGB") if is_equirectangular(source) else None
+    if feature:
+        ignore = keep_mask(raw < 64, 0.5, radius) == 0
+        codes = np.ones(raw.shape, np.uint8)
+        codes[(raw >= 64) & (raw < 192)] = 0
+        codes[ignore] = 2
+        masked_fraction = float(np.count_nonzero(codes != 1)) / codes.size
+        status = "masked"
+        if masked_fraction > max_masked_fraction:
+            codes[:] = 1
+            status = "overmasked_kept"
+        if frame is not None:
+            codes[black_border_mask(frame)] = 2
+        return codes, {"masked_fraction": round(masked_fraction, 6), "status": status,
+                       "exif_orientation": orientation}
+    probability = raw < 128
     keep = keep_mask(probability, 0.5, radius)
     masked_fraction = float(np.count_nonzero(keep == 0)) / keep.size
     status = "masked"
@@ -591,7 +610,8 @@ def mask_one(segmenter, source, label_ids, args):
     debug_rgb = None
     if isinstance(segmenter, SpirulaSegmenter):
         keep, stats = spirula_keep(source, segmenter.paths[str(source)],
-                                   args.dilate_fraction, args.max_masked_fraction)
+                                   args.dilate_fraction, args.max_masked_fraction,
+                                   bool(args.feature_labels))
         if args.verbose:
             # Spirula SAM returns one union mask for all text prompts, not class IDs.
             label_map = np.where(keep == 0, 1, 0).astype(np.uint16)
@@ -668,6 +688,7 @@ def run(args, segmenter=None):
         "model": str(Path(args.model).resolve()),
         "model_fingerprint": model_fingerprint(args.model),
         "labels": labels,
+        "feature_labels": args.feature_labels,
         "label_ids": label_ids,
         "label_names": [segmenter.id2label[i] for i in label_ids],
         "confidence": args.confidence,
@@ -731,7 +752,8 @@ def run(args, segmenter=None):
             pool = ProcessPoolExecutor(max_workers=segmenter.jobs)
             computed = pool.map(spirula_keep_task, [
                 (images_dir / name, segmenter.paths[str(images_dir / name)],
-                 args.dilate_fraction, args.max_masked_fraction) for name in todo], chunksize=4)
+                 args.dilate_fraction, args.max_masked_fraction, bool(args.feature_labels))
+                for name in todo], chunksize=4)
         for index, name in enumerate(images, 1):
             path = target / (name + ".png")
             if target == output and path.is_file() and name in previous and not args.verbose:
@@ -837,6 +859,9 @@ def main(argv=None):
     )
     parser.add_argument("--labels", default="sky",
                         help="Labels à masquer, séparés par des virgules (défaut : sky)")
+    parser.add_argument("--feature-labels", default="",
+                        help="Spirula seulement : labels rendus vides (0) en une seule passe avec --labels "
+                             "(ignore, 2) ; sortie ternaire 0/1/2")
     parser.add_argument("--confidence", type=float, default=None,
                         help="Seuil de score supplémentaire (défaut automatique : segmentation=0, spirula=0.5)")
     parser.add_argument("--dilate-fraction", type=float, default=0.0,

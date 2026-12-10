@@ -339,5 +339,21 @@ class TernaryTrainMasksTests(unittest.TestCase):
         prepare_masks.check(self.root, prepare_masks.policies(), perspective=False)
 
 
+class SpirulaFeatureMaskTests(unittest.TestCase):
+    def test_single_pass_three_class_output_becomes_ternary(self):
+        import numpy as np
+        import generate_masks
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "photo.png"
+            Image.new("RGB", (4, 2), "white").save(source)
+            raw = root / "raw.png"
+            # 0 = ignore (Spirula), 128 = feature/empty, 255 = keep.
+            Image.fromarray(np.array([[0, 128, 255, 255], [255, 255, 128, 0]], np.uint8)).save(raw)
+            codes, stats = generate_masks.spirula_keep(source, raw, 0.0, 1.0, True)
+            self.assertEqual(codes.tolist(), [[2, 0, 1, 1], [1, 1, 0, 2]])
+            self.assertEqual(stats["status"], "masked")
+
+
 if __name__ == "__main__":
     unittest.main()

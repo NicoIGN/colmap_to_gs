@@ -236,6 +236,8 @@ def generate(settings, images, output):
         command.append("--accept-spirula-license")
     if settings.get("image_mask"):
         command.extend(["--image-mask", settings["image_mask"]["path"]])
+    if settings.get("feature_labels"):
+        command.extend(["--feature-labels", ",".join(settings["feature_labels"])])
     print(f"[masques] {output.name} : {settings['backend']}, {settings['labels']}", flush=True)
     subprocess.run(command, check=True)
     report = json.loads((output / "masks.json").read_text())
@@ -465,7 +467,7 @@ def read_ternary_codes(path, height, width):
 
 
 def write_ternary_train_masks(images, empty_dir, ignore_dir, image_mask, mask_settings, groups, edge,
-                              base_dir=None):
+                              base_dir=None, external_dir=None):
     """Write ternary training masks: 1 keep, 0 empty, 2 ignore.
 
     Priority: ignore (IMAGE_MASK and border pixels, then SAM ignore labels) over empty (SAM empty labels) over keep.
@@ -501,7 +503,7 @@ def write_ternary_train_masks(images, empty_dir, ignore_dir, image_mask, mask_se
         "status": "complete",
         "settings": {"encoding": "ternary", "ignore_labels": groups["ignore"],
                      "empty_labels": groups["empty"], "image_mask": mask_settings,
-                     "edge_value": edge, "external_dir": str(base_dir) if base_dir else None},
+                     "edge_value": edge, "external_dir": external_dir},
         "input_digest": input_digest(images),
         "validation": "PNG monochrome, codes 1 keep, 0 empty, 2 ignore",
     })
@@ -513,6 +515,7 @@ def prepare_ternary_train(images, output, selected):
     base = {key: value for key, value in selected.items() if key not in ("image_mask", "requested_policy")}
     sources = {}
     base_dir = None
+    sam_codes = None
     external = selected.get("external_dir")
     if external:
         base_dir = Path(external)
@@ -521,6 +524,21 @@ def prepare_ternary_train(images, output, selected):
         if groups["ignore"] or groups["empty"]:
             print("[AVERTISSEMENT] TRAIN_MASKS_DIR fourni : les labels SAM ignore/empty ne sont pas recalculés.",
                   flush=True)
+    elif enabled(os.environ.get("TRAIN_MASKS", "off")) and groups["ignore"] and groups["empty"] \
+            and base.get("backend") == "spirula":
+        # One Spirula pass: ignore labels as text, empty labels as feature text (0/1/2 output).
+        directory = output / "train_masks_sam"
+        dilate = 0.002 if auto_dilate else base["dilate"]
+        settings = dict(base, labels=groups["ignore"], feature_labels=groups["empty"], dilate=dilate)
+        recorded = read_report(directory / "masks.json") or {}
+        if recorded.get("settings", {}).get("labels") != groups["ignore"] or \
+                recorded.get("settings", {}).get("feature_labels") != groups["empty"] or \
+                recorded.get("input_digest") != input_digest(images) or recorded.get("status") != "complete":
+            if directory.exists():
+                shutil.rmtree(directory)
+            generate(settings, images, directory)
+            record_inputs(directory, input_digest(images))
+        sam_codes = directory
     elif enabled(os.environ.get("TRAIN_MASKS", "off")):
         for group, dilate in (("ignore", 0.002), ("empty", 0.0)):
             if not groups[group]:
@@ -536,7 +554,8 @@ def prepare_ternary_train(images, output, selected):
         validate_image_mask(images, list_images(images), image_mask)
     edge = int(edge_value()) if edge_value() else None
     write_ternary_train_masks(images, sources.get("empty"), sources.get("ignore"),
-                              image_mask, mask_settings, groups, edge, base_dir)
+                              image_mask, mask_settings, groups, edge, base_dir or sam_codes,
+                              external_dir=external if base_dir else None)
 
 
 def prepare(policy_only=None, perspective=False):
