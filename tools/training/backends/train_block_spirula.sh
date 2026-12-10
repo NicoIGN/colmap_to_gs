@@ -616,7 +616,7 @@ if [[ "$clean" == false ]]; then
     [[ "${PIPELINE_RESUME:-false}" == true ]] ||
       die "Sortie partielle détectée ($splats_dir). Utiliser PIPELINE_RESUME=true ou --clean."
     [[ ! -f "$masks_signature_file" || "$(cat "$masks_signature_file")" == "$masks_signature" ]] ||
-      die "Masques modifiés depuis le checkpoint partiel ; reprise refusée."
+      die "Masques modifiés depuis le checkpoint partiel ; reprise refusée. Supprimer le dossier d'entraînement du bloc puis relancer : rm -rf \"$output_dir\" (ou --clean / TRAIN_CLEAN=true). Les SfM et géoréférencements sont conservés."
     [[ ! -f "$photometric_signature_file" || "$(cat "$photometric_signature_file")" == "$photometric_signature" ]] ||
       die "Paramètres photométriques modifiés depuis le checkpoint partiel ; reprise refusée."
     resume_checkpoint="$("$python_bin" "$script_dir/../../sfm/resume.py" "$chkpt_dir" --training-checkpoint)"
