@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Planifie les dalles du mode GRID et sélectionne les images de chaque dalle.
 
-Chaque dalle a une emprise `core` (taille GRID_TILE_SIZE, pas GRID_TILE_SIZE - GRID_OVERLAP) et une
-emprise de calcul `compute` = core élargie de GRID_MARGIN. Le calcul utilise `compute`, mais seul le
-splat clippé sur `core` est exporté. Les dalles adjacentes se recouvrent de GRID_OVERLAP mètres.
+La grille nominale utilise GRID_TILE_SIZE, indépendamment de GRID_OVERLAP. Chaque emprise `core`
+est étendue de GRID_OVERLAP vers chaque voisine, sans dépasser la BBOX. Les dalles voisines
+partagent donc 2 × GRID_OVERLAP. L'emprise de calcul `compute` ajoute GRID_MARGIN autour du core ;
+seul le splat clippé sur `core` est exporté.
 
 Sous-commandes :
   plan            manifest.json : dalles, emprises core et compute ; tiles.geojson : emprises core
@@ -14,8 +15,10 @@ Sous-commandes :
 import argparse
 import json
 import math
+import os
 from pathlib import Path
 import sys
+import tempfile
 
 from pyproj import Transformer
 
@@ -39,13 +42,13 @@ def parse_bbox(text):
     return xmin, ymin, xmax, ymax
 
 
-def _axis_starts(low, high, size, step):
-    """Débuts de dalles sur un axe, la dernière dalle se termine exactement sur `high`."""
-    span = high - low
-    if span <= size:
-        return [low]
-    count = math.ceil((span - size) / step) + 1
-    return [low + i * step for i in range(count)]
+def _axis_intervals(low, high, size, overlap):
+    count = math.ceil((high - low) / size)
+    return [
+        (max(low, low + i * size - overlap),
+         min(high, low + (i + 1) * size + overlap))
+        for i in range(count)
+    ]
 
 
 def plan_tiles(bbox, tile_size, overlap, margin):
@@ -57,13 +60,12 @@ def plan_tiles(bbox, tile_size, overlap, margin):
     if margin < 0:
         raise ValueError("GRID_MARGIN doit être >= 0")
     xmin, ymin, xmax, ymax = bbox
-    step = tile_size - overlap
-    xs = _axis_starts(xmin, xmax, tile_size, step)
-    ys = _axis_starts(ymin, ymax, tile_size, step)
+    xs = _axis_intervals(xmin, xmax, tile_size, overlap)
+    ys = _axis_intervals(ymin, ymax, tile_size, overlap)
     tiles = []
-    for row, y0 in enumerate(ys):
-        for col, x0 in enumerate(xs):
-            core = tuple(round(v, 6) for v in (x0, y0, min(x0 + tile_size, xmax), min(y0 + tile_size, ymax)))
+    for row, (y0, y1) in enumerate(ys):
+        for col, (x0, x1) in enumerate(xs):
+            core = tuple(round(v, 6) for v in (x0, y0, x1, y1))
             compute = tuple(round(v, 6) for v in (core[0] - margin, core[1] - margin,
                                                   core[2] + margin, core[3] + margin))
             tiles.append({
@@ -85,7 +87,31 @@ def write_manifest(path, bbox, epsg, tile_size, overlap, margin, tiles):
         "margin": margin,
         "tiles": tiles,
     }
-    Path(path).write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    path = Path(path)
+    fd, temporary = tempfile.mkstemp(prefix=".manifest.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(manifest, stream, indent=2, ensure_ascii=False)
+            stream.write("\n")
+        os.replace(temporary, path)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+
+
+def protect_existing_grid(path, epsg, tiles):
+    root = path.parent
+    has_work = (root / "work").is_dir() and any((root / "work").iterdir())
+    has_splats = (root / "splats").is_dir() and any((root / "splats").glob("*.splat"))
+    if not path.is_file() or not (has_work or has_splats):
+        return
+    previous = json.loads(path.read_text(encoding="utf-8"))
+
+    def geometry(items):
+        return [(tile["id"], tile["core"], tile["compute"]) for tile in items]
+
+    if previous["epsg"] != epsg or geometry(previous["tiles"]) != geometry(tiles):
+        raise ValueError("Grille existante incompatible avec le nouveau découpage : "
+                         "utiliser un nouveau GRID_OUTPUT_DIR pour ne pas réutiliser les anciennes dalles.")
 
 
 def tiles_geojson(tiles, epsg, out_epsg=4326, edge_points=11):
@@ -351,6 +377,8 @@ def main():
                       help="Dossier d'images : compte les images, positions via --positions, sinon --global-metric, sinon GPS EXIF")
     plan.add_argument("--positions", type=Path, default=None, help="Positions WGS84 externes, avec --images")
     plan.add_argument("--verbose", action="store_true", help="Journal par image : source de position et dalles trouvées")
+    plan.add_argument("--protect-existing", action="store_true",
+                      help="Refuser un découpage incompatible avec les dalles existantes")
 
     tiles = sub.add_parser("tiles", help="Afficher les dalles (TSV) pour le driver shell")
     tiles.add_argument("--manifest", required=True, type=Path)
@@ -368,6 +396,8 @@ def main():
     if args.command == "plan":
         bbox = parse_bbox(args.bbox)
         tiles = plan_tiles(bbox, args.tile_size, args.overlap, args.margin)
+        if args.protect_existing:
+            protect_existing_grid(args.output, args.epsg, tiles)
         positions_file, global_metric = args.positions, args.global_metric
         if positions_file is not None and read_header_origin(positions_file) is not None:
             global_metric, positions_file = global_metric or positions_file, None

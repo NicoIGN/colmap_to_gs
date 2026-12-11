@@ -64,6 +64,7 @@ Sans `numpy`, `scipy`, `plyfile`, `cv2`, `PIL`, `tqdm`, `pyproj` : les suites et
 
 ## Mode grille (`--grid`)
 - Variables `GRID_*` dans `config/defaults/grid.default.sh` : `GRID_BBOX` (requis, `xmin,ymin,xmax,ymax` dans `GEOREF_CRS`), `GRID_TILE_SIZE`, `GRID_OVERLAP` (0), `GRID_MARGIN` (0, seul le résultat dans la dalle est exporté), `GRID_POSITIONS` (mode images, prioritaire sur les GPS EXIF), `GRID_OUTPUT_DIR` (vide = `$OUTPUT_DIR/grid`). `GEOREF_CRS` (`EPSG:2154`) est commun à la grille et au mode sans grille.
+- Le découpage nominal utilise `GRID_TILE_SIZE` ; `GRID_OVERLAP` étend chaque dalle vers chaque voisine, soit le double en zone commune, sans dépasser `GRID_BBOX`. Un ancien découpage incompatible avec des dalles existantes exige un nouveau `GRID_OUTPUT_DIR`.
 - Les paramètres `PANORAMAX_*` sont refusés par le pipeline images. Hors grille, `BBOX` sélectionne les images géolocalisées, avec une marge `BBOX_MARGIN` optionnelle. En grille, `BBOX` est interdit dans la configuration utilisateur ; les dalles Panoramax reçoivent leur propre `BBOX`.
 - `tiles.geojson` indique explicitement le CRS de ses géométries : EPSG:4326 par défaut (longitude, latitude), distinct de `epsg_native` (`GEOREF_CRS`) ; `--out-crs` permet un autre CRS de sortie via `grid_tiles.py`. `tiles_grid_crs.geojson` contient les mêmes dalles dans `GEOREF_CRS`.
 - Grille : `BBOX` est refusé pour les deux pipelines même s'il est vide ; `GRID_BBOX` est requis. Panoramax refuse aussi `GRID_POSITIONS` et calcule `BBOX` par tuile dans `grid_run.sh`.

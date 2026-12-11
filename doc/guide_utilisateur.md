@@ -259,8 +259,8 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
 - `BBOX` est interdit en mode grille, même vide : seule `GRID_BBOX` définit l'emprise.
 - `GEOREF_CRS` : CRS de `GRID_BBOX` et des dalles, en mètres (défaut `EPSG:2154`).
 - Les paramètres `PANORAMAX_*` sont réservés au pipeline Panoramax et sont refusés dans une configuration images, avec ou sans grille.
-- `GRID_TILE_SIZE` : taille d'une dalle, en mètres (ex. `"200"`).
-- `GRID_OVERLAP` : recouvrement entre dalles voisines, en mètres (défaut `0`).
+- `GRID_TILE_SIZE` : taille nominale d'une dalle, en mètres (ex. `"200"`), avant extension.
+- `GRID_OVERLAP` : extension de chaque dalle vers chacune de ses voisines, en mètres (défaut `0`). Deux voisines partagent donc deux fois cette valeur ; l'export reste limité à `GRID_BBOX`.
 - `GRID_MARGIN` : marge de calcul autour de chaque dalle ; seul le résultat dans la dalle est exporté (défaut `0`).
 - `GRID_POSITIONS` : positions WGS84 externes, mode images, optionnel, lignes `nom_image lat lon [alt]`. Prioritaires sur les GPS EXIF ; sans fichier, chaque image doit avoir un GPS EXIF.
 - `GRID_OUTPUT_DIR` : sortie du mode GRID ; vide = `$OUTPUT_DIR/grid`.

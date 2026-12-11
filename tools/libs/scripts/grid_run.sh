@@ -110,10 +110,10 @@ grid_run() {
   mkdir -p "$work_dir" "$log_dir" "$splat_dir" "$colmap_dir"
 
   python3 "$grid_py" plan --bbox "$GRID_BBOX" --crs "$GEOREF_CRS" --tile-size "$GRID_TILE_SIZE" \
-    --overlap "$GRID_OVERLAP" --margin "$GRID_MARGIN" --output "$manifest"
+    --overlap "$GRID_OVERLAP" --margin "$GRID_MARGIN" --output "$manifest" --protect-existing
   local tile_lines=()
   mapfile -t tile_lines < <(python3 "$grid_py" tiles --manifest "$manifest")
-  echo "[GRID] ${#tile_lines[@]} dalle(s), marge ${GRID_MARGIN} m, recouvrement ${GRID_OVERLAP} m, $NUM_GPUS GPU(s), $NUM_CPUS CPU(s) par dalle."
+  echo "[GRID] ${#tile_lines[@]} dalle(s), marge ${GRID_MARGIN} m, extension par côté voisin ${GRID_OVERLAP} m, $NUM_GPUS GPU(s), $NUM_CPUS CPU(s) par dalle."
 
   if [[ "$plan_only" == true ]]; then
     printf '%s\n' "${tile_lines[@]}"

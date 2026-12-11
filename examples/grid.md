@@ -88,11 +88,13 @@ pour relancer une dalle.
 
 Règles de découpage :
 
-- Les dalles ont la taille `GRID_TILE_SIZE` et se recouvrent de `GRID_OVERLAP` mètres.
+- La grille nominale utilise `GRID_TILE_SIZE` ; les dernières dalles peuvent être plus petites.
+- Chaque dalle est étendue de `GRID_OVERLAP` vers chaque voisine, sans dépasser `GRID_BBOX`. Deux dalles voisines partagent donc `2 × GRID_OVERLAP`.
 - La marge `GRID_MARGIN` élargit le calcul ; seul le splat à l'intérieur de la dalle est gardé.
 - Le clip utilise `filter_splat_by_bbox.py` : un splat est gardé si son support est dans la dalle.
   Un recouvrement supérieur à quelques tailles de splat évite les trous aux bords.
 - Une dalle sans image (mode images) est ignorée avec un avertissement.
+- Si un découpage existant avec des dalles calculées ou en cours ne correspond plus, le pipeline refuse de le remplacer : utiliser un nouveau `GRID_OUTPUT_DIR`.
 
 Parallélisme : `NUM_GPUS` workers. Le worker `w` utilise `CUDA_VISIBLE_DEVICES=w` et traite les dalles
 d'indice `i` avec `i % NUM_GPUS = w`. Chaque dalle tourne sur un GPU et `NUM_CPUS` CPU.
