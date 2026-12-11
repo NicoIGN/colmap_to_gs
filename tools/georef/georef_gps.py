@@ -468,19 +468,50 @@ def model_centers(model, positions, positions_path):
 VERTICAL_METHODS = {"fit": None, "manhattan-world": "MANHATTAN-WORLD", "image-orientation": "IMAGE-ORIENTATION"}
 
 
+def standin_pinhole(model):
+    """Copie des poses avec une caméra PINHOLE : COLMAP refuse EQUIRECTANGULAR dans model_orientation_aligner.
+
+    IMAGE-ORIENTATION n'utilise que les rotations des images, donc le modèle de caméra n'a pas d'effet.
+    """
+    camera = next(iter(model.cameras.values()))
+    width, height = camera.width, camera.height
+    pinhole = pycolmap.Camera(model="PINHOLE", width=width, height=height,
+                              params=[width / 2, width / 2, width / 2, height / 2], camera_id=1)
+    standin = pycolmap.Reconstruction()
+    standin.add_camera_with_trivial_rig(pinhole)
+    for image in model.images.values():
+        if image.has_pose:
+            stand_image = pycolmap.Image(name=image.name, camera_id=1, image_id=image.image_id,
+                                         keypoints=np.array([[width / 2, height / 2]]))
+            standin.add_image_with_trivial_frame(stand_image, image.cam_from_world())
+    return standin
+
+
+def colmap_error(text):
+    """Lignes utiles d'une sortie COLMAP en échec : erreurs glog, `what()` et `Check failed`."""
+    lines = [line.strip() for line in text.splitlines()
+             if line.startswith("E") or "what()" in line or "Check failed" in line]
+    return " ; ".join(lines[-3:]) or " ".join(text.strip().splitlines()[:1])
+
+
 def gravity_oriented_model(model, colmap_bin, method, image_dir, work_dir):
     """Oriente le SfM sur la gravité avec `colmap model_orientation_aligner` (rotation pure, sans GPS)."""
     source, destination = Path(work_dir) / "in", Path(work_dir) / "out"
     source.mkdir(parents=True)
     destination.mkdir()
+    if any(camera.model.name == "EQUIRECTANGULAR" for camera in model.cameras.values()):
+        if method == "manhattan-world":
+            raise ValueError("manhattan-world exige des images géométriques : COLMAP ne le supporte pas avec "
+                             "EQUIRECTANGULAR. Utiliser GEOREF_VERTICAL_METHOD=image-orientation ou fit.")
+        model = standin_pinhole(model)
     model.write(str(source))
     command = [colmap_bin, "model_orientation_aligner", "--image_path", str(image_dir),
                "--input_path", str(source), "--output_path", str(destination),
                "--method", VERTICAL_METHODS[method]]
     result = subprocess.run(command, capture_output=True, text=True)
     if result.returncode != 0 or not (destination / "images.bin").is_file():
-        tail = "\n".join((result.stderr or result.stdout).strip().splitlines()[-5:])
-        raise ValueError(f"model_orientation_aligner ({method}) a échoué : {tail}")
+        raise ValueError(f"model_orientation_aligner ({method}) a échoué : "
+                         f"{colmap_error(result.stderr + result.stdout)}")
     return upright_model(pycolmap.Reconstruction(str(destination)))
 
 

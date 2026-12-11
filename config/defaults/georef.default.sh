@@ -39,6 +39,7 @@ GEOREF_POSITIONS_MODE="${GEOREF_POSITIONS_MODE:-check}"
 # fit : suppose Z SfM = Z ENU (défaut, aucun appel COLMAP).
 # manhattan-world : COLMAP cherche trois directions orthogonales dans les images (façades, sol, arêtes
 #   verticales) et prend la verticale parmi elles. Pour scènes bâties avec lignes droites ; échoue sans structures.
+#   Refusé avec SFM_CAMERA_MODEL=equirectangular (panoramas) : utiliser image-orientation.
 # image-orientation : COLMAP moyenne l'orientation des caméras (axe bas). Pour prises de vue stables, sans
 #   roulis ni tangage ; ne dépend pas du contenu.
 # Les deux appellent colmap model_orientation_aligner (binaire SFM_COLMAP_BIN, dossier d'images requis).

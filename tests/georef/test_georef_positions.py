@@ -237,6 +237,14 @@ class GeorefPositionsTest(unittest.TestCase):
         centers = np.array([by_name[f"p{i}.jpg"].projection_center() for i in range(n)])
         self.assertLess(float(np.median(np.linalg.norm(centers - truth, axis=1))), 0.5)
 
+    def test_manhattan_world_is_refused_for_equirectangular_sfm(self):
+        from tools.georef.georef_gps import gravity_oriented_model
+        camera = pycolmap.Camera(model="EQUIRECTANGULAR", width=512, height=256, params=[512, 256], camera_id=1)
+        model = pycolmap.Reconstruction()
+        model.add_camera_with_trivial_rig(camera)
+        with self.assertRaisesRegex(ValueError, "manhattan-world exige"):
+            gravity_oriented_model(model, "colmap", "manhattan-world", self.root, self.root / "work")
+
     def test_scale_check_flags_non_metric_sfm(self):
         rng = np.random.default_rng(5)
         truth = np.cumsum(rng.normal(0, 4, (60, 3)), axis=0)
