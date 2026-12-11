@@ -76,7 +76,7 @@ def train(args):
     factor = int(os.environ.get("TRAIN_NS_DOWNSCALE_FACTOR", "1"))
     if iterations < 1 or factor < 1:
         raise ValueError("Itérations et TRAIN_NS_DOWNSCALE_FACTOR doivent être >= 1.")
-    mask_mode = args.mask_mode or os.environ.get("TRAIN_MASKS_MODE", "ignore")
+    mask_mode = args.mask_mode or "ignore"
     if masks is not None and mask_mode != "ignore":
         raise ValueError("Nerfstudio exige le mode de masques ignore, pas empty/auto.")
     name = args.name or "block.splat"

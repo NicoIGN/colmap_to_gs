@@ -3,8 +3,10 @@
 
 # Emprise globale xmin,ymin,xmax,ymax dans le CRS GEOREF_CRS.
 GRID_BBOX=""
-# Taille d'une dalle et recouvrement entre dalles voisines, en unités du CRS (mètres).
+# Taille nominale d'une dalle, en unités du CRS (mètres).
 GRID_TILE_SIZE=""
+# Extension de chaque dalle vers chacune de ses voisines : la zone commune vaut
+# deux fois cette valeur. Les emprises exportées restent limitées à GRID_BBOX.
 GRID_OVERLAP="0"
 # Marge de calcul autour de chaque dalle ; seul le résultat dans la dalle est exporté.
 GRID_MARGIN="0"

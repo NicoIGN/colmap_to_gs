@@ -13,7 +13,9 @@ import json
 import math
 from pathlib import Path
 import re
+import subprocess
 import sys
+import tempfile
 
 import numpy as np
 import pycolmap
@@ -359,6 +361,8 @@ MIN_SPREAD_RATIO = 0.05
 # Écart maximal (relatif à l'étalement principal) entre le recalage libre et le recalage à verticale
 # imposée. Au-delà, la verticale du SfM n'est pas celle de l'ENU ou le recalage libre est instable.
 MAX_METHOD_GAP_RATIO = 0.05
+# Écart maximal entre l'échelle médiane des paires (positions/SfM) et 1 : au-delà, le SfM n'est pas métrique.
+MAX_PAIR_SCALE_DEVIATION = 0.02
 # Consensus minimal (images sous --max-error) pour accepter le recalage : au moins MIN_INLIERS et
 # MIN_INLIER_RATIO des images. Un échantillon de 3 positions définit toujours une similitude exacte,
 # d'où un minimum supérieur à 3.
@@ -420,18 +424,29 @@ def read_gauge_metric(sparse):
     return None
 
 
-def run_positions(sparse, output, positions_path, epsg, max_error, mode="check", sparse_origin="positions",
-                  max_shift=0.5):
-    origin = read_header_origin(positions_path)
-    if origin is None:
-        raise ValueError(f"En-tête origin_lat/origin_lon/origin_alt absent : {positions_path}")
-    if output is not None and (output / "georef_stats.json").is_file():
-        print(f"[GPS] Géoréférencement existant réutilisé : {output}", flush=True)
-        return
-    crs = read_header_crs(positions_path)
-    metric_frame = read_gauge_metric(sparse)
-    positions = {name: np.array(to_local_enu(xyz, crs, origin)) for name, xyz in read_positions(positions_path).items()}
-    model = pycolmap.Reconstruction(str(sparse))
+def pair_scale_ratio(local, target, max_pairs=20000):
+    """Échelle GPS/SfM robuste : médiane des rapports |Δtarget| / |Δlocal| sur les paires d'images.
+
+    Indépendante de l'origine et du recalage. ≈ 1 si le SfM est métrique ; sans contrainte verticale.
+    """
+    count = len(local)
+    rng = np.random.default_rng(0)
+    if count * (count - 1) // 2 > max_pairs:
+        i, j = rng.integers(0, count, (2, max_pairs))
+        keep = i != j
+        i, j = i[keep], j[keep]
+    else:
+        i, j = np.triu_indices(count, k=1)
+    d_local = np.linalg.norm(local[i] - local[j], axis=1)
+    d_target = np.linalg.norm(target[i] - target[j], axis=1)
+    valid = d_local > 1e-9
+    ratios = d_target[valid] / d_local[valid]
+    p10, p50, p90 = np.percentile(ratios, [10, 50, 90])
+    return {"median": float(p50), "p10": float(p10), "p90": float(p90), "pairs": int(len(ratios))}
+
+
+def model_centers(model, positions, positions_path):
+    """Noms appariés et centres caméra médians (repère du SfM), en exigeant une position pour chaque image posée."""
     centers, missing = {}, []
     for image in model.images.values():
         if not image.has_pose:
@@ -447,7 +462,57 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
     names = sorted(centers)
     if len(names) < 3:
         raise ValueError(f"{len(names)} image(s) du sparse trouvée(s) dans les positions (au moins 3 requises).")
-    local = np.array([np.median(centers[name], axis=0) for name in names])
+    return names, np.array([np.median(centers[name], axis=0) for name in names])
+
+
+VERTICAL_METHODS = {"fit": None, "manhattan-world": "MANHATTAN-WORLD", "image-orientation": "IMAGE-ORIENTATION"}
+
+
+def gravity_oriented_model(model, colmap_bin, method, image_dir, work_dir):
+    """Oriente le SfM sur la gravité avec `colmap model_orientation_aligner` (rotation pure, sans GPS)."""
+    source, destination = Path(work_dir) / "in", Path(work_dir) / "out"
+    source.mkdir(parents=True)
+    destination.mkdir()
+    model.write(str(source))
+    command = [colmap_bin, "model_orientation_aligner", "--image_path", str(image_dir),
+               "--input_path", str(source), "--output_path", str(destination),
+               "--method", VERTICAL_METHODS[method]]
+    result = subprocess.run(command, capture_output=True, text=True)
+    if result.returncode != 0 or not (destination / "images.bin").is_file():
+        tail = "\n".join((result.stderr or result.stdout).strip().splitlines()[-5:])
+        raise ValueError(f"model_orientation_aligner ({method}) a échoué : {tail}")
+    return upright_model(pycolmap.Reconstruction(str(destination)))
+
+
+def upright_model(model):
+    """Tourne le SfM pour que la gravité (axe bas moyen des caméras) pointe vers -Z ENU ; le lacet reste libre.
+
+    COLMAP place la gravité sur un axe de son repère (Y), pas sur Z : on la relit depuis les caméras.
+    """
+    downs = []
+    for image in model.images.values():
+        if image.has_pose:
+            downs.append(image.cam_from_world().rotation.matrix().T @ np.array([0.0, 1.0, 0.0]))
+    down = np.mean(downs, axis=0)
+    down /= np.linalg.norm(down)
+    rotation = Rotation.align_vectors([[0.0, 0.0, -1.0]], [down])[0].as_matrix()
+    model.transform(pycolmap.Sim3d(1.0, pycolmap.Rotation3d(rotation), np.zeros(3)))
+    return model
+
+
+def run_positions(sparse, output, positions_path, epsg, max_error, mode="check", sparse_origin="positions",
+                  max_shift=0.5, vertical_method="fit", colmap_bin="colmap", image_dir=None):
+    origin = read_header_origin(positions_path)
+    if origin is None:
+        raise ValueError(f"En-tête origin_lat/origin_lon/origin_alt absent : {positions_path}")
+    if output is not None and (output / "georef_stats.json").is_file():
+        print(f"[GPS] Géoréférencement existant réutilisé : {output}", flush=True)
+        return
+    crs = read_header_crs(positions_path)
+    metric_frame = read_gauge_metric(sparse)
+    positions = {name: np.array(to_local_enu(xyz, crs, origin)) for name, xyz in read_positions(positions_path).items()}
+    model = pycolmap.Reconstruction(str(sparse))
+    names, local = model_centers(model, positions, positions_path)
     target = np.array([positions[name] for name in names])
     # Spirula (mode prior) centre son repère ENU sur la moyenne des GPS de ses images enregistrées,
     # pas sur celle de tout le jeu : on ramène les centres dans le repère des positions avant le recalage.
@@ -459,6 +524,15 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
     if spread[1] < MIN_SPREAD_RATIO * spread[0] or spread[2] < MIN_SPREAD_RATIO * spread[0]:
         alignment = "vertical"
         fit = fit_vertical_sim
+        if vertical_method != "fit":
+            # Repli : la verticale vient de COLMAP (orientation par gravité), pas de l'hypothèse Z SfM = Z ENU.
+            if image_dir is None or not Path(image_dir).is_dir():
+                raise ValueError(f"GEOREF_VERTICAL_METHOD={vertical_method} exige le dossier d'images (--images).")
+            with tempfile.TemporaryDirectory() as work_dir:
+                model = gravity_oriented_model(model, colmap_bin, vertical_method, image_dir, work_dir)
+                names, local = model_centers(model, positions, positions_path)
+            target = np.array([positions[name] for name in names])
+            local = local + offset
     else:
         alignment = "sim3"
         for points in (local, target):
@@ -477,6 +551,9 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
         gap_ratio = float(gap / spread[0])
         report_check = {"method_gap_m": gap, "method_gap_ratio": gap_ratio, "vertical_tilt_deg": tilt,
                         "method_gap_alert": bool(gap_ratio > MAX_METHOD_GAP_RATIO)}
+    scale_check = pair_scale_ratio(local[consensus], target[consensus])
+    scale_check["alert"] = bool(abs(scale_check["median"] - 1.0) > MAX_PAIR_SCALE_DEVIATION)
+    report_check["scale_check"] = scale_check
     residuals = np.linalg.norm(apply_sim(local, sim) - target, axis=1)
     inliers = residuals <= max_error
     outliers = [name for name, ok in zip(names, inliers) if not ok]
@@ -514,7 +591,7 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
     report = {"status": "georeferenced", "mode": mode, "fallback_applied": fallback_applied,
               "metric_frame": metric_frame, "alignment": alignment,
               "position_count": len(names), "inlier_count": int(inliers.sum()), "outlier_images": outliers,
-              "rmse_m": rmse, "max_error_m": maximum, "shift_m": shift,
+              "rmse_m": rmse, "max_error_m": maximum, "shift_m": shift, "vertical_method": vertical_method,
               "output_reference": ref, **report_check}
     (output / "georef_stats.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     print(f"[GPS] Recalage positions ({alignment}) : {int(inliers.sum())}/{len(names)} inliers, "
@@ -522,6 +599,10 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
     if outliers:
         print(f"[GPS][ALERTE] {len(outliers)} image(s) au-delà de {max_error} m, exclues du contrôle : "
               f"{', '.join(outliers[:5])}{' ...' if len(outliers) > 5 else ''}", flush=True)
+    if report_check["scale_check"]["alert"]:
+        print(f"[GPS][ALERTE] Échelle SfM/positions : médiane des paires {report_check['scale_check']['median']:.4f} "
+              f"(écart > {MAX_PAIR_SCALE_DEVIATION * 100:.0f} %). Le SfM n'est pas métrique au regard des positions.",
+              flush=True)
     if report_check.get("method_gap_alert"):
         print(f"[GPS][ALERTE] Recalage libre et recalage à verticale imposée divergent : écart "
               f"{report_check['method_gap_m']:.2f} m ({report_check['method_gap_ratio'] * 100:.1f} % de l'étalement), "
@@ -548,6 +629,11 @@ def main():
                         help="--positions : positions, le sparse est déjà dans le repère des positions "
                              "(SFM_SP_POSITIONS_MODE=gauge) ; registered-mean, repère ENU de Spirula centré sur la "
                              "moyenne des GPS des images enregistrées (SFM_SP_POSITIONS_MODE=prior)")
+    parser.add_argument("--vertical-method", choices=tuple(VERTICAL_METHODS), default="fit",
+                        help="--positions, repli si l'étalement ne fixe pas la verticale : fit suppose Z SfM = Z ENU ; "
+                             "manhattan-world et image-orientation orientent le SfM sur la gravité (colmap "
+                             "model_orientation_aligner, --images requis)")
+    parser.add_argument("--colmap-bin", default="colmap", help="binaire COLMAP pour --vertical-method image-orientation")
     parser.add_argument("--projection", type=Path,
                         help="EXIF : projection équirectangulaire ; sans ce fichier, les images sont traitées en perspective.")
     parser.add_argument("--images", type=Path, help="EXIF : dossier des images, requis sans --projection.")
@@ -560,7 +646,7 @@ def main():
             if args.mode in ("align", "fallback") and args.output is None:
                 parser.error(f"--output requis en mode {args.mode}.")
             run_positions(args.sparse, args.output, args.positions, args.epsg, args.max_error, args.mode,
-                          args.sparse_origin, args.max_shift)
+                          args.sparse_origin, args.max_shift, args.vertical_method, args.colmap_bin, args.images)
             return
         if args.output is None:
             parser.error("--output requis sans --positions")

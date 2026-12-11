@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Résume les pipeline_report.json : temps total, temps par stage, temps moyen par image.
 
-Usage : python tools/export/summarize_pipeline_reports.py [<fichier_ou_dossier> ...] [--images N] [--grid-dir GRID_OUTPUT_DIR]
+Usage : python tools/export/summarize_pipeline_reports.py [<fichier_ou_dossier> ...] [--num-images N] [--grid-dir GRID_OUTPUT_DIR]
 
 Les dossiers sont parcourus récursivement. Les runs sont dédupliqués par identifiant
 (les rapports consolidés de grille répètent des runs). Le temps total additionne les
 runs racines uniquement : un parent inclut déjà le temps de ses enfants.
+Les phases sont regroupées par étape, en déduisant les chevauchements parent-enfant.
+Les phases anciennes ou mixtes sans ventilation possible restent « Non ventilé ».
 """
 import argparse
 import json
@@ -14,7 +16,88 @@ from collections import defaultdict
 from pathlib import Path
 
 TILE_ID = re.compile(r"tile_\d{3}_\d{3}")
-WRAPPER_PREFIX = "pipeline du sous-workspace"
+STAGES = ("Prétraitement", "Masques (SAM3 ou autre)", "SfM",
+          "Entraînement 3DGS", "Post-traitement / export", "Non ventilé")
+
+
+def stage_category(name):
+    name = name.lower()
+    if name in ("masques sfm / entraînement", "masques et reconstruction sfm",
+                "reconstruction sfm, découpage colmap et entraînement des blocs"):
+        return "Non ventilé"
+    if "masque" in name and ("génération" in name or "calcul des masques" in name
+                             or name == "masques d'entraînement"):
+        return "Masques (SAM3 ou autre)"
+    if name.startswith(("entraînement ", "training ")):
+        return "Entraînement 3DGS"
+    if name.startswith(("fusion ", "référence géographique", "copie des références",
+                        "nettoyage du splat", "recalage du splat")):
+        return "Post-traitement / export"
+    if name.startswith(("production colmap", "reconstruction sfm", "densification mvs",
+                        "sélection des modèles sfm", "découpage colmap",
+                        "filtrage de densité", "enrichissement sol",
+                        "recalage et enrichissement colmap", "recalage colmap",
+                        "enrichissement colmap", "export et validation du modèle colmap")):
+        return "SfM"
+    if name.startswith(("initialisation", "sélection des images", "géoréférencement",
+                        "extraction des images", "téléchargement", "validation",
+                        "préparation des entrées", "vérification", "nettoyage sfm",
+                        "nettoyage des sorties", "récupération ou réutilisation",
+                        "soumission slurm")):
+        return "Prétraitement"
+    return "Non ventilé"
+
+
+def summarize_stages(runs):
+    """Répartit les phases en retirant de chaque parent le temps de ses enfants directs."""
+    children = defaultdict(list)
+    missing_intervals = set()
+    for run in runs:
+        parent = run.get("parent_id")
+        if parent:
+            if run.get("started_epoch") is None or run.get("duration_seconds") is None:
+                missing_intervals.add(parent)
+            else:
+                children[parent].append(
+                    (run["started_epoch"], run["started_epoch"] + run["duration_seconds"]))
+    stages = {name: [0.0, 0] for name in STAGES}
+    for run in runs:
+        if run.get("duration_seconds") is None:
+            continue
+        phase_names = {phase["name"].lower() for phase in run.get("phases", [])}
+        legacy_unmasked = (
+            run.get("pipeline") == "images_to_colmap"
+            and not phase_names.intersection({
+                "reconstruction sfm", "masques sfm / entraînement",
+                "masques et reconstruction sfm",
+            })
+        )
+        for phase in run.get("phases", []):
+            duration = phase.get("duration_seconds")
+            if duration is None:
+                continue
+            start = phase.get("started_epoch")
+            if start is None and children[run["id"]]:
+                missing_intervals.add(run["id"])
+            if start is not None:
+                end = start + duration
+                intervals = sorted((max(start, a), min(end, b))
+                                   for a, b in children[run["id"]]
+                                   if a < end and b > start)
+                covered = 0.0
+                last = start
+                for a, b in intervals:
+                    covered += max(0.0, b - max(a, last))
+                    last = max(last, b)
+                duration = max(0.0, duration - covered)
+            if duration:
+                category = ("Non ventilé" if legacy_unmasked
+                            and phase["name"].lower() == "sélection des images"
+                            else stage_category(phase["name"]))
+                stages[category][0] += duration
+                stages[category][1] += 1
+    return stages, bool(missing_intervals & {run["id"] for run in runs})
+
 
 def find_reports(paths):
     for raw in paths:
@@ -147,7 +230,7 @@ def gib(size):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("paths", nargs="*", help="pipeline_report.json ou dossiers à parcourir")
-    parser.add_argument("--images", type=int, help="nombre d'images si absent des statistiques")
+    parser.add_argument("--num-images", type=int, help="nombre d'images si absent des statistiques")
     parser.add_argument("--grid-dir", help="GRID_OUTPUT_DIR : ajoute l'avancement des dalles (manifest, logs/grid.log)")
     parser.add_argument("--image-dir", help="dossier des images d'entrée : volume en E/S (fichiers *)")
     parser.add_argument("--splat-dir", help="dossier des .splat de sortie : volume en E/S (fichiers *.splat)")
@@ -170,43 +253,35 @@ def main():
     roots = [r for r in finished if not r.get("parent_id")]
     total = sum(r["duration_seconds"] for r in roots)
 
-    stages = defaultdict(lambda: [0.0, 0])
-    wrappers = [0.0, 0]
-    for run in finished:
-        for phase in run.get("phases", []):
-            if phase.get("duration_seconds") is None:
-                continue
-            name = phase["name"]
-            if name.startswith(WRAPPER_PREFIX):
-                wrappers[0] += phase["duration_seconds"]
-                wrappers[1] += 1
-                continue
-            if name.startswith("entraînement "):
-                name = "entraînement 3DGS (tous blocs)"
-            stages[name][0] += phase["duration_seconds"]
-            stages[name][1] += 1
+    stages, missing_intervals = summarize_stages(finished)
 
-    images = count_images(reports) or args.images
+    images = count_images(reports) or args.num_images
     failed = sum(1 for r in runs if r.get("status") == "failed")
     running = sum(1 for r in runs if r.get("status") == "running")
 
     print(f"Runs : {len(runs)} (racines terminées : {len(roots)}, échecs : {failed}, en cours : {running})")
-    print(f"Images : {images if images else 'inconnu (utiliser --images)'}")
+    print(f"Images : {images if images else 'inconnu (utiliser --num-images)'}")
     print(f"Temps total (runs racines) : {fmt(total)} ({total:.0f} s)")
     if images:
         print(f"Temps moyen par image : {fmt(total / images)} ({total / images:.1f} s)")
     print()
     stage_total = sum(seconds for seconds, _ in stages.values())
-    print(f"{'Stage':<32}{'Exécutions':>11}{'Total':>14}{'% total':>9}{'s/image':>10}")
-    for name, (seconds, count) in sorted(stages.items(), key=lambda item: -item[1][0]):
+    print(f"{'Stage':<32}{'Phases':>11}{'Total':>14}{'% total':>9}{'s/image':>10}")
+    for name, (seconds, count) in stages.items():
+        if name == "Non ventilé" and not count:
+            continue
         share = 100 * seconds / stage_total if stage_total else 0
         per_image = f"{seconds / images:.2f}" if images else "-"
         print(f"{name:<32}{count:>11}{fmt(seconds):>14}{share:>8.1f}%{per_image:>10}")
     print(f"{'Somme des stages':<32}{'':>11}{fmt(stage_total):>14}{100.0 if stage_total else 0:>8.1f}%")
     print()
-    print("Note : les enveloppes « pipeline du sous-workspace » contiennent le temps des phases enfants : elles")
-    print(f"ne sont pas additionnées ({wrappers[1]} enveloppes, {fmt(wrappers[0])}). Les entraînements de tous les blocs")
-    print("sont regroupés. La somme des stages peut dépasser le total si un parent et ses enfants ont des phases de même nom.")
+    print("Les runs terminés enfants sont déduits de leurs phases parentes lorsqu'ils se chevauchent.")
+    print("Les phases parallèles restent additionnées ; leur somme peut dépasser le temps écoulé.")
+    if missing_intervals:
+        print("Attention : horodatage manquant ; certains chevauchements ne peuvent pas être déduits.")
+    if stages["Non ventilé"][1]:
+        print("Non ventilé : phases inconnues ou anciennes phases regroupant plusieurs étapes ;")
+        print("ces durées ne permettent pas de distinguer les étapes concernées.")
 
     if args.image_dir or args.splat_dir:
         print()

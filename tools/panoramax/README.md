@@ -117,9 +117,9 @@ d'entraîner les mêmes blocs avec Splatfacto. PyTorch et NVIDIA/CUDA sont alors
 obligatoires, sans repli CPU/Metal. Les masques d'entraînement sont produits
 par le [tool de segmentation](../masks/README.md), avec
 Mask2Former ou SegFormer : `TRAIN_MASKS_BACKEND=segmentation`, modèle local
-dans `TRAIN_MASKS_MODEL`, `TRAIN_MASKS_LABELS=sky` et
-`TRAIN_MASKS_MODE=ignore`. Les PNG sont référencés dans le dataset Nerfstudio ;
-le mode `empty` n'est pas transposé.
+dans `TRAIN_MASKS_MODEL`, et les labels à exclure dans
+`TRAIN_MASKS_IGNORE_LABELS` (ex. `sky`). Les PNG sont référencés dans le dataset
+Nerfstudio ; Nerfstudio ne distingue pas les labels empty.
 Les résultats Nerfstudio ont un suffixe `-nerfstudio` pour ne pas réutiliser
 les checkpoints Spirula. La fusion reste en coordonnées COLMAP originales.
 Les réglages Spirula de cap/croissance/qualité ne sont pas des budgets Splatfacto.
@@ -307,7 +307,7 @@ Voir [la description et les limites du filtre](../export/README.md).
 - Génération : avant le découpage, un segmenteur local génère un masque par
   image dans `sfm/train_masks/`, transmis à Spirula.
 - Défaut des labels : seul le ciel (nuages compris) est masqué et appris comme vide.
-- `TRAIN_MASKS_LABELS` : permet d'ajouter d'autres labels (`person`, `car`…).
+- `TRAIN_MASKS_EMPTY_LABELS` (`sky`) et `TRAIN_MASKS_IGNORE_LABELS` : ajouter d'autres labels (`person`, `car`…) dans la liste voulue.
 - Installation, variables et limites :
   [tools/masks](../masks/README.md).
 

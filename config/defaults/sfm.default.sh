@@ -16,7 +16,7 @@ HLOC_MATCHER="superpoint+lightglue"
 HLOC_PAIRS="retrieval"
 HLOC_RETRIEVAL="netvlad"    # descripteur global pour retrieval : netvlad | openibl | cosplace
 HLOC_NUM_NEIGHBORS=10       # entier > 0, paires par image en mode retrieval
-# Modèle HLOC (majuscules) : OPENCV, SIMPLE_RADIAL, PINHOLE ou EQUIRECTANGULAR.
+# Valeurs : OPENCV | SIMPLE_RADIAL | RADIAL | PINHOLE | SIMPLE_PINHOLE | FULL_OPENCV | EQUIRECTANGULAR (majuscules).
 # EQUIRECTANGULAR projette les panoramas 2:1 en six vues pinhole de 110 degrés.
 HLOC_CAMERA_MODEL="OPENCV"
 # Les vues servent aussi à l'entraînement, avec focale pinhole fixée.
@@ -42,6 +42,8 @@ LIDAR_PLY=""
 # (Spirula ou COLMAP direct). Les options spécifiques sont dans les groupes
 # SFM_SP_*, SFM_COLMAP_* et SFM_NS_*.
 SFM_MAX_IMAGE_SIZE="4096"
+# Valeurs : opencv | pinhole | simple_pinhole | opencv_fisheye (nerfstudio) ; equirectangular pour Spirula (panoramas 360°).
+SFM_CAMERA_MODEL="opencv"
 # Nombre maximal de points extraits par image (entier > 0), ALIKED.
 SFM_ALIKED_MAX_FEATURES="8192"
 # Seuils géométriques partagés avec COLMAP direct ; le SfM Nerfstudio garde
@@ -63,6 +65,8 @@ SFM_SP_PREFILTER_NEIGHBORS="16"
 # low|medium|high|extreme : préréglage Spirula ; high plafonne les points max à 8192
 # et écrase SFM_ALIKED_MAX_FEATURES. Utiliser extreme pour aller au-delà.
 SFM_SP_QUALITY="high"
+# Valeurs : true | false. Garde les images de la taille la plus fréquente, les lie dans images/ et déduit la focale des métadonnées Panoramax. Spirula uniquement.
+SFM_PREPARE_IMAGES="false"
 # video|individual|panoramax : préréglage Spirula. individual : photos géolocalisées indépendantes ; panoramax : individual + préparation des images équirectangulaires.
 SFM_SP_PRESET="individual"
 SFM_SP_BA_LOSS="huber"       # huber|cauchy|trivial
@@ -70,6 +74,7 @@ SFM_SP_BA_LOSS_PARAM="2"     # ]0,1000], pixels d'extraction : Huber delta / Cau
 # Spirula uniquement : exposition pour l'analyse SfM, pas la correction d'entraînement.
 # Vide = option omise ; sinon auto ou correction en stops (ex. 2 ou -1).
 SFM_SP_IMAGE_EXPOSURE=""
+# Valeurs : true | false.
 # EXPÉRIMENTAL : ajoute au sparse filtré des points posés sur un sol lisse et conservateur (enveloppe des points
 # bas, sans extrapolation hors de leur enveloppe convexe), avec leurs observations dans les images qui les voient.
 # Appliqué avant découpage. Voir tools/sfm/experimental/enrich_ground.py.
@@ -102,6 +107,7 @@ SFM_PARTIAL_MIN_FRACTION=0.05
 SFM_PARTIAL_MIN_IMAGES=30
 # SFM_CAMERA_MODEL non défini : détection automatique (360° -> equirectangular, sinon opencv).
 # Le définir explicitement force le modèle.
+# Valeurs : true | false.
 # Filtre expérimental des points isolés/lointains avant découpage (CPU).
 # Sorties COLMAP binaires sparse_clean et sparse_rejected ; original intact.
 # Activer avant préparation ; changer après découpage exige un nouveau workspace.

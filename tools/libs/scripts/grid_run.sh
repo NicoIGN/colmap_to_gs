@@ -74,7 +74,7 @@ grid_run() {
   [[ "$SPLIT_NUM_BLOCKS" == 1 ]] || die "Mode GRID : SPLIT_NUM_BLOCKS doit valoir 1 (actuel : $SPLIT_NUM_BLOCKS)."
   is_positive_integer "$NUM_CPUS" || die "NUM_CPUS doit être un entier >= 1."
   is_positive_integer "$NUM_GPUS" || die "NUM_GPUS doit être un entier >= 1."
-  (( NUM_CPUS * NUM_GPUS < 64 )) || die "Mode GRID : NUM_CPUS x NUM_GPUS doit être < 64 (actuel : $((NUM_CPUS * NUM_GPUS)))."
+  (( NUM_CPUS * NUM_GPUS <= 128 )) || die "Mode GRID : NUM_CPUS x NUM_GPUS doit être < 128 (actuel : $((NUM_CPUS * NUM_GPUS)))."
   case "$grid_source" in
     panoramax)
       [[ -z "${BBOX+x}" ]] || die "Mode GRID panoramax : retirer BBOX de la configuration ; utiliser GRID_BBOX pour l'emprise globale."
@@ -110,10 +110,10 @@ grid_run() {
   mkdir -p "$work_dir" "$log_dir" "$splat_dir" "$colmap_dir"
 
   python3 "$grid_py" plan --bbox "$GRID_BBOX" --crs "$GEOREF_CRS" --tile-size "$GRID_TILE_SIZE" \
-    --overlap "$GRID_OVERLAP" --margin "$GRID_MARGIN" --output "$manifest"
+    --overlap "$GRID_OVERLAP" --margin "$GRID_MARGIN" --output "$manifest" --protect-existing
   local tile_lines=()
   mapfile -t tile_lines < <(python3 "$grid_py" tiles --manifest "$manifest")
-  echo "[GRID] ${#tile_lines[@]} dalle(s), marge ${GRID_MARGIN} m, recouvrement ${GRID_OVERLAP} m, $NUM_GPUS GPU(s), $NUM_CPUS CPU(s) par dalle."
+  echo "[GRID] ${#tile_lines[@]} dalle(s), marge ${GRID_MARGIN} m, extension par côté voisin ${GRID_OVERLAP} m, $NUM_GPUS GPU(s), $NUM_CPUS CPU(s) par dalle."
 
   if [[ "$plan_only" == true ]]; then
     printf '%s\n' "${tile_lines[@]}"

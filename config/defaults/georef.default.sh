@@ -24,6 +24,8 @@ GEOREF_GPX_FILE=""
 # Images ordonnées par _fXXXXX (ex. paris9_f002160.jpg), sans FPS ni horodatage.
 # Nécessite >= 6 indices de frame distincts dans une trajectoire exploitable.
 GEOREF_VIEW_PREFIX=""
+# Valeurs : true | false. Géoréférencer depuis les coordonnées EXIF GPS si présentes et si aucun GPX n'est donné.
+GEOREF_FROM_EXIF="true"
 # CRS commun à BBOX, GRID_BBOX et au géoréférencement : 2154, epsg:2154 ou EPSG:2154 (normalisé en EPSG:2154).
 # Origine projetée dans le rapport, PAS celui des coordonnées splat.
 # Les splats restent en ENU local, pas en grandes coordonnées Lambert-93.
@@ -32,6 +34,15 @@ GEOREF_CRS="EPSG:2154"
 # de plus de GEOREF_POSITIONS_MAX_SHIFT mètres ; fallback recale sans tolérance seulement un SfM non métrique (gauge.txt metric 0)
 # (repère non métrique) ; align recale toujours. Peut venir de l'environnement.
 GEOREF_POSITIONS_MODE="${GEOREF_POSITIONS_MODE:-check}"
+# Valeurs : fit | manhattan-world | image-orientation. Utilisé seulement si les positions sont presque
+# alignées (étalement < 5 % sur un axe, ex. rue droite).
+# fit : suppose Z SfM = Z ENU (défaut, aucun appel COLMAP).
+# manhattan-world : COLMAP cherche trois directions orthogonales dans les images (façades, sol, arêtes
+#   verticales) et prend la verticale parmi elles. Pour scènes bâties avec lignes droites ; échoue sans structures.
+# image-orientation : COLMAP moyenne l'orientation des caméras (axe bas). Pour prises de vue stables, sans
+#   roulis ni tangage ; ne dépend pas du contenu.
+# Les deux appellent colmap model_orientation_aligner (binaire SFM_COLMAP_BIN, dossier d'images requis).
+GEOREF_VERTICAL_METHOD="fit"
 # Décalage médian maximal (mètres) toléré en check avant refus.
 GEOREF_POSITIONS_MAX_SHIFT="${GEOREF_POSITIONS_MAX_SHIFT:-0.5}"
 # Erreur maximale admise par image (mètres) pour le recalage par positions ; au-delà, l'image est un outlier, retiré en align.

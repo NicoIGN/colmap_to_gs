@@ -18,6 +18,8 @@ from tools.grid.grid_tiles import (
     tiles_geojson,
     keep_tiles_with_core_images,
     link_selection,
+    protect_existing_grid,
+    write_manifest,
     write_tile_metric,
 )
 
@@ -26,9 +28,37 @@ class PlanTilesTest(unittest.TestCase):
     def test_tiles_cover_bbox_with_overlap_and_last_tile_aligned(self):
         tiles = plan_tiles((0, 0, 10, 4), tile_size=4, overlap=1, margin=2)
         cores_x = sorted({(t["core"][0], t["core"][2]) for t in tiles})
-        self.assertEqual(cores_x, [(0, 4), (3, 7), (6, 10)])
+        self.assertEqual(cores_x, [(0, 5), (3, 9), (7, 10)])
         self.assertEqual({(t["core"][1], t["core"][3]) for t in tiles}, {(0, 4)})
         self.assertEqual(len(tiles), 3)
+
+    def test_overlap_does_not_create_marginal_tiles(self):
+        tiles = plan_tiles((651500, 6864000, 651700, 6864200),
+                           tile_size=100, overlap=1, margin=10)
+        self.assertEqual(len(tiles), 4)
+        self.assertEqual([tile["core"] for tile in tiles], [
+            [651500, 6864000, 651601, 6864101],
+            [651599, 6864000, 651700, 6864101],
+            [651500, 6864099, 651601, 6864200],
+            [651599, 6864099, 651700, 6864200],
+        ])
+        self.assertEqual(tiles[0]["compute"], [651490, 6863990, 651611, 6864111])
+
+    def test_single_tile_is_not_extended_beyond_bbox(self):
+        tiles = plan_tiles((0, 0, 2, 3), tile_size=4, overlap=1, margin=0)
+        self.assertEqual(len(tiles), 1)
+        self.assertEqual(tiles[0]["core"], [0, 0, 2, 3])
+
+    def test_existing_grid_with_same_geometry_can_be_resumed(self):
+        tiles = plan_tiles((0, 0, 8, 4), tile_size=4, overlap=1, margin=2)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "work/tile_000_000").mkdir(parents=True)
+            manifest = root / "manifest.json"
+            write_manifest(manifest, (0, 0, 8, 4), 2154, 4, 1, 2, tiles)
+            protect_existing_grid(manifest, 2154, tiles)
+            with self.assertRaisesRegex(ValueError, "Grille existante incompatible"):
+                protect_existing_grid(manifest, 2154, plan_tiles((0, 0, 8, 4), 4, 0, 2))
 
     def test_tiles_geojson_is_wgs84_polygon_per_core_tile(self):
         tiles = plan_tiles((650000, 6860000, 650008, 6860004), tile_size=4, overlap=0, margin=2)
@@ -78,8 +108,8 @@ class PlanTilesTest(unittest.TestCase):
 
     def test_compute_box_is_core_enlarged_by_margin(self):
         first = plan_tiles((0, 0, 10, 4), tile_size=4, overlap=1, margin=2)[0]
-        self.assertEqual(first["core"], [0, 0, 4, 4])
-        self.assertEqual(first["compute"], [-2, -2, 6, 6])
+        self.assertEqual(first["core"], [0, 0, 5, 4])
+        self.assertEqual(first["compute"], [-2, -2, 7, 6])
 
     def test_overlap_must_be_smaller_than_tile(self):
         with self.assertRaises(ValueError):

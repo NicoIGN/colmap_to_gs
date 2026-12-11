@@ -2,7 +2,6 @@
 # Défauts de l'entraînement 3DGS de chaque bloc.
 
 # Nerfstudio exige PyTorch + GPU NVIDIA/CUDA ; aucun repli CPU/Metal.
-# Avec TRAIN_MASKS=on, définir explicitement TRAIN_MASKS_MODE=ignore.
 # Nerfstudio : TRAIN_MASKS_BACKEND=segmentation, modèle local Mask2Former/SegFormer,
 # labels sky (pas cloud). Exemple complet : param.nerfstudio.default.sh.
 # Les options de cap/croissance/qualité Spirula ne sont pas transposées.
@@ -14,6 +13,7 @@
 TRAIN_NUM_ITER="30000"   # PAR BLOC, pas réparti entre les blocs
 
 # --- TRAIN_BACKEND=spirula uniquement ---
+# Valeurs : 3dgs | 360-camera | in-the-wild | centered-object | hdr | synthetic | meshing.
 TRAIN_SP_PRESET="3dgs"
 # Macro Spirula (--quality) : règle le budget de splats et la durée, pas la résolution.
 # low : 200 k splats, 15 000 itérations ; medium : 1 M, 30 000 ;

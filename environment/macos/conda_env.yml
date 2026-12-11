@@ -1,36 +1,56 @@
 name: gsplat
 
 channels:
-  - pytorch
   - conda-forge
 
 dependencies:
   - python=3.10
   - pip
 
-  ########################################
-  # SCIENTIFIC STACK
-  ########################################
-  - numpy=1.26.4
-  - scipy=1.15.2
-  - scikit-learn
+  # Compilation
+  - cmake 
+  - ninja
+  - libvulkan-loader 
+  - libvulkan-headers
+  
+  # Calcul scientifique
   - plyfile=1.1
   - h5py=3.16.0
-  - pyproj
+  - numpy=1.26.4
+  - scipy=1.15.2
+  - scikit-learn=1.7.2
 
-  ########################################
-  # SFM
-  ########################################
-  # Une seule libomp partagée (torch/pycolmap) : évite « OMP: Error #15 » sur macOS.
+    # Photogrammétrie / SfM
+  - colmap
+  - ceres-solver
+  - eigen
+  - faiss-cpu
+  - flann
+
+  # Géospatial
+  - gdal
+  - fiona=1.10.1
+  - pyproj
+  - shapely=2.0.7
+
+  # Images / vidéo
+  - pillow
+  - ffmpeg
+  - opencv
+  - scikit-image=0.25.2
+  - exiftool
+  - av
+  - rawpy
+  - mediapy
+
+  # Une seule libomp partagée (pycolmap) : évite « OMP: Error #15 » sur macOS.
   - llvm-openmp=22.1.7
 
   ########################################
-  # PIP (torch, pycolmap, hloc / SuperGlue : voir install/colmap/install-hloc.sh)
-  # torch/torchvision via PyPI : pytorch 2.3.1 (conda) exige llvm-openmp<16, incompatible avec pycolmap 4.2.1.
-  # Paire torch/torchvision appariée, validée avec numpy 1.26.4 (import hloc/lightglue OK).
+  # PIP (pycolmap, hloc / SuperGlue : voir install/colmap/install-hloc.sh)
   ########################################
   - pip:
-      - torch==2.2.2
-      - torchvision==0.17.2
-      - pycolmap==4.2.1
       - gsplat
+      - pycolmap==4.2.1
+      - git+https://github.com/cvg/Hierarchical-Localization.git@v1.4
+      - git+https://github.com/facebookresearch/segment-anything.git

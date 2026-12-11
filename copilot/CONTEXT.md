@@ -18,6 +18,7 @@ Pour commencer :
 - Points d'entrée : `scripts/launch_images_to_3dgs.sh`, `scripts/launch_videos_to_3dgs.sh` (`VIDEO`, `NUM_FRAMES` dans la configuration), `scripts/launch_panoramax_to_3dgs.sh`. Chacun prend un `<config.sh>`.
 - Config : `config/defaults/*.default.sh` (défauts, chargés en premier) puis `config.sh` utilisateur (a le dernier mot).
 - Avant d'ajouter un paramètre, vérifier si les paramètres existants permettent déjà de satisfaire le besoin ; privilégier leur réutilisation et éviter les réglages redondants.
+- L'installateur Spirula corrige le script de build amont pour compiler uniquement la cible `spirula` ; une version amont incompatible interrompt l'installation plutôt que de compiler tous les tests.
 - Branche de travail : `review_copilot`. Pousser les changements terminés sur la branche (pas de merge direct).
 - Avant de continuer, toujours mettre le projet à jour avec `git pull` sur la branche (`review_copilot`).
 - Chemins du projet : `$GIT_ROOT/...` ; données et résultats : `$DATA_ROOT/...`. Ne pas utiliser de chemin absolu dans les réponses.
@@ -63,11 +64,13 @@ Sans `numpy`, `scipy`, `plyfile`, `cv2`, `PIL`, `tqdm`, `pyproj` : les suites et
 
 ## Mode grille (`--grid`)
 - Variables `GRID_*` dans `config/defaults/grid.default.sh` : `GRID_BBOX` (requis, `xmin,ymin,xmax,ymax` dans `GEOREF_CRS`), `GRID_TILE_SIZE`, `GRID_OVERLAP` (0), `GRID_MARGIN` (0, seul le résultat dans la dalle est exporté), `GRID_POSITIONS` (mode images, prioritaire sur les GPS EXIF), `GRID_OUTPUT_DIR` (vide = `$OUTPUT_DIR/grid`). `GEOREF_CRS` (`EPSG:2154`) est commun à la grille et au mode sans grille.
+- Le découpage nominal utilise `GRID_TILE_SIZE` ; `GRID_OVERLAP` étend chaque dalle vers chaque voisine, soit le double en zone commune, sans dépasser `GRID_BBOX`. Un ancien découpage incompatible avec des dalles existantes exige un nouveau `GRID_OUTPUT_DIR`.
 - Les paramètres `PANORAMAX_*` sont refusés par le pipeline images. Hors grille, `BBOX` sélectionne les images géolocalisées, avec une marge `BBOX_MARGIN` optionnelle. En grille, `BBOX` est interdit dans la configuration utilisateur ; les dalles Panoramax reçoivent leur propre `BBOX`.
 - `tiles.geojson` indique explicitement le CRS de ses géométries : EPSG:4326 par défaut (longitude, latitude), distinct de `epsg_native` (`GEOREF_CRS`) ; `--out-crs` permet un autre CRS de sortie via `grid_tiles.py`. `tiles_grid_crs.geojson` contient les mêmes dalles dans `GEOREF_CRS`.
 - Grille : `BBOX` est refusé pour les deux pipelines même s'il est vide ; `GRID_BBOX` est requis. Panoramax refuse aussi `GRID_POSITIONS` et calcule `BBOX` par tuile dans `grid_run.sh`.
 - Images : `--grid --merge-only` reprend uniquement la fusion, les métadonnées et la découpe des splats existants, sans entraînement (local ou Slurm ; incompatible avec `--redo`). La fusion multi-modèles écrit les métadonnées du parent à partir du premier modèle, après vérification du repère commun.
 - Chaque dalle publie `splats/<dalle>.pipeline_report.json` : consolidation des rapports du pipeline et des sous-modèles, avant nettoyage, sans doublons d'exécution. Sur une dalle déjà exportée, récupérer aussi les rapports archivés par nettoyage, sans recalcul.
+- `tools/export/summarize_pipeline_reports.py` regroupe les durées en prétraitement, masques, SfM, entraînement et post-traitement, sans additionner les chevauchements parent-enfant. Les anciennes phases combinées restent non ventilées (masques/SfM ou sélection/SfM sans masques) ; les nouvelles les mesurent séparément.
 - Arrêt : Ctrl+C tue les sous-jobs locaux (un groupe de processus par worker, `grid_run.sh`). En Slurm, annuler la job array `grid-<source>` et le job `grid-prep` avec `scancel`.
 
 ## Viewer (`tools/viewer`)

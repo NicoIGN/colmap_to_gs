@@ -253,5 +253,144 @@ class ImageMaskTests(unittest.TestCase):
             prepare_masks.prepare()
 
 
+class TernaryTrainMasksTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.images = self.root / "images"
+        self.images.mkdir()
+        Image.new("RGB", (4, 2), "white").save(self.images / "photo.png")
+        self.fixed = self.root / "fixed.png"
+        fixed = Image.new("L", (4, 2), 255)
+        fixed.putpixel((3, 0), 0)
+        fixed.save(self.fixed)
+        self.sam = self.root / "sam"
+        self.sam.mkdir()
+        sam = Image.new("L", (4, 2), 255)
+        sam.putpixel((0, 1), 0)
+        sam.save(self.sam / "photo.png.png")
+        self.ignore_sam = self.root / "ignore_sam"
+        self.ignore_sam.mkdir()
+        ignore_sam = Image.new("L", (4, 2), 255)
+        ignore_sam.putpixel((1, 1), 0)
+        ignore_sam.save(self.ignore_sam / "photo.png.png")
+        self.env = patch.dict(os.environ, {
+            "OUTPUT_DIR": str(self.root), "IMAGE_MASK": str(self.fixed), "TRAIN_BACKEND": "spirula",
+            "SFM_MASKS": "off", "TRAIN_MASKS": "off", "TRAIN_MASKS_EMPTY_LABELS": "sky",
+            "TRAIN_MASKS_IGNORE_LABELS": "", "NUM_CPUS": "1",
+        }, clear=True)
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    def codes(self, directory):
+        import numpy as np
+        with Image.open(directory / "photo.png.png") as mask:
+            return np.asarray(mask).tolist()
+
+    def write(self, empty, ignore, image_mask, edge=None):
+        mask_array, settings = (None, None)
+        if image_mask:
+            mask_array, settings = prepare_masks.load_image_mask(self.fixed)
+        prepare_masks.write_ternary_train_masks(self.images, empty, ignore, mask_array, settings,
+                                                {"ignore": [], "empty": ["sky"]}, edge)
+        return self.codes(self.root / "train_masks_ternary")
+
+    def test_image_mask_and_sam_empty_and_ignore(self):
+        self.assertEqual(self.write(self.sam, self.ignore_sam, True),
+                         [[1, 1, 1, 2], [0, 2, 1, 1]])
+
+    def test_image_mask_overrides_sam_empty(self):
+        mask_array, settings = prepare_masks.load_image_mask(self.fixed)
+        prepare_masks.write_ternary_train_masks(self.images, self.sam, None, mask_array, settings,
+                                                {"ignore": [], "empty": ["sky"]}, None)
+        self.assertEqual(self.codes(self.root / "train_masks_ternary"), [[1, 1, 1, 2], [0, 1, 1, 1]])
+
+    def test_edge_pixels_with_value_are_ignored(self):
+        import numpy as np
+        Image.fromarray(np.array([[0, 128, 0, 128], [128, 0, 128, 128]], np.uint8)).save(self.images / "photo.png")
+        # The image is 4x2, so every pixel is on the border: value 0 is ignored, the rest kept.
+        self.assertEqual(self.write(None, None, False, edge=0),
+                         [[2, 1, 2, 1], [1, 2, 1, 1]])
+
+    def test_external_ternary_dir_is_base_and_image_mask_overrides(self):
+        import numpy as np
+        ext = self.root / "ext"
+        ext.mkdir()
+        Image.fromarray(np.array([[0, 1, 2, 1], [1, 0, 1, 1]], np.uint8)).save(ext / "photo.png.png")
+        mask_array, settings = prepare_masks.load_image_mask(self.fixed)
+        prepare_masks.write_ternary_train_masks(self.images, None, None, mask_array, settings,
+                                                {"ignore": [], "empty": []}, None, ext)
+        self.assertEqual(self.codes(self.root / "train_masks_ternary"), [[0, 1, 2, 2], [1, 0, 1, 1]])
+
+    def test_external_dir_rejects_grayscale_values(self):
+        import numpy as np
+        ext = self.root / "ext"
+        ext.mkdir()
+        Image.fromarray(np.array([[0, 255, 0, 255], [255, 0, 255, 255]], np.uint8)).save(ext / "photo.png.png")
+        with self.assertRaisesRegex(ValueError, "au-delà de 2"):
+            prepare_masks.write_ternary_train_masks(self.images, None, None, None, None,
+                                                    {"ignore": [], "empty": []}, None, ext)
+
+    def test_training_without_sam_writes_image_mask_codes_only(self):
+        prepare_masks.prepare()
+        self.assertEqual(self.codes(self.root / "train_masks_ternary"), [[1, 1, 1, 2], [1, 1, 1, 1]])
+        self.assertFalse((self.root / "train_masks").exists())
+        prepare_masks.check(self.root, prepare_masks.policies(), perspective=False)
+
+
+class SpirulaFeatureMaskTests(unittest.TestCase):
+    def test_single_pass_three_class_output_becomes_ternary(self):
+        import numpy as np
+        import generate_masks
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "photo.png"
+            Image.new("RGB", (4, 2), "white").save(source)
+            raw = root / "raw.png"
+            # 0 = ignore (Spirula), 128 = feature/empty, 255 = keep.
+            Image.fromarray(np.array([[0, 128, 255, 255], [255, 255, 128, 0]], np.uint8)).save(raw)
+            codes, stats = generate_masks.spirula_keep(source, raw, 0.0, 1.0, True)
+            self.assertEqual(codes.tolist(), [[2, 0, 1, 1], [1, 1, 0, 2]])
+            self.assertEqual(stats["status"], "masked")
+
+
+class ResourceSettingsTests(unittest.TestCase):
+    def test_jobs_and_device_do_not_change_sfm_signature(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            (output / "images").mkdir()
+            Image.new("RGB", (4, 2), "white").save(output / "images" / "photo.png")
+            sfm = {"backend": "spirula", "model": "sam.ggml", "labels": ["sky"], "confidence": 0.5,
+                   "dilate": 0.002, "max_masked_fraction": 0.8, "jobs": 1, "device": "cpu"}
+            again = dict(sfm, jobs=8, device="cuda:0")
+            self.assertEqual(prepare_masks.sfm_signature(output, sfm, False),
+                             prepare_masks.sfm_signature(output, again, False))
+            changed = dict(sfm, labels=["sky", "car"])
+            self.assertNotEqual(prepare_masks.sfm_signature(output, sfm, False),
+                                prepare_masks.sfm_signature(output, changed, False))
+
+
+class EdgeMaskTests(unittest.TestCase):
+    def test_binary_train_masks_exclude_border_pixels_with_edge_value(self):
+        import numpy as np
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "images").mkdir()
+            gray = np.full((3, 4), 200, np.uint8)
+            gray[0, 0] = 0
+            gray[1, 1] = 0
+            Image.fromarray(gray).save(root / "images" / "photo.png")
+            env = {"OUTPUT_DIR": str(root), "TRAIN_BACKEND": "nerfstudio", "SFM_MASKS": "off",
+                   "TRAIN_MASKS": "off", "TRAIN_MASKS_EDGE_VALUE": "0", "NUM_CPUS": "1"}
+            with patch.dict(os.environ, env, clear=True):
+                prepare_masks.prepare()
+            with Image.open(root / "train_masks" / "photo.png.png") as mask:
+                codes = np.asarray(mask)
+            self.assertEqual(codes[0, 0], 0)
+            self.assertEqual(codes[1, 1], 255)
+            self.assertEqual(codes[2, 3], 255)
+
+
 if __name__ == "__main__":
     unittest.main()

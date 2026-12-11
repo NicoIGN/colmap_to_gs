@@ -95,9 +95,13 @@ load_config() {
   TRAIN_MASKS_BACKEND="${TRAIN_MASKS_BACKEND:-$default_mask_backend}"
   TRAIN_MASKS_PYTHON="${TRAIN_MASKS_PYTHON:-$PYTHON_BIN}"
   TRAIN_MASKS_SPIRULA_MODEL="${TRAIN_MASKS_SPIRULA_MODEL:-$(default_spirula_model)}"
-  TRAIN_MASKS_LABELS="${TRAIN_MASKS_LABELS-sky}"
+  TRAIN_MASKS_IGNORE_LABELS="${TRAIN_MASKS_IGNORE_LABELS-}"
+  TRAIN_MASKS_EMPTY_LABELS="${TRAIN_MASKS_EMPTY_LABELS-sky}"
+  SFM_MASKS_LABELS="${SFM_MASKS_LABELS:-$(printf '%s,%s' "$TRAIN_MASKS_IGNORE_LABELS" "$TRAIN_MASKS_EMPTY_LABELS" |
+    tr ',' '\n' | sed '/^[[:space:]]*$/d' | awk '!seen[$0]++' | paste -sd, -)}"
+  export SFM_MASKS_LABELS
   local suffix sfm_name train_name
-  for suffix in BACKEND PYTHON MODEL SPIRULA_MODEL LABELS CONFIDENCE MAX_FRACTION DEVICE; do
+  for suffix in BACKEND PYTHON MODEL SPIRULA_MODEL CONFIDENCE MAX_FRACTION DEVICE; do
     sfm_name="SFM_MASKS_$suffix"
     train_name="TRAIN_MASKS_$suffix"
     printf -v "$sfm_name" '%s' "${!sfm_name:-${!train_name}}"
@@ -209,14 +213,12 @@ load_config() {
   if [[ "$COLMAP_METHOD" == orientations && ( "$SFM_MASKS" == on || -n "$IMAGE_MASK" ) ]]; then
     config_error "La conversion d'orientations ne calcule pas de SfM : définir SFM_MASKS=off et retirer IMAGE_MASK."
   fi
-  if [[ "$TRAIN_BACKEND" == nerfstudio && ( "$TRAIN_MASKS" == on || -n "$IMAGE_MASK" ) && "$TRAIN_MASKS_MODE" != ignore ]]; then
-    config_error "Nerfstudio prend en charge TRAIN_MASKS_MODE=ignore, pas empty/auto ; choisir ignore explicitement."
-  fi
   if [[ "$TRAIN_BACKEND" == nerfstudio && "$TRAIN_MASKS" == on && "$TRAIN_MASKS_BACKEND" != segmentation ]]; then
     config_error "Nerfstudio : utiliser TRAIN_MASKS_BACKEND=segmentation avec Mask2Former ou SegFormer."
   fi
   config_choice GEOREF_ALLOW_UNCERTAIN "$GEOREF_ALLOW_UNCERTAIN" 'true|false'
   config_choice GEOREF_POSITIONS_MODE "$GEOREF_POSITIONS_MODE" 'check|fallback|align'
+  config_choice GEOREF_VERTICAL_METHOD "$GEOREF_VERTICAL_METHOD" 'fit|manhattan-world|image-orientation'
   awk -v x="$GEOREF_POSITIONS_MAX_ERROR" 'BEGIN { exit !(x ~ /^[0-9]+([.][0-9]+)?$/ && x + 0 > 0) }' ||
     config_error "GEOREF_POSITIONS_MAX_ERROR='$GEOREF_POSITIONS_MAX_ERROR' doit être un nombre strictement positif (mètres)."
   awk -v x="$GEOREF_POSITIONS_MAX_SHIFT" 'BEGIN { exit !(x ~ /^[0-9]+([.][0-9]+)?$/ && x + 0 > 0) }' ||
@@ -237,9 +239,26 @@ load_config() {
     config_error "SFM_GROUND_OVERSHOOT_TOLERANCE_M='$SFM_GROUND_OVERSHOOT_TOLERANCE_M' doit être un nombre positif (mètres)."
   awk -v x="$SFM_GROUND_MAX_CAMERA_DISTANCE_M" 'BEGIN { exit !(x ~ /^[0-9]+([.][0-9]+)?$/ && x + 0 > 0) }' ||
     config_error "SFM_GROUND_MAX_CAMERA_DISTANCE_M='$SFM_GROUND_MAX_CAMERA_DISTANCE_M' doit être un nombre strictement positif (mètres)."
-  config_choice TRAIN_MASKS_MODE "$TRAIN_MASKS_MODE" 'auto|ignore|empty'
-  if [[ -n "$IMAGE_MASK" && "$TRAIN_MASKS" == off && "$TRAIN_MASKS_MODE" == auto ]]; then
-    TRAIN_MASKS_MODE=ignore
+  for edge_name in SFM_MASKS_EDGE_VALUE TRAIN_MASKS_EDGE_VALUE; do
+    case "${!edge_name}" in
+      ""|0|255) ;;
+      *) config_error "$edge_name doit être vide, 0 ou 255." ;;
+    esac
+  done
+  if [[ -n "$TRAIN_MASKS_EDGE_VALUE" && "$TRAIN_MASKS" != on ]]; then
+    config_error "TRAIN_MASKS_EDGE_VALUE nécessite TRAIN_MASKS=on (sinon des masques ternaires sont générés sans SAM)."
+  fi
+  if [[ "$TRAIN_MASKS" == on && -z "$TRAIN_MASKS_DIR" ]]; then
+    [[ -n "$(printf '%s' "$TRAIN_MASKS_IGNORE_LABELS$TRAIN_MASKS_EMPTY_LABELS" | tr -d ',[:space:]')" ]] ||
+      config_error "TRAIN_MASKS_IGNORE_LABELS ou TRAIN_MASKS_EMPTY_LABELS doit contenir au moins un label."
+    local ignore_label empty_label
+    while IFS= read -r ignore_label; do
+      [[ -n "$ignore_label" ]] || continue
+      while IFS= read -r empty_label; do
+        [[ "$ignore_label" != "$empty_label" ]] ||
+          config_error "Le label « $ignore_label » est dans TRAIN_MASKS_IGNORE_LABELS et TRAIN_MASKS_EMPTY_LABELS."
+      done < <(printf '%s' "$TRAIN_MASKS_EMPTY_LABELS" | tr ',' '\n' | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    done < <(printf '%s' "$TRAIN_MASKS_IGNORE_LABELS" | tr ',' '\n' | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
   fi
   if [[ "$COLMAP_METHOD" == spirula ]]; then
     config_choice SFM_SP_FEATURES "$SFM_SP_FEATURES" 'sift|aliked-n16rot|aliked-n32|loma-b128|loma-b'
@@ -315,9 +334,10 @@ load_config() {
       model_key="${prefix}_MODEL"
       [[ -d "${!model_key}" ]] || config_error "$model_key doit être un modèle local."
     fi
-    name="${prefix}_LABELS"
-    [[ -n "$(printf '%s' "${!name}" | tr -d ',[:space:]')" ]] ||
-      config_error "$name doit contenir au moins un label."
+    if [[ "$prefix" == SFM_MASKS ]]; then
+      [[ -n "$(printf '%s' "$SFM_MASKS_LABELS" | tr -d ',[:space:]')" ]] ||
+        config_error "SFM_MASKS_LABELS doit contenir au moins un label."
+    fi
     for suffix in CONFIDENCE DILATE MAX_FRACTION; do
       name="${prefix}_$suffix"
       if [[ "$suffix" == DILATE && "${!name}" == auto ]]; then continue; fi

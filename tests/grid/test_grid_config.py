@@ -34,6 +34,28 @@ class GridConfigTest(unittest.TestCase):
         )
         return result, root
 
+    def test_existing_incompatible_grid_is_not_overwritten(self):
+        old = {
+            "epsg": 2154,
+            "tiles": [{"id": "tile_000_000", "core": [0, 0, 100, 100],
+                       "compute": [0, 0, 100, 100]}],
+        }
+        def prepare(root):
+            grid = root / "output/grid"
+            (grid / "work/tile_000_000").mkdir(parents=True)
+            (grid / "manifest.json").write_text(json.dumps(old))
+
+        result, root = self.run_grid(
+            "images",
+            'SFM_IMAGES_DIR="$(dirname -- "${BASH_SOURCE[0]}")/images"\n'
+            'GRID_BBOX="0,0,200,200"\nGRID_OVERLAP=1\n',
+            "--plan-only",
+            prepare=lambda root: (prepare(root), (root / "images").mkdir()),
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Grille existante incompatible", result.stderr)
+        self.assertEqual(json.loads((root / "output/grid/manifest.json").read_text()), old)
+
     def prepare_model_splats(self, root, selected=(0, 1), different_gauges=False, models_done=True):
         from pyproj import Transformer
 

@@ -69,6 +69,24 @@ Soit **≈ 17 s par image traitée** (46 866 images, une même image pouvant app
 | Volume total | 4,51 Gio |
 | Taille moyenne par `.splat` | ≈ 89 Mio |
 
+## 7.1 Paramètres d'entraînement : grille test 200 m × 200 m
+
+Grille de 4 dalles de 100 m (4 ha), 6 214 images. Les coûts sont exprimés en heures par hectare.
+
+**Coût fixe (Masques, SfM, prétraitement) : ≈ 0,09 h/ha**, indépendant des paramètres.
+
+**Coût de l'entraînement 3DGS (h/ha) selon le nombre d'itérations et le nombre de splats maximum :**
+
+| Itérations \ Splats max | 2 000 000 | 4 000 000 |
+|---|---|---|
+| 10 000 | — | 2,2 |
+| 20 000 | 1,9 (1 dalle sur 4) | 4,3 |
+| 30 000 | 4,4 (3 dalles sur 4) | 6,2 |
+
+Coûts = durée de l'étape « Entraînement 3DGS » ÷ 4 ha. Cases « — » : test non réalisé.
+Pour `cap2000000_iter30000` et `cap2000000_iter20000`, une seule ou trois dalles sur quatre sont exportées : valeurs calculées sur les hectares réellement calculés (entraînement seul ; « Non ventilé » exclu).
+Pour `cap4000000_iter10000` et `cap4000000_iter20000`, les 4 runs sont terminés mais aucun `.splat` n'est exporté : valeurs à confirmer.
+
 ## 8. Limites
 
 - Les chiffres ci-dessus portent sur un calcul partiel : ils seront à réactualiser à la fin du calcul complet.

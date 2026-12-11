@@ -1,0 +1,10 @@
+--- a/build_develop.bash
++++ b/build_develop.bash
+@@ -190,6 +190,6 @@ echo "Using jobs    : ${JOBS}"
+ echo ""
+ # Propagate the build's exit status.
+-ss_build=(cmake --build "$build_dir" -j"${JOBS}")
++ss_build=(cmake --build "$build_dir" --target spirula -j"${JOBS}")
+ [ "$ss_warnings" = at-end ] && ss_build=(python3 tools/check_build_warnings.py -- "${ss_build[@]}")
+ if ! "${ss_build[@]}"; then
+     echo "BUILD FAILED" >&2

@@ -14,7 +14,7 @@ import sys
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "masks"))
-from masks import policies
+from masks import RESOURCE_ENV, policies, without_resources
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "libs" / "python"))
 from crs import epsg_code, normalize_crs  # noqa: E402
 
@@ -334,7 +334,7 @@ def prepare(check=False, phase="prepare"):
             print(f"[images] Calcul des empreintes : {index}/{len(images)}", flush=True)
     method = os.environ.get("COLMAP_METHOD", "spirula")
     settings = {key: value for key, value in os.environ.items()
-                if key.startswith(("SFM_", "TRAIN_MASKS"))}
+                if key.startswith(("SFM_", "TRAIN_MASKS")) and key not in RESOURCE_ENV}
     if not project:
         settings.pop("SFM_EQUIRECTANGULAR_VIEW_SIZE", None)
     # Keep old unfiltered signatures compatible without adopting new provenance.
@@ -343,7 +343,8 @@ def prepare(check=False, phase="prepare"):
     if settings.get("SFM_CAMERA_SPLIT", "false") == "false":
         settings.pop("SFM_CAMERA_SPLIT", None)
         settings.pop("SFM_CAMERA_SPLIT_MIN_IMAGES", None)
-    settings["mask_policies"] = policies()
+    # CPU jobs and device do not change the masks: they stay out of the workspace signature.
+    settings["mask_policies"] = {prefix: without_resources(mask) for prefix, mask in policies().items()}
     for prefix, mask in settings["mask_policies"].items():
         if mask is None:
             continue
@@ -383,7 +384,6 @@ def prepare(check=False, phase="prepare"):
         record["colmap_policy"] = {
             "method": method,
             "matching": os.environ["SFM_COLMAP_MATCHING"],
-            "gpu": os.environ["SFM_COLMAP_USE_GPU"],
         }
         if project:
             record["colmap_policy"]["hloc"] = {

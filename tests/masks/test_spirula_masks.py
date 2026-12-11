@@ -136,7 +136,7 @@ class NativeMasksTest(unittest.TestCase):
         image.save(fixed)
         env = dict(self.env, OUTPUT_DIR=str(self.root), IMAGE_MASK=str(fixed),
                    NUM_CPUS="1", PYTHON_BIN=sys.executable, SPIRULA_BIN=str(self.binary),
-                   SPIRULA_DEVICE="0", TRAIN_MASKS_MODE="ignore")
+                   SPIRULA_DEVICE="0")
         for prefix in ("SFM_MASKS", "TRAIN_MASKS"):
             env.update({prefix: "on", f"{prefix}_BACKEND": "spirula",
                         f"{prefix}_SPIRULA_MODEL": str(self.model),

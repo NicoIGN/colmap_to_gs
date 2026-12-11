@@ -49,7 +49,6 @@ normal_supervision_weight="${TRAIN_SP_NORMAL_SUPERVISION_WEIGHT:-}"
 geometry="${TRAIN_SP_GEOMETRY:-false}"
 geometry_model="${TRAIN_SP_GEOMETRY_MODEL:-moge2-vitb}"
 masks_dir="${MASKS_DIR:-}"
-mask_mode="${MASK_MODE:-ignore}"
 
 long_axis_split_opacity_k=()
 if [[ -n "${LONG_AXIS_SPLIT_OPACITY_K:-}" ]]; then
@@ -101,7 +100,7 @@ Options:
   --geometry-model NAME     moge2-vits|moge2-vitb|moge2-vitl|metric3d-vit-small|metric3d-vit-large|marigold-v2 (défaut moge2-vitb) ; utilisé avec --geometry true
   --warp-spherical-to-pinhole B  true (défaut Spirula) : 360 découpée en vues pinhole ; false : équirectangulaire direct
   --masks-dir PATH          Masques d'entraînement (<image>.png, 255 gardé, 0 masqué)
-  --mask-mode MODE          ignore (pixels exclus de la perte) ou empty (appris vides)
+  --masks-dir PATH          Masques ternaires (1 garder, 0 vide, 2 ignorer ; correctif Spirula requis)
   --python-bin PATH
   --export-script PATH
   --export-points PATH      Points COLMAP utilisés pour la BBOX d'export (même repère que le bloc)
@@ -168,7 +167,6 @@ while [[ $# -gt 0 ]]; do
     --geometry-model) need_arg "$@"; geometry_model="$2"; shift 2 ;;
     --warp-spherical-to-pinhole) need_arg "$@"; warp_spherical="$2"; shift 2 ;;
     --masks-dir) need_arg "$@"; masks_dir="$2"; shift 2 ;;
-    --mask-mode) need_arg "$@"; mask_mode="$2"; shift 2 ;;
     --python-bin) need_arg "$@"; python_bin="$2"; shift 2 ;;
     --export-script) need_arg "$@"; export_script="$2"; shift 2 ;;
     --export-points) need_arg "$@"; export_points_override="$2"; shift 2 ;;
@@ -272,10 +270,11 @@ case "$warp_spherical" in
   ""|true|false) ;;
   *) die "TRAIN_SP_WARP_SPHERICAL doit être vide, true ou false." ;;
 esac
-case "$mask_mode" in
-  ignore|empty) ;;
-  *) die "--mask-mode attend ignore ou empty" ;;
-esac
+if [[ -n "$masks_dir" ]]; then
+  help_all="$("$spirula_bin" train --help-all 2>&1 || true)"
+  [[ "$help_all" == *"--mask-encoding"* ]] ||
+    die "Spirula ne prend pas --mask-encoding : installer le correctif install/spirula/patch."
+fi
 if [[ -n "$masks_dir" ]]; then
   [[ -d "$masks_dir" ]] || die "Masques introuvables : $masks_dir"
   masks_dir="$(canonical_path "$masks_dir")"
@@ -560,7 +559,12 @@ if [[ -n "$masks_dir" ]]; then
   masks_settings="$("$python_bin" -c 'import json, sys
 print(json.dumps(json.load(open(sys.argv[1], encoding="utf-8"))["settings"], sort_keys=True))' \
     "$masks_dir/masks.json")" || die "masks.json illisible : $masks_dir/masks.json"
-  masks_signature="$(printf 'masks=%s\nmode=%s\nsettings=%s' "$masks_dir" "$mask_mode" "$masks_settings")"
+  masks_encoding="$("$python_bin" -c 'import json, sys
+print(json.load(open(sys.argv[1], encoding="utf-8"))["settings"].get("encoding", "grayscale"))' \
+    "$masks_dir/masks.json")" || die "masks.json illisible : $masks_dir/masks.json"
+  [[ "$masks_encoding" == ternary ]] ||
+    die "Masques en encodage $masks_encoding (dans $masks_dir) : Spirula attend des masques ternaires, régénérer avec masks.py."
+  masks_signature="$(printf 'masks=%s\nsettings=%s' "$masks_dir" "$masks_settings")"
 fi
 
 if [[ "$clean" == false ]]; then
@@ -604,7 +608,7 @@ if [[ "$clean" == false ]]; then
     [[ "${PIPELINE_RESUME:-false}" == true ]] ||
       die "Sortie partielle détectée ($splats_dir). Utiliser PIPELINE_RESUME=true ou --clean."
     [[ ! -f "$masks_signature_file" || "$(cat "$masks_signature_file")" == "$masks_signature" ]] ||
-      die "Masques modifiés depuis le checkpoint partiel ; reprise refusée."
+      die "Masques modifiés depuis le checkpoint partiel ; reprise refusée. Supprimer le dossier d'entraînement du bloc puis relancer : rm -rf \"$output_dir\" (ou --clean / TRAIN_CLEAN=true). Les SfM et géoréférencements sont conservés."
     [[ ! -f "$photometric_signature_file" || "$(cat "$photometric_signature_file")" == "$photometric_signature" ]] ||
       die "Paramètres photométriques modifiés depuis le checkpoint partiel ; reprise refusée."
     resume_checkpoint="$("$python_bin" "$script_dir/../../sfm/resume.py" "$chkpt_dir" --training-checkpoint)"
@@ -754,9 +758,7 @@ done
 [[ -z "$sp_bilagrid_type" ]] || cmd+=(--bilagrid-type "$sp_bilagrid_type")
 
 if [[ -n "$masks_dir" ]]; then
-  apply_loss_for_mask=0
-  [[ "$mask_mode" != empty ]] || apply_loss_for_mask=1
-  cmd+=(--mask-dir masks --load-masks 1 --apply-loss-for-mask "$apply_loss_for_mask")
+  cmd+=(--mask-dir masks --load-masks 1 --mask-mode segment_and_ignore --mask-encoding ternary)
 else
   cmd+=(--load-masks 0)
 fi
@@ -770,7 +772,7 @@ log "Bloc    : $sparse_dir"
 log "Images  : $images_dir"
 log "Sortie  : $output_dir"
 log "Preset  : $train_preset"
-[[ -z "$masks_dir" ]] || log "Masques : $masks_dir (mode $mask_mode)"
+[[ -z "$masks_dir" ]] || log "Masques ternaires : $masks_dir"
 
 printf '%q ' "${cmd[@]}" > "$output_dir/train_command.sh"
 printf '\n' >> "$output_dir/train_command.sh"

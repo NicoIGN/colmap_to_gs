@@ -56,19 +56,43 @@ def write_json(path, data):
     temporary.replace(path)
 
 
-def without_device(settings):
-    # The device selects where SAM runs, not which masks are produced.
+# Resource settings change how masks are computed (CPU jobs, device), not which masks result.
+RESOURCE_KEYS = ("jobs", "device", "python")
+# Environment variables with the same role, recorded in the workspace signature.
+RESOURCE_ENV = ("SFM_MASKS_DEVICE", "TRAIN_MASKS_DEVICE", "SFM_MASKS_PYTHON", "TRAIN_MASKS_PYTHON",
+                "SFM_COLMAP_USE_GPU")
+
+
+def without_resources(settings):
     if not settings:
         return settings
-    return {key: value for key, value in settings.items() if key != "device"}
+    return {key: value for key, value in settings.items() if key not in RESOURCE_KEYS}
+
+
+def label_list(value):
+    return sorted({" ".join(label.lower().split()) for label in value.split(",") if label.strip()})
+
+
+def train_groups():
+    # TRAIN_MASKS_IGNORE_LABELS: excluded from the loss. TRAIN_MASKS_EMPTY_LABELS: trained as empty space.
+    env = os.environ
+    return {
+        "ignore": label_list(env.get("TRAIN_MASKS_IGNORE_LABELS", "")),
+        "empty": label_list(env.get("TRAIN_MASKS_EMPTY_LABELS", "sky")),
+    }
 
 
 def policy(prefix):
     env = os.environ
-    labels = sorted({" ".join(label.lower().split())
-                     for label in env[f"{prefix}_LABELS"].split(",") if label.strip()})
-    if not labels:
-        raise ValueError(f"{prefix}_LABELS doit contenir au moins un label")
+    if prefix == "TRAIN_MASKS":
+        groups = train_groups()
+        labels = sorted(set(groups["ignore"]) | set(groups["empty"]))
+        if not labels:
+            raise ValueError("TRAIN_MASKS_IGNORE_LABELS ou TRAIN_MASKS_EMPTY_LABELS doit contenir au moins un label")
+    else:
+        labels = label_list(env[f"{prefix}_LABELS"])
+        if not labels:
+            raise ValueError(f"{prefix}_LABELS doit contenir au moins un label")
     backend = env[f"{prefix}_BACKEND"]
     if backend not in ("spirula", "segmentation"):
         raise ValueError(f"{prefix}_BACKEND doit être spirula ou segmentation")
@@ -81,10 +105,8 @@ def policy(prefix):
         raise ValueError(f"Modèle {prefix} introuvable : {path}")
     dilate = env[f"{prefix}_DILATE"]
     if dilate == "auto":
-        mode = env.get("TRAIN_MASKS_MODE", "auto") if prefix == "TRAIN_MASKS" else "ignore"
-        if mode == "auto":
-            mode = "empty" if labels == ["sky"] else "ignore"
-        dilate = "0" if mode == "empty" else "0.002"
+        # Sky-only (empty) regions are not dilated; excluded objects are.
+        dilate = "0.002" if prefix == "SFM_MASKS" or train_groups()["ignore"] else "0"
     settings = {
         "backend": backend, "model": str(path), "labels": labels,
         "confidence": float(env[f"{prefix}_CONFIDENCE"]),
@@ -102,22 +124,42 @@ def policy(prefix):
     return settings
 
 
+def edge_value(prefix="TRAIN_MASKS"):
+    # {SFM,TRAIN}_MASKS_EDGE_VALUE: None when empty, otherwise the gray value (0 or 255) of border pixels to exclude.
+    value = os.environ.get(f"{prefix}_EDGE_VALUE", "")
+    return int(value) if value else None
+
+
+def ternary_enabled():
+    # Spirula training always uses ternary masks; the Spirula patch is checked by train_block_spirula.sh.
+    return (os.environ.get("TRAIN_BACKEND") == "spirula"
+            and (bool(os.environ.get("IMAGE_MASK")) or edge_value() is not None
+                 or enabled(os.environ.get("TRAIN_MASKS", "off"))))
+
+
 def policies():
     result = {}
     image_mask = None
     if os.environ.get("IMAGE_MASK"):
         _, image_mask = load_image_mask(os.environ["IMAGE_MASK"])
     for prefix in ("SFM_MASKS", "TRAIN_MASKS"):
+        # Ternary training masks carry IMAGE_MASK and the edge as codes in their own directory.
+        fixed = {}
+        if not (prefix == "TRAIN_MASKS" and ternary_enabled()):
+            if image_mask:
+                fixed["image_mask"] = image_mask
+            edge = edge_value(prefix)
+            if edge is not None:
+                fixed["edge_value"] = edge
         if os.environ.get(prefix, "off") != "on":
-            result[prefix] = {"image_mask": image_mask} if image_mask else None
+            result[prefix] = fixed or None
             continue
         directory = os.environ.get(f"{prefix}_DIR", "")
         result[prefix] = (
             {"external_dir": str(Path(directory).expanduser().resolve())}
             if directory else policy(prefix)
         )
-        if image_mask:
-            result[prefix]["image_mask"] = image_mask
+        result[prefix].update(fixed)
     return result
 
 
@@ -206,7 +248,10 @@ def generate(settings, images, output):
         command.append("--accept-spirula-license")
     if settings.get("image_mask"):
         command.extend(["--image-mask", settings["image_mask"]["path"]])
-    print(f"[masques] {output.name} : {settings['backend']}, {settings['labels']}", flush=True)
+    if settings.get("feature_labels"):
+        command.extend(["--feature-labels", ",".join(settings["feature_labels"])])
+    empty = f", empty={settings['feature_labels']}" if settings.get("feature_labels") else ""
+    print(f"[masques] {output.name} : {settings['backend']}, ignore={settings['labels']}{empty}", flush=True)
     subprocess.run(command, check=True)
     report = json.loads((output / "masks.json").read_text())
     if report.get("status") != "complete":
@@ -218,7 +263,7 @@ def generate(settings, images, output):
 
 def sfm_signature(output, sfm, perspective):
     # A completed SfM is only valid for the SfM mask policy and the exact inputs it was built from.
-    parts = [without_device(sfm), input_digest(output / "images")]
+    parts = [without_resources(sfm), input_digest(output / "images")]
     if perspective:
         parts.append(hashlib.sha256((output / "projection.json").read_bytes()).hexdigest())
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
@@ -244,7 +289,7 @@ def record_sfm(marker, signature, sfm):
     write_json(marker, {"signature": signature, "settings": sfm, "status": "complete"})
 
 
-def prepare_policy(settings, images, directory):
+def _prepare_policy(settings, images, directory):
     fixed = settings.get("image_mask")
     image_mask = None
     if fixed:
@@ -253,17 +298,24 @@ def prepare_policy(settings, images, directory):
             raise ValueError("IMAGE_MASK a changé pendant la préparation des masques.")
         validate_image_mask(images, list_images(images), image_mask)
 
-    if set(settings) == {"image_mask"}:
+    if settings and set(settings) <= {"image_mask", "edge_value"}:
         digest = input_digest(images)
         report_path = directory / "masks.json"
         report = read_report(report_path)
         if directory.exists() and any(directory.iterdir()):
-            if not report or report.get("settings") != settings or report.get("input_digest") != digest:
+            if not report or without_resources(report.get("settings")) != without_resources(settings) \
+                    or report.get("input_digest") != digest:
                 raise ValueError(f"Politique ou images modifiées : sauvegarder {directory} avant de continuer.")
         directory.mkdir(parents=True, exist_ok=True)
         write_json(report_path, {"status": "partial", "settings": settings, "input_digest": digest})
+        import numpy as np
+        from PIL import Image
         for name in list_images(images):
-            write_png(image_mask, directory / (name + ".png"))
+            if image_mask is not None:
+                write_png(image_mask, directory / (name + ".png"))
+                continue
+            with Image.open(images / name) as image:
+                write_png(np.full((image.height, image.width), 255, np.uint8), directory / (name + ".png"))
         write_json(report_path, {"status": "complete", "settings": settings, "input_digest": digest})
         validate_masks(images, directory)
         return
@@ -288,7 +340,7 @@ def prepare_policy(settings, images, directory):
                     "Le dossier de sortie existe déjà et ne provient pas des masques externes : "
                     f"{directory}. Le sauvegarder avant de continuer."
                 )
-            if (existing.get("settings") or {}).get("requested_policy") != settings:
+            if without_resources((existing.get("settings") or {}).get("requested_policy")) != without_resources(settings):
                 raise ValueError(f"Politique de masques externes modifiée : {directory}")
             if fixed and existing.get("input_digest") != input_digest(images):
                 raise ValueError(f"Images modifiées depuis la copie des masques : {directory}")
@@ -338,6 +390,8 @@ def prepare_policy(settings, images, directory):
 
         if recorded.get("image_mask") != settings.get("image_mask"):
             return incompatible("IMAGE_MASK modifié")
+        if recorded.get("edge_value") != settings.get("edge_value"):
+            return incompatible("Bord exclu modifié")
         for key, value in (
             ("backend", settings["backend"]),
             ("model", settings["model"]),
@@ -416,6 +470,161 @@ def prepare_policy(settings, images, directory):
     record_inputs(directory, digest)
 
 
+def apply_edge(images, directory, value):
+    """Exclude (0) border pixels whose gray value is `value` from a binary mask folder."""
+    import numpy as np
+    from PIL import Image
+
+    for name in list_images(images):
+        with Image.open(images / name) as image:
+            gray = np.asarray(image.convert("L"))
+        border = np.zeros(gray.shape, bool)
+        border[0, :] = border[-1, :] = border[:, 0] = border[:, -1] = True
+        path = directory / (name + ".png")
+        with Image.open(path) as mask:
+            codes = np.asarray(mask.convert("L")).copy()
+        codes[border & (gray == value)] = 0
+        write_png(codes, path)
+
+
+def prepare_policy(settings, images, directory):
+    _prepare_policy(settings, images, directory)
+    edge = settings.get("edge_value")
+    if edge is None:
+        return
+    apply_edge(images, directory, edge)
+    report_path = directory / "masks.json"
+    report = read_report(report_path) or {}
+    report.setdefault("settings", {})["edge_value"] = edge
+    write_json(report_path, report)
+
+
+def read_ternary_codes(path, height, width):
+    import numpy as np
+    from PIL import Image
+
+    if not path.is_file():
+        raise ValueError(f"Masque ternaire absent : {path}")
+    with Image.open(path) as mask:
+        if mask.size != (width, height):
+            raise ValueError(f"Masque ternaire aux dimensions incompatibles avec l'image : {path}")
+        codes = np.asarray(mask.convert("L")).copy()
+    if codes.max(initial=0) > 2:
+        raise ValueError(
+            f"Masque ternaire : valeurs au-delà de 2 (attendu 0 vide, 1 garder, 2 ignorer ; "
+            f"les masques 0/255 de TRAIN_MASKS_DIR doivent être convertis) : {path}"
+        )
+    return codes
+
+
+def write_ternary_train_masks(images, empty_dir, ignore_dir, image_mask, mask_settings, groups, edge,
+                              base_dir=None, external_dir=None):
+    """Write ternary training masks: 1 keep, 0 empty, 2 ignore.
+
+    Priority: ignore (IMAGE_MASK and border pixels, then SAM ignore labels) over empty (SAM empty labels) over keep.
+    empty_dir and ignore_dir are SAM mask folders (0 = labelled); None when the group has no labels.
+    base_dir, when set, is a folder of ready ternary masks used instead of keep everywhere.
+    """
+    import numpy as np
+    from PIL import Image
+
+    output = images.parent / "train_masks_ternary"
+    output.mkdir(parents=True, exist_ok=True)
+    for name in list_images(images):
+        with Image.open(images / name) as image:
+            height, width = image.height, image.width
+            codes = np.ones((height, width), np.uint8)
+        if base_dir is not None:
+            codes = read_ternary_codes(base_dir / (name + ".png"), height, width)
+        if empty_dir is not None:
+            with Image.open(empty_dir / (name + ".png")) as sam:
+                codes[np.asarray(sam.convert("L")) == 0] = 0
+        if ignore_dir is not None:
+            with Image.open(ignore_dir / (name + ".png")) as sam:
+                codes[np.asarray(sam.convert("L")) == 0] = 2
+        if edge is not None:
+            gray = np.asarray(Image.open(images / name).convert("L"))
+            border = np.zeros(gray.shape, bool)
+            border[0, :] = border[-1, :] = border[:, 0] = border[:, -1] = True
+            codes[border & (gray == edge)] = 2
+        if image_mask is not None:
+            codes[image_mask == 0] = 2
+        write_png(codes, output / (name + ".png"))
+    write_json(output / "masks.json", {
+        "status": "complete",
+        "settings": {"encoding": "ternary", "ignore_labels": groups["ignore"],
+                     "empty_labels": groups["empty"], "image_mask": mask_settings,
+                     "edge_value": edge, "external_dir": external_dir},
+        "input_digest": input_digest(images),
+        "validation": "PNG monochrome, codes 1 keep, 0 empty, 2 ignore",
+    })
+
+
+def prepare_ternary_train(images, output, selected):
+    groups = train_groups()
+    existing = output / "train_masks_ternary"
+    report = read_report(existing / "masks.json") or {}
+    recorded = report.get("settings", {})
+    if recorded and (recorded.get("ignore_labels") != groups["ignore"]
+                     or recorded.get("empty_labels") != groups["empty"]):
+        raise ValueError(f"Labels de masques modifiés : {existing}. Sauvegarder ce dossier ou choisir un nouvel OUTPUT_DIR.")
+    from PIL import Image
+    image_mask, mask_settings = None, None
+    if os.environ.get("IMAGE_MASK"):
+        image_mask, mask_settings = load_image_mask(os.environ["IMAGE_MASK"])
+        validate_image_mask(images, list_images(images), image_mask)
+    edge = edge_value()
+    external = selected.get("external_dir")
+    expected = {"encoding": "ternary", "ignore_labels": groups["ignore"], "empty_labels": groups["empty"],
+                "image_mask": mask_settings, "edge_value": edge, "external_dir": external}
+    if recorded:
+        for name in list_images(images):
+            with Image.open(images / name) as image:
+                read_ternary_codes(existing / (name + ".png"), image.height, image.width)
+    if recorded == expected and report.get("input_digest") == input_digest(images):
+        print(f"[masques] Masques ternaires complets réutilisés : {existing}", flush=True)
+        return
+    auto_dilate = os.environ.get("TRAIN_MASKS_DILATE", "auto") == "auto"
+    base = {key: value for key, value in selected.items() if key not in ("image_mask", "requested_policy")}
+    sources = {}
+    base_dir = None
+    sam_codes = None
+    if external:
+        base_dir = Path(external)
+        if not base_dir.is_dir():
+            raise ValueError(f"TRAIN_MASKS_DIR introuvable : {base_dir}")
+        if groups["ignore"] or groups["empty"]:
+            print("[AVERTISSEMENT] TRAIN_MASKS_DIR fourni : les labels SAM ignore/empty ne sont pas recalculés.",
+                  flush=True)
+    elif enabled(os.environ.get("TRAIN_MASKS", "off")) and groups["ignore"] and groups["empty"] \
+            and base.get("backend") == "spirula":
+        # One Spirula pass: ignore labels as text, empty labels as feature text (0/1/2 output).
+        directory = output / "train_masks_sam"
+        dilate = 0.002 if auto_dilate else base["dilate"]
+        settings = dict(base, labels=groups["ignore"], feature_labels=groups["empty"], dilate=dilate)
+        sam_report = read_report(directory / "masks.json") or {}
+        if sam_report.get("settings", {}).get("labels") != groups["ignore"] or \
+                sam_report.get("settings", {}).get("feature_labels") != groups["empty"] or \
+                sam_report.get("input_digest") != input_digest(images) or sam_report.get("status") != "complete":
+            if directory.exists():
+                shutil.rmtree(directory)
+            generate(settings, images, directory)
+            record_inputs(directory, input_digest(images))
+        sam_codes = directory
+    elif enabled(os.environ.get("TRAIN_MASKS", "off")):
+        for group, dilate in (("ignore", 0.002), ("empty", 0.0)):
+            if not groups[group]:
+                continue
+            directory = output / f"train_masks_{group}"
+            if not auto_dilate:
+                dilate = base["dilate"]
+            prepare_policy(dict(base, labels=groups[group], dilate=dilate), images, directory)
+            sources[group] = directory
+    write_ternary_train_masks(images, sources.get("empty"), sources.get("ignore"),
+                              image_mask, mask_settings, groups, edge, base_dir or sam_codes,
+                              external_dir=external)
+
+
 def prepare(policy_only=None, perspective=False):
     settings = policies()
     output = Path(os.environ["OUTPUT_DIR"])
@@ -432,12 +641,15 @@ def prepare(policy_only=None, perspective=False):
         selected = settings[prefix]
         if selected is None:
             raise ValueError(f"{prefix} est désactivé")
+        if policy_only == "train" and ternary_enabled():
+            prepare_ternary_train(images, output, selected)
+            return
         prepare_policy(selected, images, output / directory)
         if policy_only == "sfm":
             record_sfm(marker, signature, sfm)
         return
 
-    if sfm is not None and sfm == train:
+    if sfm is not None and sfm == train and not ternary_enabled():
         train_dir, feature_dir = output / "train_masks", output / "feature_masks"
         prepare_policy(sfm, images, train_dir)
         if feature_dir.exists() and not feature_dir.is_symlink():
@@ -448,9 +660,12 @@ def prepare(policy_only=None, perspective=False):
         print("[masques] Politiques SfM/train identiques : calcul partagé "
               f"({feature_dir} -> {train_dir}).", flush=True)
     else:
-        for prefix, directory in (("SFM_MASKS", "feature_masks"), ("TRAIN_MASKS", "train_masks")):
-            if settings[prefix] is not None:
-                prepare_policy(settings[prefix], images, output / directory)
+        if sfm is not None:
+            prepare_policy(sfm, images, output / "feature_masks")
+        if ternary_enabled():
+            prepare_ternary_train(images, output, train or {})
+        elif train is not None:
+            prepare_policy(train, images, output / "train_masks")
     if marker is not None:
         record_sfm(marker, signature, sfm)
 
@@ -463,11 +678,15 @@ def check(output, settings, perspective):
         if (read_report(marker) or {}).get("signature") != sfm_signature(output, sfm, perspective):
             raise ValueError("Politique de masques SfM non préparée ou modifiée : relancer la préparation")
     for prefix, directory in (("SFM_MASKS", "feature_masks"), ("TRAIN_MASKS", "train_masks")):
-        if settings[prefix] is None:
+        if settings[prefix] is None or (prefix == "TRAIN_MASKS" and ternary_enabled()):
             continue
         report = read_report(output / directory / "masks.json") or {}
         if report.get("status") != "complete":
             raise ValueError(f"Masques incomplets : {output / directory}")
+        recorded_policy = report.get("settings", {})
+        recorded_policy = recorded_policy.get("requested_policy", recorded_policy)
+        if recorded_policy.get("edge_value") != settings[prefix].get("edge_value"):
+            raise ValueError(f"Bord exclu modifié : {output / directory}")
         if settings[prefix].get("image_mask"):
             recorded = report.get("settings", {})
             recorded = recorded.get("requested_policy", recorded)
@@ -477,6 +696,23 @@ def check(output, settings, perspective):
             if current != settings[prefix]["image_mask"]:
                 raise ValueError("IMAGE_MASK a changé pendant la vérification.")
             validate_image_mask(output / "images", list_images(output / "images"), mask)
+    if ternary_enabled():
+        directory = output / "train_masks_ternary"
+        report = read_report(directory / "masks.json") or {}
+        if report.get("status") != "complete":
+            raise ValueError(f"Masques ternaires incomplets : {directory}")
+        recorded = report.get("settings", {})
+        if recorded.get("external_dir") != (settings["TRAIN_MASKS"] or {}).get("external_dir"):
+            raise ValueError(f"TRAIN_MASKS_DIR modifié : {directory}")
+        if recorded.get("edge_value") != edge_value():
+            raise ValueError(f"TRAIN_MASKS_EDGE_VALUE modifié : {directory}")
+        if recorded.get("ignore_labels") != train_groups()["ignore"] or \
+                recorded.get("empty_labels") != train_groups()["empty"]:
+            raise ValueError(f"Labels d'entraînement modifiés : {directory}")
+        if os.environ.get("IMAGE_MASK"):
+            _, current = load_image_mask(os.environ["IMAGE_MASK"])
+            if recorded.get("image_mask") != current:
+                raise ValueError(f"IMAGE_MASK modifié : {directory}")
 
 
 def main():

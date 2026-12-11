@@ -43,7 +43,7 @@ PANORAMAX_FILTERS=""
 
 # Défaut : false. true = SfM multi-caméras : toutes les tailles d'images sont
 # gardées et chaque taille devient une caméra (sous-dossier LxH/). La focale
-# n'est pas transmise à Spirula ; il estime chaque caméra.
+# n'est pas transmise à Spirula ; il estime chaque caméra. Valeurs : true | false.
 PANORAMAX_MULTI_CAM="false"
 
 # Défaut : false. Valeurs : true|false (alias 1|0, yes|no, on|off).
@@ -113,7 +113,8 @@ TRAIN_MASKS="off"
 TRAIN_MASKS_BACKEND="spirula"
 TRAIN_MASKS_DILATE="0.002"
 TRAIN_MASKS_MAX_FRACTION="0.8"
-TRAIN_MASKS_MODE="ignore"
+TRAIN_MASKS_IGNORE_LABELS=""
+TRAIN_MASKS_EMPTY_LABELS="sky"
 TRAIN_MASKS_PYTHON=""
 SPLIT_OVERLAP_MAX_FRACTION="0.05"
 TRAIN_NUM_ITER="30000"

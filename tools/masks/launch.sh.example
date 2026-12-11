@@ -8,7 +8,7 @@ export MASKS_DIR="/Users/nbellaiche/Documents/temp/paname/masks"
 
 # Segmentation
 export TRAIN_MASKS_MODEL="mapillary"
-export TRAIN_MASKS_LABELS="sky"
+export TRAIN_MASKS_EMPTY_LABELS="sky"
 export TRAIN_MASKS_DEVICE="cpu"
 export TRAIN_MASKS_CONFIDENCE="0"
 export TRAIN_MASKS_MAX_FRACTION="0.95"
@@ -20,7 +20,7 @@ export TRAIN_MASKS_DILATE="0"
   --images "$IMAGES_DIR" \
   --output "$MASKS_DIR" \
   --model "$TRAIN_MASKS_MODEL" \
-  --labels "$TRAIN_MASKS_LABELS" \
+  --labels "$TRAIN_MASKS_EMPTY_LABELS" \
   --confidence "$TRAIN_MASKS_CONFIDENCE" \
   --max-masked-fraction "$TRAIN_MASKS_MAX_FRACTION" \
   --dilate-fraction "$TRAIN_MASKS_DILATE" \
