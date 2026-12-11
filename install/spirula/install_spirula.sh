@@ -420,16 +420,30 @@ else
 fi
 log "Correctifs : ${PATCH_DIR}"
 
+ternary_patch_applied=0
 patches_apply() {
-    local p files changed
+    local p files changed optional_test
     for p in "${PATCH_DIR}"/*.patch; do
         [[ -e "${p}" ]] || continue
-        if git -C "${REPO_DIR}" apply --reverse --check "${p}" >/dev/null 2>&1; then
+        local apply_options=()
+        optional_test="src/data/tests/ternary_region_mask_test.cpp"
+        if [[ "$(basename "${p}")" == "0004-ternary-train-masks.patch" &&
+              ( -e "${REPO_DIR}/${optional_test}" || -L "${REPO_DIR}/${optional_test}" ) ]] &&
+           ! git -C "${REPO_DIR}" ls-files --error-unmatch -- "${optional_test}" >/dev/null 2>&1; then
+            apply_options=("--exclude=${optional_test}")
+            log "[AVERTISSEMENT] Test ROI non suivi déjà présent, conservé sans modification et potentiellement obsolète : ${optional_test}"
+        fi
+        if git -C "${REPO_DIR}" apply ${apply_options[@]+"${apply_options[@]}"} --reverse --check "${p}" >/dev/null 2>&1; then
             log "Correctif déjà appliqué : $(basename "${p}")"
-        elif git -C "${REPO_DIR}" apply --check "${p}" >/dev/null 2>&1; then
+        elif git -C "${REPO_DIR}" apply ${apply_options[@]+"${apply_options[@]}"} --check "${p}" >/dev/null 2>&1; then
             log "Application du correctif : $(basename "${p}")"
-            git -C "${REPO_DIR}" apply "${p}"
+            git -C "${REPO_DIR}" apply ${apply_options[@]+"${apply_options[@]}"} "${p}"
         else
+            if [[ "$(basename "${p}")" == "0004-ternary-train-masks.patch" ]]; then
+                log "[ERREUR] Correctif de masques ternaires non applicable : $(basename "${p}")"
+                git -C "${REPO_DIR}" apply ${apply_options[@]+"${apply_options[@]}"} --check "${p}" || true
+                die "Impossible de compiler Spirula sans le correctif de masques ternaires."
+            fi
             files="$(git -C "${REPO_DIR}" apply --numstat "${p}" | awk '{print $3}')"
             changed=""
             if [[ -n "${REPO_HEAD_BEFORE_PULL}" ]]; then
@@ -439,6 +453,9 @@ patches_apply() {
                 die "Correctif non applicable, fichiers modifiés par la mise à jour : $(basename "${p}")"
             fi
             log "[AVERTISSEMENT] Correctif ignoré (fichiers non modifiés par la mise à jour) : $(basename "${p}")"
+        fi
+        if [[ "$(basename "${p}")" == "0004-ternary-train-masks.patch" ]]; then
+            ternary_patch_applied=1
         fi
     done
 }
@@ -626,6 +643,15 @@ fi
 log "Exécutable Spirula : ${SPIRULA_BIN}"
 
 "${SPIRULA_BIN}" --version
+
+if [[ "${ternary_patch_applied}" -eq 1 ]]; then
+    if ! train_help="$("${SPIRULA_BIN}" train --help-all 2>&1)"; then
+        printf '%s\n' "${train_help}" >&2
+        die "Impossible de vérifier les options d'entraînement Spirula."
+    fi
+    [[ "${train_help}" == *"--mask-encoding"* ]] ||
+        die "Le binaire compilé ne contient pas --mask-encoding malgré le correctif appliqué."
+fi
 
 # ===============================================================
 # Vérification et téléchargement du modèle SAM3

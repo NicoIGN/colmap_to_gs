@@ -86,6 +86,10 @@ de test. Les anciens fichiers restent dans le dossier de build avec `--update` :
 utiliser `--clean` pour repartir d'un dossier vide. Si le script amont change
 et que le correctif de compilation ciblée ne s'applique plus, l'installation
 s'arrête avec une erreur.
+Pour le correctif des masques ternaires, un ancien test ROI non suivi est
+conservé sans modification et signalé comme potentiellement obsolète. Le
+correctif fonctionnel reste obligatoire et le binaire compilé doit exposer
+`--mask-encoding`, sinon l'installation échoue.
 
 Pour le backend SAM 3, le script télécharge aussi le modèle nécessaire. Il
 vérifie que le fichier téléchargé semble complet avant de le conserver ; cette
