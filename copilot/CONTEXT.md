@@ -1,55 +1,150 @@
 # Note de contexte Copilot — colmap_to_gs
 
+## Message à copier pour une nouvelle session
+
+```text
+On va travailler sur NicoIGN/colmap_to_gs (photos, vidéos ou Panoramax → 3DGS), branche review_copilot.
+Pour commencer :
+1. git pull sur review_copilot.
+2. Lire copilot/CONTEXT.md.
+3. Activer ~/.venvs/colmap_to_gs avant tout test (sinon les échecs ne sont pas une régression).
+4. Chemins : utiliser $GIT_ROOT/... ou $DATA_ROOT/..., jamais absolus. Exemples : examples/ ; paramètres : scripts/helper.sh.
+```
+
 À lire en premier au démarrage d'une session. Mettre à jour après chaque changement notable.
 
 ## Projet
 - Pipeline images/vidéos → 3DGS (SfM HLOC / Spirula / COLMAP / Nerfstudio, entraînement Spirula, export `.splat`).
-- Point d'entrée vidéo : `scripts/videos_to_3dgs.sh <config.sh> --video <fichier> --num-frames N`.
+- Points d'entrée : `scripts/launch_images_to_3dgs.sh`, `scripts/launch_videos_to_3dgs.sh` (`VIDEO`, `NUM_FRAMES` dans la configuration), `scripts/launch_panoramax_to_3dgs.sh`. Chacun prend un `<config.sh>`.
 - Config : `config/defaults/*.default.sh` (défauts, chargés en premier) puis `config.sh` utilisateur (a le dernier mot).
+- Avant d'ajouter un paramètre, vérifier si les paramètres existants permettent déjà de satisfaire le besoin ; privilégier leur réutilisation et éviter les réglages redondants.
+- L'installateur Spirula corrige le script de build amont pour compiler uniquement la cible `spirula` ; une version amont incompatible interrompt l'installation plutôt que de compiler tous les tests.
 - Branche de travail : `review_copilot`. Pousser les changements terminés sur la branche (pas de merge direct).
-- Chemins dans les commandes projet : `$GIT_ROOT/...`, pas de chemin absolu.
+- Avant de continuer, toujours mettre le projet à jour avec `git pull` sur la branche (`review_copilot`).
+- Chemins du projet : `$GIT_ROOT/...` ; données et résultats : `$DATA_ROOT/...`. Ne pas utiliser de chemin absolu dans les réponses.
+
+## Structure du dépôt
+- `scripts/` : points d'entrée (`launch_images_to_3dgs.sh`, `launch_videos_to_3dgs.sh`, `launch_panoramax_to_3dgs.sh`), paramètres dans `scripts/helper.sh`, scripts locaux dans `scripts/local/`.
+- `tools/` : code métier par domaine (sfm, georef, grid, panoramax, lidar, export, viewer, libs).
+- `config/defaults/` : défauts par domaine (`*.default.sh`) ; `config/` : configurations utilisateur.
+- `tests/` : miroir de `tools/` (voir `tests/README.md`).
+- Ajouter une clé de configuration : défaut dans `config/defaults/`, validation dans `tools/libs/common.sh` ou `tools/libs/scripts/pipeline_config.sh`, documentation dans `doc/guide_utilisateur.md`.
 
 ## Dépendances Python (venv dédié)
 Un venv évite l'erreur PEP 668 (`externally-managed-environment`) et les `No module named ...` :
 
 ```bash
-bash copilot/setup_env.sh                       # crée ~/.venvs/colmap_to_gs et installe tout
+bash "$GIT_ROOT/copilot/setup_env.sh"           # crée ~/.venvs/colmap_to_gs et installe tout
 source ~/.venvs/colmap_to_gs/bin/activate
 ```
+
+Environnement de référence de l'agent : `copilot/conda_env.yml` (Python 3.12.3, versions épinglées, exporté depuis `~/.venvs/colmap_to_gs`) :
+
+```bash
+conda env create --yes --file "$GIT_ROOT/copilot/conda_env.yml"
+conda activate colmap_to_gs_copilot
+```
+
+Il contient `fiona` (requis par `tools/georef/georef_colmap_from_gpx.py`) mais pas `pyogrio` (requis par `tools/vector/requirements.txt` et `tests/vector/test_fetch_vector.py`) : `pip install pyogrio` si ce test est lancé.
 
 Paquets utilisés par les tests et le pipeline :
 - Tests images/Spirula : `pillow numpy opencv-python-headless tqdm scipy plyfile`
 - Lidar / panoramax : `pyproj laspy lazrs` (`tools/lidar/requirements.txt`, `tools/panoramax/requirements.txt`)
 - HLOC / COLMAP : `pycolmap>=4.2` (`tools/lidar/requirements-colmap.txt`)
 
-Sans `scipy`, `plyfile`, `cv2`, `PIL` : les suites échouent avec `ModuleNotFoundError`, ce ne sont pas des bugs du code.
+Sans `numpy`, `scipy`, `plyfile`, `cv2`, `PIL`, `tqdm`, `pyproj` : les suites et scripts échouent avec `ModuleNotFoundError`, ce ne sont pas des bugs du code. Vérifier d'abord : `python -c "import numpy, scipy, plyfile, tqdm, cv2, PIL"`.
+
+### pyproj (projections CRS)
+- Rôle : conversions WGS84 ↔ projection (Lambert-93 EPSG:2154 par défaut, ou CRS GRID/Panoramax). Import `from pyproj import Transformer`, parfois `CRS`, `Geod`, `ProjError`.
+- Utilisé par : `tools/georef/georef_gps.py` et `tools/georef/positions_to_geojson.py`, `tools/sfm/spirula/gps_to_metric_positions.py` (ENU), `tools/georef/georef_colmap_from_gpx.py` (import tardif, avec fiona), `tools/grid/grid_tiles.py` (emprises GRID), `tools/export/filter_splat_by_bbox.py` (clip), `tools/panoramax/download.py` et `sfm_filter_matches_gps.py`, `tools/lidar/*`, `tools/vector/fetch_vector.py`, `tools/prepare/prepare_image_info.py`.
+- Version : `pyproj>=3.4,<4` (`tools/panoramax/requirements.txt`) ; `pyproj==3.8.0` dans `copilot/conda_env.yml`.
+- Pièges : les modules qui l'importent en tête (ex. `tools/grid/grid_tiles.py`, `tools/sfm/spirula/gps_to_metric_positions.py`) échouent dès l'import si `pyproj` manque, même pour une commande qui n'en a pas besoin à l'exécution. Les imports tardifs (`georef_colmap_from_gpx.py`, `tools/lidar/pipeline_options.py`) ne l'exigent que pour leur option.
+- Ordre des axes : `Transformer.from_crs(..., always_xy=True)` donne (lon, lat) → (x, y). Sans `always_xy`, EPSG:4326 est lu en (lat, lon) et les points tombent au mauvais endroit.
+- Vérification : `python -c "import pyproj; print(pyproj.__version__)"` dans `~/.venvs/colmap_to_gs`.
+
+## Mode grille (`--grid`)
+- Variables `GRID_*` dans `config/defaults/grid.default.sh` : `GRID_BBOX` (requis, `xmin,ymin,xmax,ymax` dans `GEOREF_CRS`), `GRID_TILE_SIZE`, `GRID_OVERLAP` (0), `GRID_MARGIN` (0, seul le résultat dans la dalle est exporté), `GRID_POSITIONS` (mode images, prioritaire sur les GPS EXIF), `GRID_OUTPUT_DIR` (vide = `$OUTPUT_DIR/grid`). `GEOREF_CRS` (`EPSG:2154`) est commun à la grille et au mode sans grille.
+- Le découpage nominal utilise `GRID_TILE_SIZE` ; `GRID_OVERLAP` étend chaque dalle vers chaque voisine, soit le double en zone commune, sans dépasser `GRID_BBOX`. Un ancien découpage incompatible avec des dalles existantes exige un nouveau `GRID_OUTPUT_DIR`.
+- Les paramètres `PANORAMAX_*` sont refusés par le pipeline images. Hors grille, `BBOX` sélectionne les images géolocalisées, avec une marge `BBOX_MARGIN` optionnelle. En grille, `BBOX` est interdit dans la configuration utilisateur ; les dalles Panoramax reçoivent leur propre `BBOX`.
+- `tiles.geojson` indique explicitement le CRS de ses géométries : EPSG:4326 par défaut (longitude, latitude), distinct de `epsg_native` (`GEOREF_CRS`) ; `--out-crs` permet un autre CRS de sortie via `grid_tiles.py`. `tiles_grid_crs.geojson` contient les mêmes dalles dans `GEOREF_CRS`.
+- Grille : `BBOX` est refusé pour les deux pipelines même s'il est vide ; `GRID_BBOX` est requis. Panoramax refuse aussi `GRID_POSITIONS` et calcule `BBOX` par tuile dans `grid_run.sh`.
+- Images : `--grid --merge-only` reprend uniquement la fusion, les métadonnées et la découpe des splats existants, sans entraînement (local ou Slurm ; incompatible avec `--redo`). La fusion multi-modèles écrit les métadonnées du parent à partir du premier modèle, après vérification du repère commun.
+- Chaque dalle publie `splats/<dalle>.pipeline_report.json` : consolidation des rapports du pipeline et des sous-modèles, avant nettoyage, sans doublons d'exécution. Sur une dalle déjà exportée, récupérer aussi les rapports archivés par nettoyage, sans recalcul.
+- `tools/export/summarize_pipeline_reports.py` regroupe les durées en prétraitement, masques, SfM, entraînement et post-traitement, sans additionner les chevauchements parent-enfant. Les anciennes phases combinées restent non ventilées (masques/SfM ou sélection/SfM sans masques) ; les nouvelles les mesurent séparément.
+- Arrêt : Ctrl+C tue les sous-jobs locaux (un groupe de processus par worker, `grid_run.sh`). En Slurm, annuler la job array `grid-<source>` et le job `grid-prep` avec `scancel`.
+
+## Viewer (`tools/viewer`)
+- Les options d'opacité toits/façades et de masquage des façades proches des splats apparaissent uniquement tant qu'une couche CityJSON est chargée.
+- Déposer un dossier de splats charge ses scènes récursivement ; `metadata.json` est hérité du dossier parent le plus proche, avec priorité aux métadonnées propres au splat. La collecte conserve le Blob natif pour l'importeur.
+- L'analyse du dossier donne priorité aux formats `.splat`, `.sog` et `.ksplat`, même en présence de modèles COLMAP intermédiaires (grille). Un dossier COLMAP avec seulement des PLY reste importé comme COLMAP.
+- Tests Node (pas `unittest`) : `cd tools/viewer && node --test test_*.mjs`.
+- Prérequis : `georef.js` importe `proj4` sans `package.json`. Installer `proj4` hors dépôt (`npm i --prefix /tmp/proj4mod proj4`), puis lier `tools/viewer/node_modules` vers `/tmp/proj4mod/node_modules` et supprimer le lien après les tests.
+- Syntaxe seule : `node --check html/viewer/colmap.js`.
+- Sparse COLMAP géoréférencé (ENU local) : posé dans le repère de la vue par `layerPlacement` + `createEnuFrame` (`app.js`, `colmap.js` `applyRootPlacement`), comme le LAZ. Ne pas le poser en identité : la grille Lambert-93 diverge de l'ENU (convergence ~0,48° à Paris, ~8 mm par mètre de l'origine GPX).
+- Caméras COLMAP : le modèle `17` (`EQUIRECTANGULAR`, 2 paramètres `width, height`) est écrit par `tools/sfm/colmap_split_blocks.py` et lu par `html/viewer/colmap.js`. Garder les deux synchronisés.
+- Les tests ne vérifient pas le rendu réel. Pour une modif visuelle, lancer le viewer dans un navigateur avant de conclure.
+
+## Densification MVS (`COLMAP_USE_MVS`, défaut `false`)
+- Clés : `COLMAP_USE_MVS`, `MVS_MAX_IMAGE_SIZE` (2000), `MVS_GPU_INDEX` (0) dans `config/defaults/sfm.default.sh`.
+- Script : `tools/sfm/colmap/mvs_densify.py` (image_undistorter, patch_match_stereo, stereo_fusion). Nécessite un COLMAP compilé avec CUDA : à lancer sur Slurm, pas sur Mac.
+- Étape optionnelle `mvs_stage` (`tools/sfm/mvs_stage.sh`), appelée par `scripts/local/images_to_3dgs.sh` après le SfM et avant le géoréférencement. Le modèle dense `sfm/mvs/sparse/0` devient le modèle source du géoréférencement (GPX compris, via `GEOREF_SPARSE_DIR`), du filtrage, du découpage et de l'entraînement.
+- Les points denses reprennent le track du point sparse le plus proche (scipy `cKDTree`), pour que le découpage par tracks fonctionne. Approximatif si `SPLIT_NUM_BLOCKS > 1`.
+- Format `points3D.bin` : lecteur/écrivain dans `mvs_densify.py` (`read_points3d`, `write_points3d`). Tracks = tableau `(k, 2)` uint32 `(image_id, point2D_idx)`.
+
+## Pièges généraux
+- Commits : exclure les `.pyc` (suivis dans le dépôt, modifiés à chaque lancement de tests ; ne restaurer que les fichiers de ses propres tests). Ajouter les fichiers par chemin explicite (`git add <fichiers>`), jamais `git add -A` ni `git add .`.
+- `SFM_FILTER_DENSITY` est basé sur les tracks ; combinaison avec MVS non testée.
+- Le `density_report.json` contient `bbox_clean.min/max` des points conservés dans leur repère sparse ; le nettoyage de fin archive ce rapport.
+- Pour l'export Spirula à un bloc avec filtrage de densité, passer explicitement `sparse_clean/points3D.bin` à la BBOX ; en images avec recalage LiDAR, conserver les points du bloc dans le repère recalé.
+- `colmap_split_blocks.py` ignore ou refuse les points sans track.
+- `resume.py` valide le sparse et doit être appelé après chaque modification de `sparse/0`.
 
 ## Lancer les tests
-Depuis la racine du dépôt, venv activé :
+Depuis la racine du dépôt, venv activé. Avant de lancer les suites, vérifier les imports :
 
 ```bash
-python -m unittest tools/images_to_splat/test_pipeline.py tools/panoramax/test_validate_config.py tools/libs/scripts/test_run_spirula_blocks.py   # ~4 min, 109 tests
-python -m unittest tools/images_to_splat/test_pipeline.py -k <nom>        # ciblé
-python -m unittest discover -s tools/panoramax -p 'test_*.py'             # panoramax
-python -m unittest discover -s tools/segmentation_masks -p 'test_*.py'    # masques
+python -c "import numpy, scipy, plyfile, tqdm, cv2, PIL, pyproj" && echo "imports OK"
 ```
 
-Les tests écrivent des `__pycache__` suivis par git : avant commit, faire `git checkout -- '*__pycache__*'` ou ne pas les ajouter.
+Tous les tests sont dans `tests/`, en miroir de `tools/` : `tests/<domaine>/test_X.py` teste `tools/<domaine>/X.py` (voir `tests/README.md`).
+
+```bash
+PYTHON_BIN=python tests/run_all.sh                 # tout, séquentiel
+PYTHON_BIN=python tests/run_all.sh --phase masks   # une phase (tests/masks)
+PYTHONPATH=. python -m unittest tests.libs.test_pipeline   # ciblé, environ 5 min (ajouter -k <nom> pour filtrer)
+python -m unittest discover -s tests/panoramax -p 'test_*.py'   # panoramax
+python -m unittest discover -s tests/masks -p 'test_*.py'       # masques
+```
 
 ## Validation de configuration
-- `validate_sfm_geometry_config` (`tools/libs/scripts/pipeline_config.sh`) et `validate_config` (`tools/images_to_splat/common.sh`).
-- Les `SFM_SP_*` ont toujours une valeur par défaut (`config/defaults/sfm.default.sh`) : ne jamais les contrôler comme « absentes » pour un autre backend. Les contrôles « ne s'applique qu'à spirula » ont été retirés (commit `c808dfd`).
-- Vérification sans calcul : `bash tools/panoramax/validate_config.sh config.sh slurm`.
+- `IMAGE_MASK` est un masque commun (0 masqué, toute valeur non nulle gardée, sorties 0/255), appliqué au SfM et à l'entraînement même sans segmentation ; dimensions brutes identiques à chaque image, contenu inclus dans les signatures de masques.
+- `TRAIN_SP_SPLATS_PER_IMAGE` est appliqué aux images enregistrées de chaque bloc Spirula (images, grille et Panoramax) via `tools/training/splat_budget.py` ; plafond = min(TRAIN_SP_CAP_MAX, effectif × valeur).
+- `PIPELINE_CLEANUP_ON_SUCCESS=false` par défaut. Après succès, supprimer seulement les intermédiaires connus, sans suivre les liens, en protégeant entrées et ressources partagées ; archiver les logs. Différer le nettoyage des sous-modèles jusqu'à la fusion parent, et des dalles jusqu'au clip. Les téléchargements Panoramax/LiDAR restent des entrées conservées.
+- `validate_sfm_geometry_config` (`tools/libs/scripts/pipeline_config.sh`) et `validate_config` (`tools/libs/common.sh`).
+- Les `SFM_SP_*` ont toujours une valeur par défaut (`config/defaults/sfm.default.sh`) : ne jamais les contrôler comme « absentes » pour un autre backend.
+- Vérification sans calcul : `bash "$GIT_ROOT/tools/panoramax/validate_config.sh" config.sh slurm`.
 
-## Environnement
-- Docker : daemon non lancé par défaut. Vérifier `docker info` ; sinon `nohup dockerd >/tmp/dockerd.log 2>&1 </dev/null &`.
-- Pas de dépôt local sur la machine de session : cloner avec `gh repo clone NicoIGN/colmap_to_gs -- -b review_copilot`.
-- Les chemins de l'utilisateur sont sous `/Users/nbellaiche/DATA/dev/gsplat/...` (macOS) ; ne pas les mettre en dur, utiliser `$GIT_ROOT`.
+## Documentation (README et `doc/`)
+- Structure obligatoire, dans cet ordre : d'abord l'objectif de l'outil, du script ou du pipeline (une ou deux phrases, puis le pipeline ou le flux en bref), ensuite les entrées et sorties, la configuration, le fonctionnement interne et les notes. Les détails vont dans des sous-sections (`###`) après l'objectif, jamais avant.
+- Ne pas éparpiller une même notion (ex. paramètres de téléchargement) sur plusieurs sections : une section la décrit en entier, les autres renvoient vers elle.
+- Ne pas dupliquer : si une information existe déjà dans `doc/`, `examples/` ou le README d'un autre outil, mettre un lien relatif vers l'ancre existante au lieu de la recopier. Exemples : `doc/guide_utilisateur.md`, `examples/pipelines.md`, `doc/lancement_bash_slurm.md`.
+- Les commandes exécutables vont dans `examples/*.md`, pas dans les README d'outils.
+- Après une modification : vérifier que les liens et ancres existent, et que les blocs de code sont équilibrés.
+
+## Annexe macOS : HLOC et OpenMP
+- HLOC s'installe avec `install/colmap/install-hloc.sh` (contraintes : torch/torchvision figés, `numpy<2`, pins dans `environment/macos/conda_env.yml`). Ne pas installer hloc à la main avec pip : il réécrit numpy/torch et casse les imports (`torchvision::nms`, numpy 2.x).
+- LiDAR macOS : même env PDAL que Slurm, défini par `environment/ign.slurm/pdal_env.yml`. Créer une fois : `conda env create --yes --name lidar-pdal --file $GIT_ROOT/environment/ign.slurm/pdal_env.yml`, puis `conda activate lidar-pdal` et lancer `python $GIT_ROOT/tools/lidar/fetch_ign_lidar.py ...`. `tools/lidar/pdal_runtime.py` crée aussi cet env automatiquement dans `~/.cache/colmap_to_gs/lidar-pdal` pour les sous-processus PDAL.
+- macOS : plusieurs `libomp.dylib` (torch, pycolmap, conda) provoquent un SIGSEGV dans `hloc_reconstruct.py`. Correctif : `bash environment/macos/fix-libomp.sh` remplace les `*/.dylibs/libomp*.dylib` pip par des liens vers `$CONDA_PREFIX/lib/libomp.dylib` (appelé par `install-hloc.sh`). `KMP_DUPLICATE_LIB_OK` ne fait que masquer le problème. Un venv ou un conteneur ne règle rien : hloc importe torch et pycolmap dans le même processus.
+- HLOC ne sélectionne que `cuda` ou `cpu` (jamais `mps`). Les runs Mac sont donc CPU. Pour le GPU, passer par Slurm (`scripts/launch_videos_to_3dgs.sh CONFIG`, variables `SLURM_*`).
+- Vérifier le backend réel : `python -c "import torch; print(torch.cuda.is_available(), torch.backends.mps.is_available())"`.
+
+## Annexe Bash : `set -u` et tableaux vides
+Le bash 3.2 de macOS échoue sur `"${arr[@]}"` quand `arr` est vide (`unbound variable`). Utiliser `${arr[@]+"${arr[@]}"}`. Cas présents : `videos_to_3dgs.sh`, `tools/sfm/backends/*.sh`.
 
 ## Conventions
-- Commits : message en anglais, trailer `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`.
+- CRS : un seul paramètre `GEOREF_CRS`, normalisé en `EPSG:<code>` (`normalize_crs` dans `tools/libs/scripts/pipeline_config.sh`, `tools/libs/python/crs.py`). Entrée acceptée : `2154`, `epsg:2154`, `EPSG:2154`. Les scripts reçoivent `--crs` (même formats) ; les JSON de sortie gardent `epsg` entier.
+- Commits : message en anglais, trailer `Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>`.
+- Terminologie : écrire CRS (et non SCR) dans le code, la doc et les messages.
 - Commentaires de code : seulement si nécessaires. Messages utilisateur et logs en français.
+- Avant un commit : lancer les tests du domaine modifié.
 - Une correction = tests ciblés qui échouent sans le correctif.
-
-## Historique récent
-- `c808dfd` : ignorer les défauts `SFM_SP_*` quand `COLMAP_METHOD` n'est pas `spirula` (erreur « ne s'appliquent qu'à COLMAP_METHOD=spirula » avec hloc).

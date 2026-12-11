@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Défauts du géoréférencement (phase georef) : positions métriques Spirula, GPX, CRS et recalage par positions.
+
+# Spirula uniquement : fichier texte « nom_image X Y Z » (X, Y, Z en mètres, 4 champs par ligne),
+# une ligne par image. Le nom doit correspondre à celui du modèle SfM (avec ou sans extension).
+# Remplace le GPS EXIF ; incompatible avec SFM_SP_PAIR_MAX_DISTANCE. Vide = désactivé.
+# Format décrit dans tools/sfm/README.md ; produit par tools/sfm/spirula/gps_to_metric_positions.py.
+SFM_SP_POSITIONS=""
+# Mode d'usage de SFM_SP_POSITIONS : prior (défaut) écrit un sidecar XMP GPS par image
+# (a priori GPS dans l'ajustement, patch install/spirula/patch/v2026.11.27/0002) ; gauge passe --metric-positions
+# (repère de sortie seul). Le géoréférencement reçoit le fichier dans les deux cas.
+SFM_SP_POSITIONS_MODE="prior"
+# Mode GPS de Spirula avec SFM_SP_POSITIONS_MODE=prior : horizontal (niveau, échelle) ou full (altitude).
+SFM_SP_POSITIONS_GPS="full"
+
+# ============================================================================
+# Géoréférencement GPX OPTIONNEL, avant découpage
+# ============================================================================
+# Vide/absent : GPS EXIF utilisé automatiquement s'il est présent sur plusieurs images.
+# Sinon chemin absolu de la trace ; le SfM brut est conservé dans sfm/sparse/0.
+# Le GPX est prioritaire sur l'EXIF ; le modèle transformé est dans georef/0.
+GEOREF_GPX_FILE=""
+# Dossier de vues pour construire la trajectoire, ex. h00_y0 ; vide = auto.
+# Images ordonnées par _fXXXXX (ex. paris9_f002160.jpg), sans FPS ni horodatage.
+# Nécessite >= 6 indices de frame distincts dans une trajectoire exploitable.
+GEOREF_VIEW_PREFIX=""
+# Valeurs : true | false. Géoréférencer depuis les coordonnées EXIF GPS si présentes et si aucun GPX n'est donné.
+GEOREF_FROM_EXIF="true"
+# CRS commun à BBOX, GRID_BBOX et au géoréférencement : 2154, epsg:2154 ou EPSG:2154 (normalisé en EPSG:2154).
+# Origine projetée dans le rapport, PAS celui des coordonnées splat.
+# Les splats restent en ENU local, pas en grandes coordonnées Lambert-93.
+GEOREF_CRS="EPSG:2154"
+# Géoréférencement par positions (SFM_SP_POSITIONS) : check (défaut) refuse un SfM décalé
+# de plus de GEOREF_POSITIONS_MAX_SHIFT mètres ; fallback recale sans tolérance seulement un SfM non métrique (gauge.txt metric 0)
+# (repère non métrique) ; align recale toujours. Peut venir de l'environnement.
+GEOREF_POSITIONS_MODE="${GEOREF_POSITIONS_MODE:-check}"
+# Valeurs : fit | manhattan-world | image-orientation. Utilisé seulement si les positions sont presque
+# alignées (étalement < 5 % sur un axe, ex. rue droite).
+# fit : suppose Z SfM = Z ENU (défaut, aucun appel COLMAP).
+# manhattan-world : COLMAP cherche trois directions orthogonales dans les images (façades, sol, arêtes
+#   verticales) et prend la verticale parmi elles. Pour scènes bâties avec lignes droites ; échoue sans structures.
+# image-orientation : COLMAP moyenne l'orientation des caméras (axe bas). Pour prises de vue stables, sans
+#   roulis ni tangage ; ne dépend pas du contenu.
+# Les deux appellent colmap model_orientation_aligner (binaire SFM_COLMAP_BIN, dossier d'images requis).
+GEOREF_VERTICAL_METHOD="fit"
+# Décalage médian maximal (mètres) toléré en check avant refus.
+GEOREF_POSITIONS_MAX_SHIFT="${GEOREF_POSITIONS_MAX_SHIFT:-0.5}"
+# Erreur maximale admise par image (mètres) pour le recalage par positions ; au-delà, l'image est un outlier, retiré en align.
+GEOREF_POSITIONS_MAX_ERROR="${GEOREF_POSITIONS_MAX_ERROR:-5}"
+# false : bloquer si ambigu ou erreur normalisée > 0.08.
+# true : continuer APRÈS contrôle visuel des rapports et acceptation explicite.
+# Toute solution reste approximative et doit être contrôlée sur la trace.
+GEOREF_ALLOW_UNCERTAIN="false"
+# Dépendances supplémentaires seulement si GPX : fiona et pyproj.
+# Altitudes GPX brutes, sans correction géoïde. Rigs/frames COLMAP non supportés.
+# Changer de GPX implique un nouveau OUTPUT_DIR, même avec TRAIN_CLEAN=true.

@@ -10,6 +10,7 @@ function readEntryFile(entry) {
         webkitRelativePath: relativePath,
         blob: file,
         arrayBuffer: () => file.arrayBuffer(),
+        text: () => file.text(),
       });
     }, reject);
   });
@@ -73,4 +74,39 @@ export function hasColmapModel(files) {
   return Array.from(groups.values()).some(
     (names) => names.has("cameras.bin") && names.has("images.bin") && names.has("points3D.bin")
   );
+}
+
+export function directoryImportType(files, sceneFiles) {
+  if (sceneFiles.some((file) => /\.(splat|ksplat|sog)$/i.test(file.name))) return "scenes";
+  // Un PLY peut être un nuage COLMAP plutôt qu'une scène de splats.
+  if (hasColmapModel(files)) return "colmap";
+  return sceneFiles.length ? "scenes" : null;
+}
+
+export function findSceneGeorefFile(scene, files) {
+  const path = (scene.webkitRelativePath || scene.name).replace(/\\/g, "/");
+  const separator = path.lastIndexOf("/");
+  let directory = separator < 0 ? "" : path.slice(0, separator);
+  const base = scene.name.replace(/\.[^.]+$/, "").toLowerCase();
+  const siblings = files.filter((file) => {
+    const relative = (file.webkitRelativePath || file.name).replace(/\\/g, "/");
+    const lastSlash = relative.lastIndexOf("/");
+    return (lastSlash < 0 ? "" : relative.slice(0, lastSlash)) === directory;
+  });
+  for (const name of [`${base}.metadata.json`, `${base}.georef.json`, "metadata.json",
+    "gauge.txt", "georef_stats.json"]) {
+    const match = siblings.find((file) => file.name.toLowerCase() === name);
+    if (match) return match;
+  }
+  while (directory) {
+    const lastSlash = directory.lastIndexOf("/");
+    directory = lastSlash < 0 ? "" : directory.slice(0, lastSlash);
+    const metadataPath = directory ? `${directory}/metadata.json` : "metadata.json";
+    const match = files.find((file) => {
+      const relative = (file.webkitRelativePath || file.name).replace(/\\/g, "/");
+      return relative === metadataPath;
+    });
+    if (match) return match;
+  }
+  return null;
 }

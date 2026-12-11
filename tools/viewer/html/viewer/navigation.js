@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { northAxis, northScreenAngleDeg } from "./compass.js";
 
 export function selectionZoom(start, end, viewport) {
   const x0 = Math.max(0, Math.min(viewport.width, start.x - viewport.left));
@@ -18,11 +19,27 @@ export function selectionZoom(start, end, viewport) {
   };
 }
 
+export function selectionContains(camera, box, viewport) {
+  const minX = box.left, maxX = box.left + box.width;
+  const minY = box.top, maxY = box.top + box.height;
+  const view = new THREE.Vector3();
+  const ndc = new THREE.Vector3();
+  return (point) => {
+    view.copy(point).applyMatrix4(camera.matrixWorldInverse);
+    if (view.z >= 0) return false;
+    ndc.copy(view).applyMatrix4(camera.projectionMatrix);
+    const x = viewport.left + (ndc.x + 1) / 2 * viewport.width;
+    const y = viewport.top + (1 - ndc.y) / 2 * viewport.height;
+    return x >= minX && x <= maxX && y >= minY && y <= maxY;
+  };
+}
+
 export function createNavigationSystem({
   canvas,
   camera,
   target,
   inputBindings = {},
+  fitToPoints,
   getSceneRadius,
   getSceneCenter,
   getSceneBox,
@@ -39,6 +56,9 @@ export function createNavigationSystem({
   syncCamera,
   requestGifCapture,
   selectPointInView,
+  selectPivotAt,
+  getViewAxisDepth = () => null,
+  pickImageAt,
   setStatus,
 }) {
   const pressedKeys = new Set();
@@ -116,21 +136,13 @@ export function createNavigationSystem({
     drag.overlay?.remove();
 
     if (commitZoom && drag.mode === "zoom" && getCanNavigate()) {
-      const box = selectionZoom(drag.start, drag, canvas.getBoundingClientRect());
+      const rect = canvas.getBoundingClientRect();
+      const box = selectionZoom(drag.start, drag, rect);
       if (!box) {
         setStatus("Zone trop petite pour zoomer : tracez un rectangle plus grand.");
+      } else if (!fitToPoints?.(selectionContains(camera, box, rect))) {
+        setStatus("Aucun point 3D dans la zone tracée.");
       } else {
-        const distance = camera.position.distanceTo(target);
-        const halfHeight = distance * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / camera.zoom;
-        const delta = new THREE.Vector3(box.x * halfHeight * camera.aspect, box.y * halfHeight, 0)
-          .applyQuaternion(camera.quaternion);
-        target.add(delta);
-        camera.position.add(delta);
-        // Glisser vers le bas : zoom avant ; vers le haut : dézoom.
-        const zoomIn = drag.y > drag.start.y;
-        const factor = zoomIn ? box.scale : 1 / box.scale;
-        camera.position.sub(target).multiplyScalar(factor).add(target);
-        syncCamera();
         requestGifCapture();
       }
     }
@@ -279,6 +291,32 @@ export function createNavigationSystem({
 
     camera.up.copy(up.normalize());
 
+    camera.lookAt(target);
+    camera.updateMatrixWorld(true);
+  }
+
+  /**
+   * Roulis : rotation autour de l'axe caméra → centre de vue.
+   * La position de la caméra et la cible restent inchangées ; seul le vecteur haut tourne.
+   */
+  function rollView(angle) {
+    if (!angle) return;
+    const axis = target.clone().sub(camera.position);
+    if (axis.lengthSq() < 1e-12) return;
+    axis.normalize();
+    const roll = new THREE.Quaternion().setFromAxisAngle(axis, angle);
+    camera.up.applyQuaternion(roll).normalize();
+    camera.lookAt(target);
+    camera.updateMatrixWorld(true);
+  }
+
+  // Centre d'orbite : point le plus éloigné dans l'axe de vue, pris au début de la rotation.
+  // Le centre reste sur l'axe, donc l'orientation de la vue ne change pas.
+  function setOrbitCenterFromView() {
+    const depth = getViewAxisDepth();
+    if (depth === null) return;
+    const forward = camera.getWorldDirection(new THREE.Vector3());
+    target.copy(camera.position).addScaledVector(forward, depth);
     camera.lookAt(target);
     camera.updateMatrixWorld(true);
   }
@@ -506,14 +544,60 @@ export function createNavigationSystem({
     setStatus(`${axis} vertical · vue conservée.`);
   }
 
-  function recenterTarget() {
+  // Vue de dessus : caméra sur l'axe principal au-dessus de la cible, nord en haut de l'écran.
+  function setTopDownNorthUp() {
+    if (!getCanNavigate()) return;
+
+    clearNavigation();
+
+    if (isRotationLocked()) {
+      setStatus("Orientation verrouillée : la vue de dessus n'est pas disponible.", true);
+      return;
+    }
+
+    const axis = getPrincipalAxis().clone().normalize();
+    const north = northAxis(axis);
+    if (!north) return;
+
+    const offset = camera.position.clone().sub(target);
+    const distance = offset.length();
+    if (distance < 1e-12) return;
+
+    const sign = offset.dot(axis) < 0 ? -1 : 1;
+
+    camera.position.copy(target).addScaledVector(axis, sign * distance);
+    camera.up.set(north.x, north.y, north.z);
+
+    syncCamera();
+    requestGifCapture();
+    setStatus("Vue de dessus, nord en haut.");
+  }
+
+  // Angle du nord à l'écran (0 = haut), pour l'aiguille de la boussole.
+  function getNorthScreenAngle() {
+    const north = northAxis(getPrincipalAxis().clone().normalize());
+    if (!north) return 0;
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    return northScreenAngleDeg(north, right, up);
+  }
+
+  // Glisser sur la boussole : rotation autour de l'axe principal (0,01 rad par pixel).
+  function yawFromCompass(dx) {
+    if (!getCanNavigate() || !dx) return;
+    rotateAroundAxis(getPrincipalAxis().clone().normalize(), -dx * 0.01);
+    syncCamera();
+    requestGifCapture();
+  }
+
+  function recenterTarget(center = getSceneCenter()) {
     if (!getCanNavigate()) return;
 
     clearNavigation();
 
     const offset = camera.position.clone().sub(target);
 
-    target.copy(getSceneCenter());
+    target.copy(center);
     camera.position.copy(target).add(offset);
 
     syncCamera();
@@ -534,6 +618,9 @@ export function createNavigationSystem({
       lastPointer.x = event.clientX;
       lastPointer.y = event.clientY;
 
+      // Un keyup perdu (capture d'écran, Alt/Shift) laisse Shift coincé.
+      if (!event.shiftKey) pressedKeys.delete("shift");
+
       if (!getCanNavigate()) return;
 
       // Un glissement resté ouvert (relâchement non reçu) bloquerait
@@ -542,13 +629,15 @@ export function createNavigationSystem({
 
       // Priorité aux mesures : ne pas prévenir l’événement,
       // flouter un champ ou capturer le pointeur.
-      if (event.shiftKey || event.metaKey) return;
+      if (event.metaKey || event.shiftKey) return;
 
-      // Alt + clic gauche : orbite autour du centre de scène, axe principal fixe.
+      // Alt + clic gauche : pivot sous le clic, puis rotation autour de l'axe principal.
       const centerOrbit =
         event.altKey && event.button === 0 && !event.ctrlKey;
+      // Alt + clic droit : roulis autour de l'axe caméra → centre de vue.
+      const roll = event.altKey && event.button === 2 && !event.ctrlKey;
 
-      if (event.altKey && !centerOrbit) return;
+      if (event.altKey && !centerOrbit && !roll) return;
 
       let mode = null;
 
@@ -558,6 +647,9 @@ export function createNavigationSystem({
         mode = "zoom";
       } else if (event.button === 2 && event.ctrlKey) {
         mode = "look";
+      } else if (roll) {
+        mode = "roll";
+        setStatus("Rotation de la vue autour de l'axe caméra → centre (Alt + clic droit).");
       } else if (
         event.button === lookBinding.button &&
         (!lookBinding.modifier || event[lookBinding.modifier])
@@ -572,12 +664,6 @@ export function createNavigationSystem({
       event.preventDefault();
       clearNavigation();
 
-      if (mode === "centerOrbit") {
-        target.copy(getSceneCenter());
-        camera.lookAt(target);
-        camera.updateMatrixWorld(true);
-      }
-
       if (document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
       }
@@ -589,8 +675,20 @@ export function createNavigationSystem({
         requiresControl: mode === "look",
         x: event.clientX,
         y: event.clientY,
+        downX: event.clientX,
+        downY: event.clientY,
         moved: false,
       };
+      if (mode === "centerOrbit") {
+        // La rotation attend le pivot résolu sous le clic (splat, LiDAR, COLMAP ou vecteur).
+        const drag = mouseDrag;
+        drag.pivotReady = false;
+        Promise.resolve(selectPivotAt(event.clientX, event.clientY))
+          .catch(() => false)
+          .finally(() => {
+            drag.pivotReady = true;
+          });
+      }
       if (mode === "zoom") {
         mouseDrag.start = { x: event.clientX, y: event.clientY };
         const overlay = document.createElement("div");
@@ -629,7 +727,7 @@ export function createNavigationSystem({
         buttonReleased ||
         !getCanNavigate() ||
         event.shiftKey ||
-        (event.altKey && drag.mode !== "centerOrbit") ||
+        (event.altKey && drag.mode !== "centerOrbit" && drag.mode !== "roll") ||
         event.metaKey ||
         (drag.requiresControl && !event.ctrlKey) ||
         (
@@ -664,11 +762,17 @@ export function createNavigationSystem({
         });
         return;
       } else if (drag.mode === "centerOrbit") {
-        orbitScene(dx, dy, true);
+        if (drag.pivotReady) orbitScene(dx, dy, true);
       } else if (drag.mode === "orbit") {
+        if (!drag.orbitCenterSet) {
+          drag.orbitCenterSet = true;
+          setOrbitCenterFromView();
+        }
         orbitScene(dx, dy);
       } else if (drag.mode === "look") {
         orbitLook(-dx * 0.005, -dy * 0.005);
+      } else if (drag.mode === "roll") {
+        rollView(dx * 0.005);
       } else {
         navigateWithCollision(() => {
           panPixels(dx, dy, canvas.clientHeight);
@@ -684,6 +788,19 @@ export function createNavigationSystem({
       if (mouseDrag.mode === "zoom" && event.type === "pointerup") {
         mouseDrag.x = event.clientX;
         mouseDrag.y = event.clientY;
+      }
+      // Clic gauche simple (sans glisser, sans modificateur) : sélection d'une image de frustum.
+      // Seuil en distance depuis le point de pression : un clic réel dérive de quelques pixels.
+      const travel = Math.hypot(event.clientX - mouseDrag.downX, event.clientY - mouseDrag.downY);
+      const isPlainClick =
+        event.type === "pointerup" &&
+        mouseDrag.mode === "orbit" &&
+        mouseDrag.button === 0 &&
+        travel < 4 &&
+        !event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey;
+      if (isPlainClick) pickImageAt?.(event.clientX, event.clientY);
+      else if (event.type === "pointerup" && mouseDrag.button === 0 && travel >= 4) {
+        console.log(`[images] clic ignoré : glissement de ${travel.toFixed(1)} px (seuil 4 px)`);
       }
       finishMouseDrag({ commitZoom: event.type === "pointerup" });
     };
@@ -995,7 +1112,9 @@ export function createNavigationSystem({
     dollyToCursor,
     fitToView,
     setView,
-    recenterTarget,
+    setTopDownNorthUp,
+    getNorthScreenAngle,
+    yawFromCompass,    recenterTarget,
     frame,
   };
 }

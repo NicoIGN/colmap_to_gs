@@ -5,6 +5,16 @@ maîtres LiDAR écrivent automatiquement **`pipeline_report.json` dans leur
 dossier de travail**. Aucun paramètre d'activation n'est nécessaire.
 La prévalidation seule (`--validate-only`) ne crée pas de rapport.
 
+En mode grille, chaque dalle exportée possède aussi un rapport consolidé à côté
+de son splat : `GRID_OUTPUT_DIR/splats/<dalle>.pipeline_report.json`. Il regroupe
+les exécutions du pipeline de la dalle et de ses éventuels sous-modèles ;
+`source_workspace` indique leur origine (`run` ou `run/models/<numéro>`).
+Les identifiants, liens parents et historiques sont conservés sans additionner
+les durées. Le rapport est écrit avant le nettoyage des intermédiaires.
+Une dalle déjà exportée récupère les rapports encore présents ou archivés lors
+d'un nouveau lancement grid, sans relancer son entraînement. Les exécutions
+dont le rapport original n'existe plus ne peuvent pas être reconstituées.
+
 Le fichier conserve un historique `runs` : chaque exécution/job a un identifiant
 unique, son nom, son parent éventuel, les identifiants Slurm et :
 

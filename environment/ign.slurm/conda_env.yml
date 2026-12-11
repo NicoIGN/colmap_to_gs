@@ -1,83 +1,70 @@
 name: gsplat
 
 channels:
-  - pytorch
-  - nvidia
   - conda-forge
 
 dependencies:
   - python=3.10
   - pip
 
-  ########################################
-  # BUILD TOOLS
-  ########################################
-  - cmake
+  # Compilation
   - ninja
+  - libvulkan-loader 
+  - libvulkan-headers
   - gcc_linux-64=11
   - gxx_linux-64=11
 
-  ########################################
-  # PYTORCH CUDA 12.1
-  ########################################
-  - pytorch::pytorch=2.3.1
-  - pytorch::torchvision=0.18.1
-  - pytorch::torchaudio=2.3.1
-  - pytorch::pytorch-cuda=12.1
-
-  ########################################
-  # CUDA BUILD COMPONENTS ONLY
-  ########################################
-  - nvidia::cuda-nvcc=12.1
-  - nvidia::cuda-cudart-dev=12.1
-  - nvidia::cuda-cccl=12.1
-
-  ########################################
-  # SCIENTIFIC STACK
-  ########################################
+  # Calcul scientifique
+  - plyfile=1.1
+  - h5py=3.16.0
   - numpy=1.26.4
   - scipy=1.15.2
+  - scikit-learn=1.7.2
+
+    # Photogrammétrie / SfM
+  - colmap
+  - ceres-solver
+  - eigen
+  - faiss-cpu
+  - flann
+
+  # Géospatial
+  - gdal
+  - fiona=1.10.1
+  - pyproj
+  - shapely=2.0.7
+  - plyfile=1.1
+
+  # Images / vidéo
+  - pillow
+  - ffmpeg
+  - opencv
+  - imageio
+  - imageio-ffmpeg
+  - rasterio
+  - scikit-image=0.25.2
+  - exiftool
+  - piexif
+  - av
+  - rawpy
+  - mediapy
+
+  # Une seule libomp partagée (pycolmap) : évite « OMP: Error #15 » sur macOS.
+  - llvm-openmp=22.1.7
 
   ########################################
   # UTILITIES
   ########################################
   - tqdm
-  - matplotlib
-  - ffmpeg
-  - piexif
-  - pyproj
-  - fiona
-  - imageio
-  - imageio-ffmpeg
-  - exiftool
-  - rasterio
-  - plyfile=1.1
   - openh264
 
   ########################################
-  # GEOMETRY / SFM
-  ########################################
-  - colmap=3.8
-  - faiss-cpu
-  - h5py=3.16.0
-  # Une seule libomp partagée (pycolmap/torch conda) : évite « OMP: Error #15 » sur macOS.
-  - llvm-openmp=15.0.7
-
-  ########################################
-  # OPTIONAL UTILS
-  ########################################
-  - tree
-  - rclone
-
-  ########################################
-  # PIP PACKAGES
+  # PIP (pycolmap, hloc / SuperGlue : voir install/colmap/install-hloc.sh)
   ########################################
   - pip:
-      - pycolmap==4.2.1
-      - nerfstudio==1.1.5
-      - fpsample
+      - cmake 
       - gsplat
-      - ultralytics
-      - laspy[lazrs]
-      - git+https://github.com/cvg/Hierarchical-Localization.git
+      - pycolmap
+      - pycolmap-cuda12==4.2.1
+      - git+https://github.com/cvg/Hierarchical-Localization.git@v1.4
       - git+https://github.com/facebookresearch/segment-anything.git

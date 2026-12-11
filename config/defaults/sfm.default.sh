@@ -15,12 +15,16 @@ HLOC_MATCHER="superpoint+lightglue"
 # retrieval : paires des N voisins les plus proches (HLOC_RETRIEVAL) ; exhaustive : toutes les paires (coûteux).
 HLOC_PAIRS="retrieval"
 HLOC_RETRIEVAL="netvlad"    # descripteur global pour retrieval : netvlad | openibl | cosplace
-HLOC_NUM_NEIGHBORS=20       # entier > 0, paires par image en mode retrieval
-# Modèle pycolmap (majuscules) : OPENCV, SIMPLE_RADIAL, PINHOLE... HLOC ne gère pas equirectangular.
+HLOC_NUM_NEIGHBORS=10       # entier > 0, paires par image en mode retrieval
+# Valeurs : OPENCV | SIMPLE_RADIAL | RADIAL | PINHOLE | SIMPLE_PINHOLE | FULL_OPENCV | EQUIRECTANGULAR (majuscules).
+# EQUIRECTANGULAR projette les panoramas 2:1 en six vues pinhole de 110 degrés.
 HLOC_CAMERA_MODEL="OPENCV"
+# Les vues servent aussi à l'entraînement, avec focale pinhole fixée.
+SFM_EQUIRECTANGULAR_VIEW_SIZE="1024"
 
 # --- COLMAP_METHOD=colmap uniquement ---
 SFM_COLMAP_BIN="colmap"
+# true | false : GPU pour l'extraction et le matching COLMAP (exige un build CUDA).
 SFM_COLMAP_USE_GPU="true"
 # --- Matching COLMAP direct / ns-process-data ---
 SFM_COLMAP_MATCHING="exhaustive"          # exhaustive | sequential
@@ -28,6 +32,7 @@ SFM_COLMAP_MATCHING="exhaustive"          # exhaustive | sequential
 SFM_NS_PROCESS_DATA_BIN="ns-process-data"
 # Mode orientations : poses caméra JSON explicites et PLY coloré dans les mêmes coordonnées.
 ORIENTATIONS_JSON=""
+# Chemin d'un PLY LiDAR aligné sur le SfM ; vide = non utilisé.
 LIDAR_PLY=""
 
 # ============================================================================
@@ -37,6 +42,9 @@ LIDAR_PLY=""
 # (Spirula ou COLMAP direct). Les options spécifiques sont dans les groupes
 # SFM_SP_*, SFM_COLMAP_* et SFM_NS_*.
 SFM_MAX_IMAGE_SIZE="4096"
+# Valeurs : opencv | pinhole | simple_pinhole | opencv_fisheye (nerfstudio) ; equirectangular pour Spirula (panoramas 360°).
+SFM_CAMERA_MODEL="opencv"
+# Nombre maximal de points extraits par image (entier > 0), ALIKED.
 SFM_ALIKED_MAX_FEATURES="8192"
 # Seuils géométriques partagés avec COLMAP direct ; le SfM Nerfstudio garde
 # ses propres seuils. Plus strict = moins de parasites, mais couverture réduite.
@@ -45,19 +53,40 @@ SFM_MIN_INLIERS="30"      # entier [4,1000000] par paire, pas par point 3D
 SFM_MIN_TRI_ANGLE="6"     # ]0,90] degrés ; augmente = moins de faible parallaxe
 
 # --- COLMAP_METHOD=spirula uniquement ---
+# Extracteur de points : sift | aliked-n16rot | aliked-n32 | loma-b128 | loma-b.
 SFM_SP_FEATURES="aliked-n16rot"
+# Appariement : bruteforce | lightglue | loma-b128 | loma-b | loma-r | loma-l | loma-g.
 SFM_SP_MATCHER="bruteforce"
 # prefilter|auto|exhaustive|sequential ; exhaustive est coûteux.
 # sequential : noms triés dans l'ordre de la vidéo, SFM_CAMERA_SPLIT=false.
 SFM_SP_PAIRS="prefilter"
+# prefilter : voisins retenus par image (plus petit = appariement plus court).
+SFM_SP_PREFILTER_NEIGHBORS="16"
 # low|medium|high|extreme : préréglage Spirula ; high plafonne les points max à 8192
 # et écrase SFM_ALIKED_MAX_FEATURES. Utiliser extreme pour aller au-delà.
 SFM_SP_QUALITY="high"
+# Valeurs : true | false. Garde les images de la taille la plus fréquente, les lie dans images/ et déduit la focale des métadonnées Panoramax. Spirula uniquement.
+SFM_PREPARE_IMAGES="false"
+# video|individual|panoramax : préréglage Spirula. individual : photos géolocalisées indépendantes ; panoramax : individual + préparation des images équirectangulaires.
+SFM_SP_PRESET="individual"
 SFM_SP_BA_LOSS="huber"       # huber|cauchy|trivial
 SFM_SP_BA_LOSS_PARAM="2"     # ]0,1000], pixels d'extraction : Huber delta / Cauchy c
 # Spirula uniquement : exposition pour l'analyse SfM, pas la correction d'entraînement.
 # Vide = option omise ; sinon auto ou correction en stops (ex. 2 ou -1).
 SFM_SP_IMAGE_EXPOSURE=""
+# Valeurs : true | false.
+# EXPÉRIMENTAL : ajoute au sparse filtré des points posés sur un sol lisse et conservateur (enveloppe des points
+# bas, sans extrapolation hors de leur enveloppe convexe), avec leurs observations dans les images qui les voient.
+# Appliqué avant découpage. Voir tools/sfm/experimental/enrich_ground.py.
+SFM_GROUND_ENRICH="false"
+# Actif uniquement si SFM_GROUND_ENRICH=true. Densité de points synthétiques (par m²) dans les zones sans points au-dessus du sol.
+SFM_GROUND_DENSITY="4"
+# Actif uniquement si SFM_GROUND_ENRICH=true. Modèle de surface : poly2 (polynôme de degré 2, plan si peu d'échantillons) ; gaussian (moyenne à noyau).
+SFM_GROUND_SURFACE_MODEL="poly2"
+# Actif uniquement si SFM_GROUND_ENRICH=true. Dépassement toléré (m) des points posés au-delà de [Zmin, Zmax] des échantillons.
+SFM_GROUND_OVERSHOOT_TOLERANCE_M="0.02"
+# Actif uniquement si SFM_GROUND_ENRICH=true. Distance planimétrique max (m) d'un point synthétique à un centre de caméra posée.
+SFM_GROUND_MAX_CAMERA_DISTANCE_M="4"
 # Nouveau OUTPUT_DIR nécessaire pour recalculer avec d'autres seuils.
 # folder : intrinsèques partagés par sous-dossier ; single : une caméra ;
 # image : intrinsèques indépendants par image.
@@ -68,38 +97,37 @@ SFM_CAMERA_MODE="folder"
 # Avec PIPELINE_RESUME=true, les sorties dérivées de l'ancien SfM sont archivées
 # dans camera-split-backups/. Spirula uniquement, pas avec SFM_CAMERA_MODE=image.
 SFM_CAMERA_SPLIT="false"
+# Actif uniquement si SFM_CAMERA_SPLIT=true. Entier > 0 : taille minimale d'un modèle caméra pour déclencher le découpage.
 SFM_CAMERA_SPLIT_MIN_IMAGES=50
+# Modèles Spirula multiples (sparse/N), code 3 accepté si sparse/0 est valide.
+# Un modèle est représentatif s'il a >= SFM_PARTIAL_MIN_IMAGES images ET
+# >= SFM_PARTIAL_MIN_FRACTION du total ; un bloc et un géoréférencement par modèle.
+# Exige un mode de géoréférencement (GPX, positions ou EXIF) ; sinon modèle unique.
+SFM_PARTIAL_MIN_FRACTION=0.05
+SFM_PARTIAL_MIN_IMAGES=30
 # SFM_CAMERA_MODEL non défini : détection automatique (360° -> equirectangular, sinon opencv).
 # Le définir explicitement force le modèle.
+# Valeurs : true | false.
 # Filtre expérimental des points isolés/lointains avant découpage (CPU).
 # Sorties COLMAP binaires sparse_clean et sparse_rejected ; original intact.
 # Activer avant préparation ; changer après découpage exige un nouveau workspace.
 SFM_FILTER_DENSITY="${SFM_FILTER_DENSITY:-false}"
-# Seuils du filtre : augmenter far-support-rate ou baisser vote-fraction = plus strict.
+# Actif uniquement si SFM_FILTER_DENSITY=true. Seuils du filtre : augmenter far-support-rate ou baisser vote-fraction = plus strict.
 SFM_DENSITY_VOTE_FRACTION="${SFM_DENSITY_VOTE_FRACTION:-0.75}"   # ]0,1[
-SFM_DENSITY_FAR_SUPPORT_RATE="${SFM_DENSITY_FAR_SUPPORT_RATE:-0.25}"  # ]0,1]
+SFM_DENSITY_FAR_SUPPORT_RATE="${SFM_DENSITY_FAR_SUPPORT_RATE:-0.25}"  # ]0,1]. Actif uniquement si SFM_FILTER_DENSITY=true.
+SFM_DENSITY_Z_LOW_QUANTILE="${SFM_DENSITY_Z_LOW_QUANTILE:-0.0005}"    # ]0,1[ : rejet des points sous ce quantile Z.
+SFM_DENSITY_Z_HIGH_QUANTILE="${SFM_DENSITY_Z_HIGH_QUANTILE:-0.9995}"  # ]0,1[ : rejet des points au-dessus de ce quantile Z (> bas).
+SFM_DENSITY_PLANAR_QUANTILE="${SFM_DENSITY_PLANAR_QUANTILE:-0.995}"   # ]0,1] : rejet de la distance planimétrique au-delà de ce quantile.
+SFM_DENSITY_MIN_VIEWS="${SFM_DENSITY_MIN_VIEWS:-2}"                   # entier >= 1 : vues évaluables requises pour voter.
+# Densification MVS (étape optionnelle après le SfM, avant le géoréférencement), COLMAP (patch_match_stereo + stereo_fusion).
+# Nécessite un COLMAP compilé avec CUDA (usage prévu : Slurm). Les points denses
+# remplacent le sparse en entrée du 3DGS ; incompatible avec SFM_CAMERA_MODEL=equirectangular.
+COLMAP_USE_MVS="${COLMAP_USE_MVS:-false}"
+# Actif uniquement si COLMAP_USE_MVS=true. Entier > 0 : plus grand côté (px) des images passées à la densification MVS.
+MVS_MAX_IMAGE_SIZE="${MVS_MAX_IMAGE_SIZE:-2000}"
+# Actif uniquement si COLMAP_USE_MVS=true. Entier >= 0 : index du GPU CUDA utilisé par MVS (0 = premier GPU).
+MVS_GPU_INDEX="${MVS_GPU_INDEX:-0}"
 # Photos individuelles, sans séquence.
 # Sans GPX, les GPS EXIF de plusieurs images géoréférencent automatiquement le SfM.
 # Un GPX configuré ci-dessous reste prioritaire sur les coordonnées EXIF.
 
-# ============================================================================
-# 2b. Géoréférencement GPX OPTIONNEL, avant découpage
-# ============================================================================
-# Vide/absent : GPS EXIF utilisé automatiquement s'il est présent sur plusieurs images.
-# Sinon chemin absolu de la trace ; le SfM brut est conservé dans sfm/sparse/0.
-# Le GPX est prioritaire sur l'EXIF ; le modèle transformé est dans georef/0.
-GEOREF_GPX_FILE=""
-# Dossier de vues pour construire la trajectoire, ex. h00_y0 ; vide = auto.
-# Images ordonnées par _fXXXXX (ex. paris9_f002160.jpg), sans FPS ni horodatage.
-# Nécessite >= 6 indices de frame distincts dans une trajectoire exploitable.
-GEOREF_VIEW_PREFIX=""
-# EPSG de l'origine projetée dans le rapport, PAS celui des coordonnées splat.
-# Les splats restent en ENU local, pas en grandes coordonnées Lambert-93.
-GEOREF_EPSG="2154"
-# false : bloquer si ambigu ou erreur normalisée > 0.08.
-# true : continuer APRÈS contrôle visuel des rapports et acceptation explicite.
-# Toute solution reste approximative et doit être contrôlée sur la trace.
-GEOREF_ALLOW_UNCERTAIN="false"
-# Dépendances supplémentaires seulement si GPX : fiona et pyproj.
-# Altitudes GPX brutes, sans correction géoïde. Rigs/frames COLMAP non supportés.
-# Changer de GPX implique un nouveau OUTPUT_DIR, même avec TRAIN_CLEAN=true.

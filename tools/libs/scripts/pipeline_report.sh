@@ -18,3 +18,10 @@ pipeline_report_finish() {
   "$PIPELINE_REPORT_PYTHON" "$repo_root/tools/libs/python/pipeline_report.py" finish \
     --workspace "$PIPELINE_REPORT_WORKSPACE" --id "$PIPELINE_REPORT_RUN_ID" --exit-code "$1"
 }
+
+# Copie le rapport du workspace à côté du splat : <splat>.pipeline_report.json.
+pipeline_report_export() {
+  local splat="$1" report="$PIPELINE_REPORT_WORKSPACE/pipeline_report.json"
+  [[ -f "$report" ]] || return 0
+  cp -f -- "$report" "${splat%.*}.pipeline_report.json"
+}

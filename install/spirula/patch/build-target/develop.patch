@@ -1,0 +1,10 @@
+--- a/build_develop.bash
++++ b/build_develop.bash
+@@ -165,6 +165,6 @@ echo "Using jobs    : ${JOBS}"
+ echo ""
+ # Propagate the build's exit status.
+-if ! cmake --build "$build_dir" -j"${JOBS}"; then
++if ! cmake --build "$build_dir" --target spirula -j"${JOBS}"; then
+     echo "BUILD FAILED" >&2
+     exit 1
+ fi

@@ -6,11 +6,14 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import sys
 from urllib.parse import urlencode, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "libs" / "python"))
+from crs import normalize_crs  # noqa: E402
 from common import load_lidar, write_report
 from pdal_runtime import pdal_command
 
@@ -163,7 +166,7 @@ def fetch_lidar(bbox, output, *, pdal="pdal", max_tiles=100):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bbox", required=True, help="xmin,ymin,xmax,ymax en Lambert-93")
-    parser.add_argument("--crs", required=True, choices=[CRS])
+    parser.add_argument("--crs", required=True, type=normalize_crs, choices=[CRS])
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--pdal", default="pdal")
     parser.add_argument("--max-tiles", type=int, default=100)

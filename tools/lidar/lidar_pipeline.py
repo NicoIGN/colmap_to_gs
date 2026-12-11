@@ -14,6 +14,8 @@ from common import validate_support_opacity
 from fetch_ign_lidar import CRS, fetch_lidar, validate_cached_lidar
 from geographic import local_laz, projected_enu, reference_metadata
 from pdal_runtime import pdal_command
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "libs" / "python"))
+from crs import normalize_crs  # noqa: E402
 
 
 def scene_bbox(scene, origin, margin, sigma=3.):
@@ -183,7 +185,7 @@ def main():
     parser.add_argument("--lidar-file", type=Path, help="LAZ IGN déjà extrait avec son manifeste")
     parser.add_argument("--georef", type=Path, help="Référence ENU du modèle/splat")
     parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--crs", choices=[CRS], required=True)
+    parser.add_argument("--crs", type=normalize_crs, choices=[CRS], required=True)
     parser.add_argument("--origin", default="0,0,0")
     parser.add_argument("--margin", type=float, default=10, help="Marge XY en mètres")
     parser.add_argument("--max-correspondence-distance", type=float, default=2)

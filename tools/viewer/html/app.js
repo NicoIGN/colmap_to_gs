@@ -12,14 +12,24 @@ import { createMemoryWatchdog } from "./viewer/memory.js";
 import { createCollisionSystem } from "./viewer/collision.js";
 import { createGifRecorder } from "./viewer/gif.js";
 import { createNavigationSystem } from "./viewer/navigation.js";
+import { createCompass } from "./viewer/compass.js";
 import { createMeasurementSystem } from "./viewer/measurement.js";
 import { createSceneTools } from "./viewer/scene-tools.js";
-import { createColmapLayer } from "./viewer/colmap.js";
-import { collectDroppedFiles, hasColmapModel } from "./viewer/drop-files.js";
+import { splatPlacement } from "./viewer/splat-alignment.js";
+import { createColmapLayer, makePointMesh } from "./viewer/colmap.js";
+import { collectDroppedFiles, directoryImportType, findSceneGeorefFile, hasColmapModel } from "./viewer/drop-files.js";
 import { isImageFileName } from "./viewer/colmap-images.js";
 import { createLayerManager } from "./viewer/layers.js";
 import { createGpsLayer } from "./viewer/gps-layer.js";
 import { createLidarLayer } from "./viewer/lidar-layer.js";
+import { findFarthestAxisDepth, findPivotAtPixel, findVertexAtPixel } from "./viewer/pivot.js";
+import { fitDistanceToPoints } from "./viewer/point-fit.js";
+import { createFeaturePanel } from "./viewer/feature-panel.js";
+import { setOverlayOcclusion } from "./viewer/overlay-depth.js";
+import { createGpkgLayer, DEFAULT_WIRE_COLOR } from "./viewer/gpkg-layer.js";
+import { createEnuFrame, layerPlacement } from "./viewer/georef.js";
+import { createCityJsonLayer } from "./viewer/cityjson-layer.js";
+import { isCityJsonText } from "./viewer/cityjson-geometry.js";
 
 const $ = (id) => document.getElementById(id);
 const container = $("viewer");
@@ -51,6 +61,11 @@ const NAVIGATION_INPUT_BINDINGS = {
 
 const sceneBox = new THREE.Box3();
 const colmapBox = new THREE.Box3();
+const lidarBox = new THREE.Box3();
+const wireBox = new THREE.Box3();
+const hasFreeData = () => !colmapBox.isEmpty() || !lidarBox.isEmpty() || !wireBox.isEmpty();
+// Toute couche enregistrée (GPX compris) doit survivre à la pose d'un splat.
+const hasAnyLayer = () => hasFreeData() || (layerManager?.size ?? 0) > 0;
 const sceneCenter = new THREE.Vector3();
 
 const principalAxes = {
@@ -69,6 +84,7 @@ const target = new THREE.Vector3();
 let app = null;
 let cameraEntity = null;
 let splatEntity = null;
+let splatPointsMode = false;
 let picker = null;
 let layerManager = null;
 let centers = null;
@@ -92,9 +108,11 @@ let pendingCamera = params.get("camera_pos");
 let pendingUp = params.get("camera_up");
 
 let pickSerial = 0;
+let pivotSerial = 0;
 let picking = false;
 
 let navigation = null;
+let compass = null;
 let collision = null;
 let gifRecorder = null;
 let measurement = null;
@@ -104,6 +122,8 @@ let sceneTools = null;
 let colmapLayer = null;
 let gpsLayer = null;
 let lidarLayer = null;
+let gpkgLayer = null;
+let cityLayer = null;
 
 
 const canvas = document.createElement("canvas");
@@ -124,7 +144,7 @@ function uiIsBlocked() {
 const canDefineVertical = () =>
   !!app &&
   !disposed &&
-  (sceneReady || !colmapBox.isEmpty()) &&
+  (sceneReady || hasFreeData()) &&
   !uiIsBlocked();
 
 const canNavigate = () =>
@@ -210,6 +230,24 @@ function hexToColor(hex) {
   );
 }
 
+// Les matériaux splat sont créés par le moteur par caméra et par couche :
+// on réapplique l'option à chaque frame pour suivre leur recréation.
+function applySplatDepthWrite() {
+  const enabled = $("splatOcclusion").checked;
+  const director = app?.renderer?.gsplatDirector;
+  for (const cameraData of director?.camerasMap?.values() ?? []) {
+    for (const layerData of cameraData.layersMap?.values() ?? []) {
+      const material = layerData.gsplatManager?.material;
+      if (material && material.depthWrite !== enabled) material.depthWrite = enabled;
+    }
+  }
+}
+
+function applyOverlayOcclusion() {
+  setOverlayOcclusion("vectors", $("splatOcclusion").checked);
+  setOverlayOcclusion("colmap", $("colmapOcclusion").checked);
+}
+
 function applyBackgroundColor() {
   const hex = $("backgroundColor").value;
   document.body.style.background = hex;
@@ -224,7 +262,7 @@ function updateKeyboardHelp() {
       "Clic droit-glisser : déplacement latéral · " +
       "Ctrl + clic droit-glisser : regarder sur place · " +
       "Clic milieu-glisser : déplacement latéral · " +
-      "Ctrl + clic gauche-glisser : zoom sur une zone (vers le bas = zoom, vers le haut = dézoom) · " +
+      "Ctrl + clic gauche-glisser : zoom sur les points 3D du rectangle · " +
       "Molette : avancer/reculer · Maj + clic : mesurer · R : cadrer";
   }
 }
@@ -235,7 +273,7 @@ function refreshUI() {
   const blocked = uiIsBlocked();
 
     document.querySelectorAll(
-      "#panel button, #panel input, #panel select, #panel textarea"
+      "#panel button, #panel input, #panel select, #panel textarea, #optionsPanel button, #optionsPanel input, #optionsPanel select"
     ).forEach((element) => {
       // Ces éléments sont gérés par colmapLayer.refreshUI()
       if (
@@ -243,7 +281,10 @@ function refreshUI() {
         element.id === "fileInput" ||
         element.id === "colmapFolderInput" ||
         element.id === "colmapPointSize" ||
-        element.id === "colmapCameraSize"
+        element.id === "colmapCameraSize" ||
+        element.id === "cityRoofOpacity" ||
+        element.id === "cityFacadeOpacity" ||
+        element.id === "facadeNearSplats"
       ) {
         return;
       }
@@ -370,6 +411,7 @@ function syncCamera() {
   camera.lookAt(target);
   camera.updateMatrixWorld(true);
   updateClipping();
+  compass?.update(navigation?.getNorthScreenAngle() ?? 0);
 
   if (!cameraEntity) return;
 
@@ -451,10 +493,51 @@ function requestGifCapture() {
   }
 }
 
-function applyUpFlip() {
-  for (const layer of splatLayers) {
-    layer.entity.setLocalEulerAngles($("flipUp").checked ? 180 : 0, 0, 0);
+// Couleur de base d'un splat : SH degré 0 (f_dc) convertie en RGB, comme le rendu gsplat.
+const SH_C0 = 0.28209479177387814;
+
+function splatColors(gsplatData) {
+  const dc = [0, 1, 2].map((c) => gsplatData?.getProp?.(`f_dc_${c}`));
+  if (dc.some((values) => !values)) return null;
+  const count = dc[0].length;
+  const colors = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    for (let c = 0; c < 3; c++) {
+      colors[i * 3 + c] = Math.min(1, Math.max(0, 0.5 + SH_C0 * dc[c][i]));
+    }
   }
+  return colors;
+}
+
+// Affiche les centres des splats en points (comme le LiDAR) à la place du rendu gsplat.
+function applySplatRenderMode(layer) {
+  if (splatPointsMode && !layer.pointsEntity) {
+    layer.pointsResource = makePointMesh(app, layer.centers, layer.colors ?? new Float32Array(0), 2);
+    layer.pointsEntity = new pc.Entity(`Splat points · ${layer.name}`);
+    layer.pointsEntity.addComponent("render", {
+      type: "asset",
+      meshInstances: [layer.pointsResource.meshInstance],
+    });
+    layer.entity.addChild(layer.pointsEntity);
+  }
+  if (layer.entity.gsplat) layer.entity.gsplat.enabled = !splatPointsMode;
+  if (layer.pointsEntity) layer.pointsEntity.enabled = splatPointsMode;
+}
+
+function setSplatPointsMode(on) {
+  splatPointsMode = on;
+  for (const layer of splatLayers) applySplatRenderMode(layer);
+}
+
+function applySplatPlacement(layer) {
+
+  const { position, quaternion } = splatPlacement(layer.alignment ?? null, $("flipUp").checked);
+  layer.entity.setLocalPosition(...position);
+  layer.entity.setLocalRotation(...quaternion);
+}
+
+function applyUpFlip() {
+  for (const layer of splatLayers) applySplatPlacement(layer);
 }
 
 async function removeSplatLayer(layer) {
@@ -462,8 +545,11 @@ async function removeSplatLayer(layer) {
   if (index < 0) return;
   splatLayers.splice(index, 1);
   layer.unregister?.();
+  layer.pointsResource?.material?.destroy?.();
+  layer.pointsResource?.mesh?.destroy?.();
   layer.entity.destroy();
   layer.importer.dispose();
+  cityLayer?.refreshNearSplats();
 
   if (!splatLayers.length) {
     releaseScene();
@@ -491,6 +577,8 @@ function releaseScene() {
   sceneTools?.reset();
   colmapLayer?.clear();
   lidarLayer?.clear();
+  gpkgLayer?.clear();
+  cityLayer?.clear();
   gpsLayer?.clear();
   layerManager?.clear();
 
@@ -521,11 +609,121 @@ function canStartLoad() {
   return !!app && !disposed && !uiIsBlocked();
 }
 
-function computeSceneBounds() {
+// Données sans splat (COLMAP, LiDAR) : la vue suit leur emprise.
+function applyFreeBounds(box, bounds, frame) {
+  const previousCenter = sceneCenter.clone();
+  const previousTarget = target.clone();
+  box.makeEmpty();
+  if (bounds) {
+    box.set(new THREE.Vector3(...bounds.min), new THREE.Vector3(...bounds.max));
+  }
+  if (!splatLayers.length) {
+    navigation.clearNavigation();
+    if (hasFreeData()) {
+      computeSceneBounds();
+      if (frame && bounds) {
+        navigation.fitToView(sceneBox);
+      } else {
+        keepPivotOnCenter(previousCenter, previousTarget);
+      }
+    } else {
+      sceneBox.makeEmpty();
+      sceneCenter.set(0, 0, 0);
+      sceneRadius = 1;
+    }
+  } else {
+    computeSceneBounds();
+  }
+  refreshUI();
+}
+
+// Pivot resté sur l’ancien centre des données (ex. géoréférencement arrivé après l’import) :
+// il suit le déplacement du centre, la caméra est décalée du même vecteur.
+function keepPivotOnCenter(previousCenter, previousTarget) {
+  const tolerance = 1e-6 * Math.max(1, sceneRadius);
+  if (previousTarget.distanceTo(previousCenter) > tolerance) return;
+  const delta = sceneCenter.clone().sub(previousCenter);
+  if (delta.lengthSq() === 0) return;
+  target.add(delta);
+  camera.position.add(delta);
+  syncCamera();
+}
+
+// Double-clic sur une couche : recadrage sur son emprise (vue 3D, orientation conservée),
+// ou recentrage seul pour un splat, qui n'a pas d'emprise.
+function focusOnLayer(focus) {
+  if (!navigation) return;
+  navigation.clearNavigation();
+  if (focus.recenter) {
+    navigation.recenterTarget(new THREE.Vector3(...focus.min));
+    return;
+  }
+  navigation.fitToView(new THREE.Box3(
+    new THREE.Vector3(...focus.min),
+    new THREE.Vector3(...focus.max)
+  ));
+}
+
+// Emprise d'un splat : extent de metadata.json (repère du splat, transformé par son entité) si présente,
+// sinon centre moyen seul (recentrage).
+function splatFocus(layer) {
+  if (layer.extent) return splatExtentBox(layer);
+  return splatCentroid(layer);
+}
+
+function splatExtentBox(layer) {
+  const m = layer.entity.getWorldTransform().data;
+  const { min, max } = layer.extent;
+  const min3 = [Infinity, Infinity, Infinity];
+  const max3 = [-Infinity, -Infinity, -Infinity];
+  for (const x of [min[0], max[0]]) for (const y of [min[1], max[1]]) for (const z of [min[2], max[2]]) {
+    const p = [
+      m[0] * x + m[4] * y + m[8] * z + m[12],
+      m[1] * x + m[5] * y + m[9] * z + m[13],
+      m[2] * x + m[6] * y + m[10] * z + m[14],
+    ];
+    for (let axis = 0; axis < 3; axis++) {
+      min3[axis] = Math.min(min3[axis], p[axis]);
+      max3[axis] = Math.max(max3[axis], p[axis]);
+    }
+  }
+  return { min: min3, max: max3, recenter: false };
+}
+
+// Centre moyen des centres d'un splat dans le repère de la vue.
+function splatCentroid(layer) {
+  const points = worldSplatCenters(layer);
+  const count = points.length / 3;
+  if (!count) return null;
+  const center = [0, 0, 0];
+  for (let i = 0; i < points.length; i += 3) {
+    center[0] += points[i];
+    center[1] += points[i + 1];
+    center[2] += points[i + 2];
+  }
+  const mean = center.map((value) => value / count);
+  return { min: mean, max: mean, recenter: true };
+}
+
+// Centres d'un splat dans le repère de la vue (même transformation que son entité).
+function worldSplatCenters(layer) {
+  const m = layer.entity.getWorldTransform().data;
+  const src = layer.centers;
+  const out = new Float32Array(src.length);
+  for (let i = 0; i < src.length; i += 3) {
+    const x = src[i], y = src[i + 1], z = src[i + 2];
+    out[i] = m[0] * x + m[4] * y + m[8] * z + m[12];
+    out[i + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
+    out[i + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
+  }
+  return out;
+}
+
+function gatherSplatCoordinates(layers, keep = null) {
   const coordinates = [[], [], []];
   const point = new THREE.Vector3();
 
-  for (const layer of splatLayers) {
+  for (const layer of layers) {
     const count = layer.centers.length / 3;
     const stride = Math.max(1, Math.ceil(count / 100_000));
     const matrix = new THREE.Matrix4().fromArray(
@@ -538,40 +736,63 @@ function computeSceneBounds() {
         layer.centers[i * 3 + 2]
       ).applyMatrix4(matrix);
       if (![point.x, point.y, point.z].every(Number.isFinite)) continue;
+      if (keep && !keep(point)) continue;
       coordinates[0].push(point.x);
       coordinates[1].push(point.y);
       coordinates[2].push(point.z);
     }
   }
+  return coordinates;
+}
 
+// Boîte au 1er/99e percentile pour ignorer les points isolés.
+function percentileBox(coordinates, box) {
   const valid = coordinates[0].length;
-  if (!splatLayers.length && !colmapBox.isEmpty()) {
-    sceneBox.copy(colmapBox);
-  } else if (!valid) {
-    sceneBox.set(
-      new THREE.Vector3(-1, -1, -1),
-      new THREE.Vector3(1, 1, 1)
-    );
-  } else {
-    const sorted = coordinates.map((values) => values.sort((a, b) => a - b));
+  const sorted = coordinates.map((values) => values.sort((a, b) => a - b));
 
-    const percentile = (values, q) =>
-      values[Math.min(valid - 1, Math.floor(valid * q))];
+  const percentile = (values, q) =>
+    values[Math.min(valid - 1, Math.floor(valid * q))];
 
-    sceneBox.set(
-      new THREE.Vector3(
-        ...sorted.map((values) => percentile(values, 0.01))
-      ),
-      new THREE.Vector3(
-        ...sorted.map((values) => percentile(values, 0.99))
-      )
-    );
+  box.set(
+    new THREE.Vector3(...sorted.map((values) => percentile(values, 0.01))),
+    new THREE.Vector3(...sorted.map((values) => percentile(values, 0.99)))
+  );
 
-    const size = sceneBox.getSize(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
 
-    sceneBox.expandByScalar(
-      Math.max(size.x, size.y, size.z, 1e-3) * 1e-3
-    );
+  box.expandByScalar(
+    Math.max(size.x, size.y, size.z, 1e-3) * 1e-3
+  );
+  return box;
+}
+
+// Centre du pivot de navigation : boîte des splats réellement affichés dans le frustum de la caméra.
+function getVisibleSceneCenter() {
+  camera.updateMatrixWorld(true);
+  const frustum = new THREE.Frustum().setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+  );
+  const visible = splatLayers.filter((layer) => layer.entity.enabledInHierarchy);
+  const coordinates = gatherSplatCoordinates(visible, (point) => frustum.containsPoint(point));
+  if (!coordinates[0].length) return sceneCenter;
+  return percentileBox(coordinates, new THREE.Box3()).getCenter(new THREE.Vector3());
+}
+
+// Cadrage de la scène : union de tous les calques (splats, emprises métadonnées, COLMAP, LiDAR, données filaires, CityJSON).
+function computeSceneBounds() {
+  const valid = gatherSplatCoordinates(splatLayers)[0].length;
+  sceneBox.makeEmpty();
+  if (valid) percentileBox(gatherSplatCoordinates(splatLayers), sceneBox);
+  for (const layer of splatLayers) {
+    if (!layer.extent) continue;
+    const { min, max } = splatExtentBox(layer);
+    sceneBox.union(new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max)));
+  }
+  for (const box of [colmapBox, lidarBox, wireBox]) {
+    if (!box.isEmpty()) sceneBox.union(box);
+  }
+  if (sceneBox.isEmpty()) {
+    sceneBox.set(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1));
   }
 
   sceneBox.getCenter(sceneCenter);
@@ -638,17 +859,21 @@ async function loadSceneInternal(source, name, { append = false } = {}) {
     const entity = new pc.Entity(name);
     entity.addComponent("gsplat", { asset, unified: true });
     app.root.addChild(entity);
-    entity.setLocalEulerAngles($("flipUp").checked ? 180 : 0, 0, 0);
     newLayer = {
       name, count, centers: layerCenters, entity, importer: sceneImporter,
+      colors: splatColors(resource.gsplatData),
     };
+    applySplatPlacement(newLayer);
+    applySplatRenderMode(newLayer);
     newLayer.unregister = layerManager?.add({
       id: `splat-${nextSplatLayerId++}`,
       name: `${name} (${count.toLocaleString("fr-FR")} splats)`,
       setVisible(visible) { entity.enabled = visible; },
       onRemove: () => removeSplatLayer(newLayer),
+      getFocus: () => splatFocus(newLayer),
     });
     splatLayers.push(newLayer);
+    cityLayer?.refreshNearSplats();
     splatEntity ??= entity;
     centers = new Float32Array(splatLayers.reduce(
       (total, layer) => total + layer.centers.length, 0
@@ -751,6 +976,8 @@ async function loadSceneInternal(source, name, { append = false } = {}) {
         });
         sceneReady = true;
         if (collisionIsEnabled()) await prepareCollision();
+      } else if (hasAnyLayer()) {
+        sceneImporter.dispose();
       } else {
         sceneImporter.dispose();
         releaseScene();
@@ -800,6 +1027,7 @@ async function resetAndLoad(source, name) {
   }
 
   rememberCamera();
+  return true;
 }
 
 async function loadFile(file) {
@@ -819,12 +1047,49 @@ async function loadFile(file) {
   await resetAndLoad(file, file.name);
 }
 
+// Un métadonnées sans output_reference (pas de géoréférencement) ne doit pas provoquer d'erreur.
+async function hasOutputReference(file) {
+  return "output_reference" in JSON.parse(await file.text());
+}
+
 async function appendScene(source, name) {
-  if (!sceneReady) {
-    await resetAndLoad(source, name);
-    return;
+  const loaded = !sceneReady && !hasAnyLayer()
+    ? await resetAndLoad(source, name)
+    : await loadSceneInternal(source, name, { append: true });
+  return loaded ? splatLayers.at(-1) : null;
+}
+
+async function appendSceneWithGeoref(file, georefFile) {
+  const hasReference = georefFile && (
+    !/metadata\.json$/i.test(georefFile.name) || await hasOutputReference(georefFile)
+  );
+  if (!hasReference && sceneTools?.getGeoref?.()) {
+    throw new Error(`Le splat ${file.name} n’a pas de métadonnées géoréférencées.`);
   }
-  await loadSceneInternal(source, name, { append: true });
+  const layer = await appendScene(file.blob ?? file, file.name);
+  if (!layer) throw new Error(`Le splat ${file.name} n’a pas été chargé : réessaie.`);
+  if (hasReference) {
+    try {
+      layer.alignment = await sceneTools.attachSplatReference(georefFile);
+      if (/metadata\.json$/i.test(georefFile.name)) {
+        layer.extent = JSON.parse(await georefFile.text()).extent ?? null;
+      }
+      applySplatPlacement(layer);
+    } catch (error) {
+      await removeSplatLayer(layer);
+      throw error;
+    }
+  }
+}
+
+// Une donnée géoréférencée ne peut pas se poser dans une vue sans repère : le splat déjà
+// posé (sans métadonnées) resterait à l’identité, donc décalé.
+function assertGeoreferencedAllowed() {
+  if (!sceneTools?.getGeoref?.() && splatLayers.length) {
+    throw new Error(
+      "La vue n’est pas géoréférencée : ajoute d’abord le splat avec ses métadonnées, ou recharge la scène."
+    );
+  }
 }
 
 async function handleDroppedFiles(fileList, items) {
@@ -846,33 +1111,45 @@ async function handleDroppedFiles(fileList, items) {
       const sidecar = files.find((f) => f.name.toLowerCase() === sidecarName) ?? null;
       if (files.length === (sidecar ? 2 : 1)) {
         if (!lidarLayer) throw new Error("L’importeur LiDAR n’est pas initialisé.");
+        assertGeoreferencedAllowed();
         await lidarLayer.loadFile(lidarFile, sidecar);
         return;
       }
     }
 
-    const sceneFile = files.find((f) => isSupportedSceneName(f.name));
+    const gpkgFile = files.find((f) => /\.(gpkg|geojson)$/i.test(f.name));
+    if (gpkgFile && files.length === 1) {
+      if (!gpkgLayer) throw new Error("L’importeur de données filaires n’est pas initialisé.");
+      assertGeoreferencedAllowed();
+      await gpkgLayer.loadFile(gpkgFile);
+      return;
+    }
+
+    const sceneFiles = files.filter((f) => isSupportedSceneName(f.name));
+    const sceneFile = sceneFiles[0];
+    const directoryType = hasDirectory ? directoryImportType(files, sceneFiles) : null;
     if (sceneFile && files.length === 2) {
-      const base = sceneFile.name.replace(/\.[^.]+$/, "").toLowerCase();
-      const georefFile = files.find((f) => f !== sceneFile && f.name.toLowerCase() === `${base}.georef.json`);
-      console.log("[georef] scan", {
-        scene: sceneFile.name,
-        expected: `${base}.georef.json`,
-        found: georefFile?.name ?? null,
-        files: files.map((f) => f.name),
-      });
+      const georefFile = findSceneGeorefFile(sceneFile, files);
       if (georefFile) {
-        await loadFile(sceneFile);
-        console.log("[georef] scène chargée, import du georef", georefFile.name, {
-          ready: sceneTools?.getState?.().ready,
-        });
-        await sceneTools.importFile(georefFile);
-        console.log("[georef] importFile terminé", { georef: sceneTools?.getGeoref?.() ? "présent" : "absent" });
+        await appendSceneWithGeoref(sceneFile, georefFile);
         return;
       }
     }
 
-    if (hasColmapModel(files)) {
+    if (directoryType === "scenes") {
+      const fit = !hasAnyLayer();
+      for (const file of sceneFiles) {
+        await appendSceneWithGeoref(file, findSceneGeorefFile(file, files));
+      }
+      computeSceneBounds();
+      if (fit) navigation.fitToView(sceneBox);
+      syncCamera();
+      collision.reset();
+      if (collisionIsEnabled()) await prepareCollision();
+      return;
+    }
+
+    if (directoryType === "colmap" || (!hasDirectory && hasColmapModel(files))) {
       if (!colmapLayer) throw new Error("L’importeur COLMAP n’est pas initialisé.");
       await colmapLayer.loadFromFileList(files);
       if (files.some((f) => isImageFileName(f.name))) await colmapLayer.setImageFiles(files);
@@ -882,7 +1159,7 @@ async function handleDroppedFiles(fileList, items) {
     if (files.length !== 1) {
       if (hasDirectory) {
         throw new Error(
-          "Aucun triplet COLMAP cameras.bin, images.bin, points3D.bin trouvé dans le dossier déposé."
+          "Aucun splat ni triplet COLMAP cameras.bin, images.bin, points3D.bin trouvé dans le dossier déposé."
         );
       }
       throw new Error(
@@ -898,9 +1175,24 @@ async function handleDroppedFiles(fileList, items) {
       );
     }
 
+    if (/\.json$/i.test(file.name)) {
+      const text = await file.text();
+      if (isCityJsonText(text)) {
+        if (!cityLayer) throw new Error("L’importeur CityJSON n’est pas initialisé.");
+        assertGeoreferencedAllowed();
+        await cityLayer.loadText(text, file.name);
+        return;
+      }
+    }
+
     if (/\.(json|gpx)$/i.test(file.name)) {
       await sceneTools.importFile(file);
-    } else if (/\.(splat|ply)$/i.test(file.name)) {
+    } else if (isSupportedSceneName(file.name)) {
+      if (sceneTools?.getGeoref?.()) {
+        throw new Error(
+          "La scène est déjà géoréférencée : ajoute le splat avec son gauge.txt ou son georef_stats.json."
+        );
+      }
       await appendScene(file, file.name);
     } else {
       await loadFile(file);
@@ -911,6 +1203,247 @@ async function handleDroppedFiles(fileList, items) {
     console.error("Import :", error);
     setStatus(`Import impossible : ${error?.message || error}`, true);
   }
+}
+
+function pickImageAtPixel(clientX, clientY) {
+  if (!canvas || !cameraEntity) return;
+  if (!colmapLayer) {
+    setStatus("Clic frustum : aucune donnée COLMAP chargée.", true);
+    return;
+  }
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  camera.updateMatrixWorld();
+  const ndc = new THREE.Vector2(
+    ((clientX - rect.left) / rect.width) * 2 - 1,
+    -((clientY - rect.top) / rect.height) * 2 + 1
+  );
+  const raycaster = new THREE.Raycaster();
+  raycaster.setFromCamera(ndc, camera);
+  colmapLayer.pickImageRay(raycaster.ray.origin.toArray(), raycaster.ray.direction.toArray());
+}
+
+async function selectPivotAtPixel(clientX, clientY) {
+  if (!sceneReady || disposed || !cameraEntity) return false;
+  const serial = ++pivotSerial;
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return false;
+  const px = clientX - rect.left;
+  const py = clientY - rect.top;
+
+  let pivot = null;
+  if (splatLayers.length) {
+    try {
+      await nextRenderedFrame();
+      if (disposed || serial !== pivotSerial) return false;
+      picker.resize(Math.max(1, canvas.width), Math.max(1, canvas.height));
+      const layer = app.scene.layers.getLayerByName("World");
+      picker.prepare(cameraEntity.camera, app.scene, [layer]);
+      const hit = await picker.getWorldPointAsync(
+        Math.floor((px * canvas.width) / rect.width),
+        Math.floor((py * canvas.height) / rect.height)
+      );
+      if (disposed || serial !== pivotSerial) return false;
+      if (hit && Number.isFinite(hit.x) && Number.isFinite(hit.y) && Number.isFinite(hit.z)) {
+        pivot = { point: [hit.x, hit.y, hit.z], label: "splat" };
+      }
+    } catch (error) {
+      console.error("Picking :", error);
+    }
+  }
+
+  if (!pivot) {
+    const sources = collectPivotSources();
+    if (sources.length) {
+      pivot = findPivotAtPixel({
+        sources,
+        camera: {
+          matrix: cameraEntity.getWorldTransform().data,
+          fov: cameraEntity.camera.fov,
+          horizontalFov: cameraEntity.camera.horizontalFov,
+        },
+        px,
+        py,
+        width: rect.width,
+        height: rect.height,
+      });
+    }
+  }
+
+  if (!pivot) {
+    setStatus("Aucune donnée sous le clic : pivot conservé.");
+    return false;
+  }
+
+  const [x, y, z] = pivot.point;
+  const next = new THREE.Vector3(x, y, z);
+  if (next.distanceToSquared(camera.position) < 1e-12) return false;
+  target.copy(next);
+  syncCamera();
+  requestGifCapture();
+  setStatus(`Pivot sur ${pivot.label} · axe ${getPrincipalAxisLabel()}.`);
+  return true;
+}
+
+const FEATURE_HOVER_DELAY_MS = 500;
+const FEATURE_HOVER_RADIUS_PX = 8;
+
+// Attributs affichés après un survol immobile de FEATURE_HOVER_DELAY_MS sur un point vectoriel.
+const featurePanel = createFeaturePanel(container);
+let featureTimer = null;
+let featureEvent = null;
+
+function hideFeaturePanel() {
+  clearTimeout(featureTimer);
+  featureTimer = null;
+  featurePanel.hide();
+}
+
+canvas.addEventListener("pointermove", (event) => {
+  hideFeaturePanel();
+  if (event.buttons) return;
+  featureEvent = { clientX: event.clientX, clientY: event.clientY };
+  featureTimer = setTimeout(() => {
+    featureTimer = null;
+    if (!cameraEntity) return;
+    const rect = canvas.getBoundingClientRect();
+    const px = featureEvent.clientX - rect.left;
+    const py = featureEvent.clientY - rect.top;
+    const hit = findVertexAtPixel({
+      sources: collectPivotSources().filter((source) => source.attributes),
+      camera: {
+        matrix: cameraEntity.getWorldTransform().data,
+        fov: cameraEntity.camera.fov,
+        horizontalFov: cameraEntity.camera.horizontalFov,
+      },
+      px,
+      py,
+      width: rect.width,
+      height: rect.height,
+      radiusPx: FEATURE_HOVER_RADIUS_PX,
+    });
+    if (!hit?.attributes) return;
+    const containerRect = container.getBoundingClientRect();
+    featurePanel.show(hit.attributes, featureEvent.clientX - containerRect.left, featureEvent.clientY - containerRect.top);
+  }, FEATURE_HOVER_DELAY_MS);
+});
+canvas.addEventListener("pointerleave", hideFeaturePanel);
+
+// Le sparse COLMAP géoréférencé est en ENU ; sa pose dans le repère de la vue suit la même transformation que le LAZ.
+let colmapPlacementView = undefined;
+let colmapPlacement = null;
+function currentColmapPlacement() {
+  const view = sceneTools?.getGeoref() ?? null;
+  if (view !== colmapPlacementView) {
+    colmapPlacementView = view;
+    colmapPlacement = view?.originGeographic
+      ? layerPlacement(view, createEnuFrame(view.epsg, view.originGeographic))
+      : null;
+  }
+  return colmapPlacement;
+}
+
+// Profondeur du point le plus éloigné dans l'axe de vue, tous calques confondus (splats, COLMAP, LiDAR,
+// GeoPackage, CityJSON, trace GPS). Sans point dans le disque central, la recherche couvre tout l'écran ;
+// retourne null si aucun point n'est visible.
+function getViewAxisDepth() {
+  if (!canvas || !cameraEntity) return null;
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  camera.updateMatrixWorld(true);
+  const sources = [
+    ...splatLayers
+      .filter((layer) => layer.entity.enabledInHierarchy)
+      .map((layer) => ({
+        positions: layer.centers,
+        matrix: layer.entity.getWorldTransform().data,
+      })),
+    ...collectPivotSources(),
+  ];
+  const track = sceneTools?.getGpsTrack?.();
+  if (track?.pointsWorld?.length) {
+    sources.push({
+      positions: Float32Array.from(track.pointsWorld.flatMap((p) => [p.x, p.y, p.z])),
+      matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    });
+  }
+  const viewCamera = {
+    matrix: camera.matrixWorld.elements,
+    fov: camera.fov,
+    horizontalFov: false,
+  };
+  const size = { width: rect.width, height: rect.height };
+  return findFarthestAxisDepth({ sources, camera: viewCamera, ...size }) ??
+    findFarthestAxisDepth({ sources, camera: viewCamera, ...size, radiusRatio: Infinity });
+}
+
+function collectPivotSources() {
+  const layers = [lidarLayer, colmapLayer, gpkgLayer, cityLayer];
+  return layers.flatMap((layer) =>
+    (layer?.getPivotSources?.() ?? []).map((source) => ({
+      label: source.label,
+      positions: source.positions,
+      matrix: source.entity.getWorldTransform().data,
+      attributes: source.attributes,
+    }))
+  );
+}
+
+// Zoom sur un rectangle : recadre la caméra (orientation conservée) pour que les points 3D
+// retenus (splats, COLMAP, LiDAR, GPKG, CityJSON) remplissent la vue. isInside(point) teste le rectangle.
+function fitViewToPointsInside(isInside) {
+  camera.updateMatrixWorld(true);
+  const coordinates = [[], [], []];
+  const point = new THREE.Vector3();
+  const sources = [
+    ...splatLayers.map((layer) => ({
+      positions: layer.centers,
+      matrix: layer.entity.getWorldTransform().data,
+    })),
+    ...collectPivotSources(),
+  ];
+  for (const source of sources) {
+    const m = new THREE.Matrix4().fromArray(source.matrix);
+    const count = source.positions.length / 3;
+    for (let i = 0; i < count; i++) {
+      point.set(
+        source.positions[i * 3],
+        source.positions[i * 3 + 1],
+        source.positions[i * 3 + 2]
+      ).applyMatrix4(m);
+      if (!Number.isFinite(point.x + point.y + point.z) || !isInside(point)) continue;
+      coordinates[0].push(point.x);
+      coordinates[1].push(point.y);
+      coordinates[2].push(point.z);
+    }
+  }
+  if (!coordinates[0].length) return false;
+
+  // percentileBox trie les tableaux : on lui passe des copies pour garder les triplets alignés.
+  const center = percentileBox(coordinates.map((values) => values.slice()), new THREE.Box3())
+    .getCenter(new THREE.Vector3());
+  const q = camera.quaternion;
+  const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
+  const distance = fitDistanceToPoints(
+    coordinates,
+    center,
+    {
+      forward,
+      right: new THREE.Vector3(1, 0, 0).applyQuaternion(q),
+      up: new THREE.Vector3(0, 1, 0).applyQuaternion(q),
+    },
+    {
+      fovDeg: camera.fov,
+      aspect: camera.aspect,
+      zoom: camera.zoom,
+      minDistance: Math.max(sceneRadius, 1e-3) * 1e-4,
+    }
+  );
+  if (!distance) return false;
+  target.copy(center);
+  camera.position.copy(center).addScaledVector(forward, -distance);
+  syncCamera();
+  return true;
 }
 
 async function selectPointInView(key, button) {
@@ -1205,6 +1738,13 @@ function goToImageView() {
   // L'axe vertical reste celui de l'application (axe principal courant).
   const axis = getPrincipalAxis();
   applyCameraString([...pose.position, ...pose.target, axis.x, axis.y, axis.z].join(","));
+  // Même champ de vue que l'image : le rendu 3D se superpose à l'image affichée.
+  if (pose.horizontalFov) {
+    const aspect = canvas.clientWidth / canvas.clientHeight;
+    const halfH = (pose.horizontalFov * Math.PI) / 360;
+    camera.fov = (2 * Math.atan(Math.tan(halfH) / aspect) * 180) / Math.PI;
+    cameraEntity.camera.fov = camera.fov;
+  }
   rememberCamera();
   requestGifCapture();
   setStatus("Caméra placée sur la vue de l’image COLMAP.", "success");
@@ -1310,6 +1850,14 @@ function installUI() {
   });
 
   $("backgroundColor").addEventListener("input", applyBackgroundColor);
+  $("wireColor").addEventListener("input", (event) => gpkgLayer?.setColor(event.target.value));
+  $("colmapPointSize").addEventListener("input", (event) => gpkgLayer?.setPointSize(Number(event.target.value) / 2));
+  for (const kind of ["roof", "facade"]) {
+    $(`city${kind === "roof" ? "Roof" : "Facade"}Opacity`).addEventListener("input", (event) => {
+      cityLayer?.setOpacity(kind, Number(event.target.value));
+      $(`city${kind === "roof" ? "Roof" : "Facade"}OpacityValue`).value = `${event.target.value} %`;
+    });
+  }
 
   $("togglePanel").addEventListener("click", () => {
     navigation.clearNavigation();
@@ -1336,6 +1884,8 @@ function installUI() {
     applyUpFlip();
     colmapLayer?.setFlipUp($("flipUp").checked);
     lidarLayer?.setFlipUp($("flipUp").checked);
+    gpkgLayer?.setFlipUp($("flipUp").checked);
+    cityLayer?.setFlipUp($("flipUp").checked);
 
     computeSceneBounds();
     syncCamera();
@@ -1493,7 +2043,14 @@ async function initialize() {
     );
 
     app.scene.gsplatCentersEnabled = true;
-    layerManager = createLayerManager($("layerList"));
+  app.on("update", applySplatDepthWrite);
+  $("splatOcclusion").addEventListener("change", applySplatDepthWrite);
+  applyOverlayOcclusion();
+  $("splatOcclusion").addEventListener("change", applyOverlayOcclusion);
+  $("splatPoints").addEventListener("change", () => setSplatPointsMode($("splatPoints").checked));
+  $("colmapOcclusion").addEventListener("change", applyOverlayOcclusion);
+  $("facadeNearSplats").addEventListener("change", () => cityLayer?.setFacadeNearSplats($("facadeNearSplats").checked));
+    layerManager = createLayerManager($("layerList"), { onFocus: focusOnLayer });
 
     cameraEntity = new pc.Entity("Camera");
     cameraEntity.addComponent("camera", {
@@ -1540,8 +2097,9 @@ async function initialize() {
       target,
       inputBindings: NAVIGATION_INPUT_BINDINGS,
       getSceneRadius: () => sceneRadius,
-      getSceneCenter: () => sceneCenter,
+      getSceneCenter: getVisibleSceneCenter,
       getSceneBox: () => sceneBox,
+      fitToPoints: fitViewToPointsInside,
       getCanNavigate: canNavigate,
       getCanDefineVertical: canDefineVertical,
       getPrincipalAxis,
@@ -1572,7 +2130,16 @@ async function initialize() {
       syncCamera,
       requestGifCapture,
       selectPointInView,
+      selectPivotAt: selectPivotAtPixel,
+      getViewAxisDepth,
+      pickImageAt: pickImageAtPixel,
       setStatus,
+    });
+
+    compass = createCompass({
+      container,
+      onReset: () => navigation?.setTopDownNorthUp(),
+      onYaw: (dx) => navigation?.yawFromCompass(dx),
     });
 
     sceneTools = createSceneTools({
@@ -1605,6 +2172,21 @@ async function initialize() {
       container,
       camera,
       getCenters: () => centers,
+      getVertexAt: (clientX, clientY) => {
+        const rect = canvas.getBoundingClientRect();
+        return findVertexAtPixel({
+          sources: collectPivotSources(),
+          camera: {
+            matrix: cameraEntity.getWorldTransform().data,
+            fov: cameraEntity.camera.fov,
+            horizontalFov: cameraEntity.camera.horizontalFov,
+          },
+          px: clientX - rect.left,
+          py: clientY - rect.top,
+          width: rect.width,
+          height: rect.height,
+        });
+      },
 
       getAbsoluteCoordinates: (point) =>
         sceneTools.getAbsoluteCoordinates(point),
@@ -1646,6 +2228,8 @@ async function initialize() {
       colmapLayer = createColmapLayer({
         app,
         setStatus,
+        getRootPlacement: currentColmapPlacement,
+        isGeoreferenced: () => Boolean(sceneTools?.getGeoref?.()),
         getSceneRadius: () => sceneRadius,
         getFlipUp: () => $("flipUp").checked,
         getViewerPosition: () => camera.position.toArray(),
@@ -1655,27 +2239,8 @@ async function initialize() {
         pixelScaleAt,
         registerLayer: (layer) => layerManager.add(layer),
         registerGroup: (group) => layerManager.addGroup(group),
-        onBoundsChanged: (bounds, frame) => {
-          colmapBox.makeEmpty();
-          if (bounds) {
-            colmapBox.set(
-              new THREE.Vector3(...bounds.min),
-              new THREE.Vector3(...bounds.max)
-            );
-          }
-          if (!splatLayers.length) {
-            navigation.clearNavigation();
-            if (bounds) {
-              computeSceneBounds();
-              if (frame) navigation.fitToView(sceneBox);
-            } else {
-              sceneBox.makeEmpty();
-              sceneCenter.set(0, 0, 0);
-              sceneRadius = 1;
-            }
-          }
-          refreshUI();
-        },
+        onBoundsChanged: (bounds, frame) => applyFreeBounds(colmapBox, bounds, frame),
+        onGauge: (file) => sceneTools?.importGaugeFile(file),
       });
 
       console.info("[APP] COLMAP initialisé.");
@@ -1683,6 +2248,7 @@ async function initialize() {
       gpsLayer = createGpsLayer({
         app,
         registerLayer: (layer) => layerManager.add(layer),
+        onClear: () => sceneTools?.clearGpsTrack(),
       });
 
       lidarLayer = createLidarLayer({
@@ -1690,8 +2256,46 @@ async function initialize() {
         setStatus,
         getFlipUp: () => $("flipUp").checked,
         getGeoref: () => sceneTools?.getGeoref() ?? null,
+        adoptFrame: (frame) => sceneTools?.adoptFrame(frame) ?? null,
         registerGroup: (group) => layerManager.addGroup(group),
+        onBoundsChanged: (bounds, frame) => applyFreeBounds(lidarBox, bounds, frame),
       });
+
+      gpkgLayer = createGpkgLayer({
+        app,
+        setStatus,
+        getFlipUp: () => $("flipUp").checked,
+        getGeoref: () => sceneTools?.getGeoref() ?? null,
+        adoptFrame: (frame) => sceneTools?.adoptFrame(frame) ?? null,
+        registerGroup: (group) => layerManager.addGroup(group),
+        onBoundsChanged: (bounds, frame) => {
+          const framed = frame && !hasFreeData() && !splatLayers.length;
+          applyFreeBounds(wireBox, bounds, framed);
+        },
+      });
+      gpkgLayer.setColor($("wireColor").value || DEFAULT_WIRE_COLOR);
+      gpkgLayer.setPointSize(Number($("colmapPointSize").value) / 2);
+
+      cityLayer = createCityJsonLayer({
+        app,
+        setStatus,
+        getFlipUp: () => $("flipUp").checked,
+        getSplatCenters: () => splatLayers.map(worldSplatCenters),
+        getGeoref: () => sceneTools?.getGeoref() ?? null,
+        adoptFrame: (frame) => sceneTools?.adoptFrame(frame) ?? null,
+        registerGroup: (group) => layerManager.addGroup(group),
+        onLayerCountChanged: (count) => {
+          for (const option of document.querySelectorAll("[data-cityjson-option]")) {
+            option.hidden = count === 0;
+          }
+        },
+        onBoundsChanged: (bounds, frame) => {
+          const framed = frame && !hasFreeData() && !splatLayers.length;
+          applyFreeBounds(wireBox, bounds, framed);
+        },
+      });
+      cityLayer.setOpacity("roof", Number($("cityRoofOpacity").value));
+      cityLayer.setOpacity("facade", Number($("cityFacadeOpacity").value));
 
       installUI();
       installDnD();
@@ -1702,6 +2306,9 @@ async function initialize() {
         navigation?.frame(dt);
         sceneTools?.frame(dt);
         lidarLayer?.refreshPlacement();
+        gpkgLayer?.refreshPlacement();
+        colmapLayer?.refreshPlacement();
+        cityLayer?.refreshPlacement();
         colmapLayer?.frame();
 
         // Peut être null pendant init/teardown.
@@ -1762,6 +2369,12 @@ async function initialize() {
 
         lidarLayer?.dispose();
         lidarLayer = null;
+
+        gpkgLayer?.dispose();
+        gpkgLayer = null;
+
+        cityLayer?.dispose();
+        cityLayer = null;
     
       progress.dispose();
       app?.destroy();

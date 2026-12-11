@@ -11,8 +11,8 @@ Les lanceurs lisent les paramètres `SLURM_*` de la configuration et appellent
 
 Ce guide concerne trois pipelines :
 
-- [Images locales vers Gaussian Splats](../tools/images_to_splat/README.md) :
-  défauts `config/defaults/*.default.sh` et `tools/images_to_splat/config.default.sh`.
+- [Images locales vers Gaussian Splats](../tools/libs/README.md) :
+  défauts `config/defaults/*.default.sh` et `tools/libs/config.default.sh`.
 - [Panoramax vers Gaussian Splats](../tools/panoramax/README.md) :
   défauts `config/defaults/*.default.sh` et `tools/panoramax/config.default.sh` (surcharges utilisateur à côté des défauts).
 - [Nerfstudio / Splatfacto](nerfstudio.md) : lanceur distinct dans
@@ -20,17 +20,27 @@ Ce guide concerne trois pipelines :
 
 Depuis la racine du dépôt, après adaptation de la configuration :
 
-| Pipeline | Exécution directe | Soumission Slurm |
+| Pipeline | Sans `--slurm` (machine courante) | Avec `--slurm` (Slurm) |
 |---|---|---|
-| Images locales | `bash script/images_to_3dgs.sh CONFIG` | `bash script/launch_images_to_3dgs.sh CONFIG` |
-| Panoramax | `bash script/panoramax_to_3dgs.sh CONFIG` | `bash script/launch_panoramax_to_3dgs.sh CONFIG` |
+| Images locales | `bash scripts/launch_images_to_3dgs.sh CONFIG` | `bash scripts/launch_images_to_3dgs.sh CONFIG --slurm` |
+| Panoramax | `bash scripts/launch_panoramax_to_3dgs.sh CONFIG` | `bash scripts/launch_panoramax_to_3dgs.sh CONFIG --slurm` |
+| Vidéo | `bash scripts/launch_videos_to_3dgs.sh CONFIG` | `bash scripts/launch_videos_to_3dgs.sh CONFIG --slurm` |
+
+Deux options sont indépendantes et se combinent :
+
+- `--slurm` choisit où le calcul s'exécute. Sans elle, le pipeline tourne sur la
+  machine courante ; avec elle, il est soumis à Slurm.
+- `--grid` découpe la zone en dalles et lance un pipeline par dalle. Sans
+  `--slurm`, les dalles sont traitées sur la machine courante ; avec `--slurm`,
+  elles forment un tableau de jobs Slurm.
 
 **Le lanceur Slurm se lance avec Bash, pas avec `sbatch`** :
 le lanceur soumet lui-même un job de préparation, un tableau de jobs (un par
 bloc) et un job de fusion, liés par dépendances. Les ressources viennent des
 variables `SLURM_*` de la configuration. Ajouter `--wait` pour attendre la fin
 de la fusion et obtenir un échec si elle échoue ; sans cette option, un retour
-réussi confirme seulement la soumission. Chaque bloc actif dispose de son GPU ;
+réussi confirme seulement la soumission. `--wait` et `--prepare-only` ne sont
+acceptés qu'avec `--slurm`. Chaque bloc actif dispose de son GPU ;
 `NUM_GPUS` fixe le nombre maximal de blocs simultanés.
 Aucune partition ni ressource CPU/RAM n'est à répéter dans la commande.
 
@@ -105,7 +115,7 @@ Quatre blocs simultanés peuvent réserver quatre GPU et quatre fois les CPU/RAM
 configurés. Augmenter le parallélisme ne change pas le budget de chaque bloc.
 
 Les défauts Slurm sont dans [`config/defaults/slurm.default.sh`](../config/defaults/slurm.default.sh),
-et les différences des pipelines dans [images locales](../tools/images_to_splat/config.default.sh)
+et les différences des pipelines dans [images locales](../tools/libs/config.default.sh)
 et [Panoramax](../tools/panoramax/config.default.sh).
 Les réglages Slurm ne réservent aucune ressource en exécution directe.
 `NUM_CPUS` est le même réglage pour les images locales et Panoramax ; il ne
@@ -195,7 +205,7 @@ réutilisés après validation, sans réserver de GPU pour leur génération.
 Les paramètres de ressources doivent correspondre au cluster et aux outils
 réellement installés sur les nœuds.
 
-- [Spirula](../tools/spirula/README.md) : utiliser une compilation Vulkan sous
+- [Spirula](../install/spirula/README.md) : utiliser une compilation Vulkan sous
   Linux ; la disponibilité CUDA/PyTorch seule ne suffit pas. Le pilote NVIDIA
   et son ICD Vulkan doivent être installés.
 - Isolation GPU : Slurm doit isoler les périphériques du job, par exemple par
@@ -206,5 +216,13 @@ réellement installés sur les nœuds.
 - Diagnostic : consulter les fichiers `.out` et `.err` de l'étape en échec.
   Une ligne `srun: error` relaie l'arrêt ; elle n'en donne pas nécessairement
   la cause. Un code `139` indique un SIGSEGV, pas à lui seul un manque de VRAM.
-- Suivi manuel : `squeue -j JOBID` pour la file, `sacct -j JOBID` pour le bilan,
-  `scancel JOBID` pour annuler un job.
+- Suivi manuel : `squeue` affiche la file du contrôleur Slurm, depuis n'importe
+  quel nœud. Pour un job donné : `squeue -j JOBID`. `sacct -j JOBID --format=JobID,State,ExitCode`
+  donne le bilan une fois le job terminé. `scancel JOBID` annule un job (plusieurs
+  IDs acceptés, ex. `scancel 3449 3450 3451`).
+  Pour voir ce qui tourne réellement sur le nœud, `ssh` ne suffit pas : une
+  session SSH n'est pas rattachée au job, donc `ps` et `nvidia-smi` n'affichent
+  pas ses processus. Il faut passer par `srun` dans l'allocation du job, par
+  exemple `srun --jobid=3449 --overlap nvidia-smi` pour la charge GPU, ou
+  `srun --jobid=3449 --overlap ps -ef` pour les processus. `--overlap` est
+  nécessaire pour partager les ressources déjà allouées au job.

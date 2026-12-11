@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { readGeorefFile } from "./georef.js";
+import { createProjectedFrame, readGaugeFile, readGeorefFile } from "./georef.js";
+import { frameAlignment } from "./splat-alignment.js";
 
 /**
  * Géoréférencement, GPX et encart d’informations.
@@ -97,6 +98,29 @@ export function createSceneTools({
   setExpanded(
     $("toggleSceneInfo")?.getAttribute("aria-expanded") !== "false"
   );
+
+  function setOptionsExpanded(expanded) {
+    $("optionsPanel")?.setAttribute("aria-expanded", String(expanded));
+    $("optionsBody") && ($("optionsBody").hidden = !expanded);
+
+    const button = $("toggleOptions");
+    if (button) {
+      button.setAttribute("aria-expanded", String(expanded));
+      button.setAttribute(
+        "aria-label",
+        expanded
+          ? "Replier le panneau d’options"
+          : "Déplier le panneau d’options"
+      );
+      button.textContent = expanded ? "−" : "+";
+    }
+  }
+
+  listen($("toggleOptions"), "click", () => {
+    setOptionsExpanded($("toggleOptions")?.getAttribute("aria-expanded") === "false");
+  });
+
+  setOptionsExpanded($("toggleOptions")?.getAttribute("aria-expanded") !== "false");
 
   function setSceneInfo({ name = null, count = 0 } = {}) {
     write("sceneFileName", name || "Aucun fichier chargé");
@@ -764,8 +788,107 @@ export function createSceneTools({
       return true;
     }
 
+  // La vue se règle sur la grille du CRS (E, N selon l’EPSG). Une référence ENU locale
+  // (axes tangents, décalés de la convergence des méridiens) est donc ramenée à son origine projetée.
+  function viewFrameOf(reference) {
+    if (reference.type === "projected") return reference;
+    const { x, y, h } = reference.origin;
+    return createProjectedFrame(reference.epsg, [x, y, h]);
+  }
+
+  function applyGeoref(reference) {
+    georef = viewFrameOf(reference);
+    if (reference.originGeographic) georef.originGeographic = reference.originGeographic;
+    resetTrack();
+    updateGeorefInfo();
+    clearNavigation();
+    resetMeasurement();
+    refreshAppUI();
+  }
+
+  // Le repère commun est fixé par la première donnée géographique importée.
+  function warnFrameFixed() {
+    setStatus(
+      `Repère commun déjà fixé (EPSG:${georef.epsg}) : ` +
+      "recharge la scène pour en changer.",
+      "warning"
+    );
+  }
+
+  // Une couche projetée (LiDAR, vecteurs) adopte son repère si la vue n'en a pas encore.
+  function adoptFrame(frame) {
+    if (!georef) applyGeoref(frame);
+    return georef;
+  }
+
+  // Le JSON de géoréférencement ne dépend pas d'une scène splat : il s'applique aussi seul.
+  async function importGeorefFile(file) {
+    setStatus(`Lecture de ${file.name}…`);
+    const reference = await readGeorefFile(file);
+    if (disposed) return;
+
+    if (georef) {
+      warnFrameFixed();
+      return;
+    }
+
+    applyGeoref(reference);
+    setStatus(
+      `Référence associée — EPSG:${reference.epsg}. ` +
+      "Tu peux importer le GPX WGS84."
+    );
+  }
+
+  async function importGaugeFile(file) {
+    const reference = await readGaugeFile(file);
+    if (disposed) return null;
+
+    if (georef) {
+      warnFrameFixed();
+      return georef;
+    }
+
+    applyGeoref(reference);
+    return reference;
+  }
+
+  /**
+   * Lit le géoréférencement d’un splat. Sans repère commun, cette référence le fixe
+   * (pose identité) ; sinon le splat est recalé sur le repère existant.
+   * Retourne la pose à appliquer au splat, ou null pour l’identité.
+   */
+  async function attachSplatReference(file) {
+    setStatus(`Lecture de ${file.name}…`);
+    const reference = /\.txt$/i.test(file.name)
+      ? await readGaugeFile(file)
+      : await readGeorefFile(file);
+    if (disposed) return null;
+
+    const isFirst = !georef;
+    if (isFirst) applyGeoref(reference);
+
+    const alignment = frameAlignment(georef, reference);
+    const shift = Math.hypot(...alignment.translation);
+    setStatus(
+      isFirst
+        ? `Repère commun fixé — EPSG:${reference.epsg} (première donnée géographique).`
+        : `${file.name} recalé sur le repère commun (décalage ${shift.toFixed(1)} m).`,
+      "success"
+    );
+    return alignment;
+  }
+
   async function importFile(file) {
     if (disposed) return;
+
+    if (/\.json$/i.test(file.name)) {
+      try {
+        await importGeorefFile(file);
+      } catch (error) {
+        setStatus(`Import impossible : ${error?.message || error}`, true);
+      }
+      return;
+    }
 
     const initial = getState();
 
@@ -789,36 +912,6 @@ export function createSceneTools({
     };
 
     try {
-      if (/\.json$/i.test(file.name)) {
-        setStatus(`Lecture de ${file.name}…`);
-
-        const reference = await readGeorefFile(file);
-        console.log("[georef] lu", file.name, {
-          epsg: reference.epsg,
-          origin: reference.origin,
-          originGeographic: reference.originGeographic,
-        });
-
-        if (!valid()) {
-          console.warn("[georef] ignoré : scène changée pendant la lecture", { ready: getState().ready });
-          return;
-        }
-
-        georef = reference;
-        resetTrack();
-        updateGeorefInfo();
-        clearNavigation();
-        resetMeasurement();
-        refreshAppUI();
-
-        setStatus(
-          `Référence associée — EPSG:${georef.epsg}. ` +
-          "Tu peux importer le GPX WGS84."
-        );
-
-        return;
-      }
-
       if (!georef) {
         throw new Error(
           "Associe le JSON de géoréférencement avant le GPX."
@@ -1105,14 +1198,21 @@ export function createSceneTools({
         setSceneInfo,
         getAbsoluteCoordinates,
         importFile,
-        refreshUI,
+        importGaugeFile,
+        attachSplatReference,
+        adoptFrame,
         rebuildTrack,
+        refreshUI,
         frame,
         reset,
         moveAlongTrackFromWorldDelta,
 
         getGpsTrack() {
           return track;
+        },
+
+        clearGpsTrack() {
+          resetTrack();
         },
 
         getGeoref() {

@@ -3,12 +3,8 @@ set -euo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd -- "$script_dir/../.." && pwd)"
+source "$repo_root/tools/libs/scripts/shell_helpers.sh"
 source "$repo_root/tools/libs/scripts/pipeline_slurm.sh"
-
-die() {
-  printf '[ERREUR] %s\n' "$*" >&2
-  exit 1
-}
 
 usage() {
   cat <<'EOF'
@@ -40,7 +36,7 @@ source "$repo_root/tools/libs/scripts/pipeline_lidar.sh"
 load_lidar_config
 
 : "${OUTPUT_DIR:?OUTPUT_DIR doit être défini dans la configuration}"
-: "${PANORAMAX_BBOX:?PANORAMAX_BBOX doit être défini dans la configuration}"
+: "${BBOX:?BBOX doit être défini dans la configuration}"
 : "${SPLIT_NUM_BLOCKS:?SPLIT_NUM_BLOCKS doit être défini dans la configuration}"
 : "${TRAIN_NUM_ITER:?TRAIN_NUM_ITER doit être défini dans la configuration}"
 if [[ "${TRAIN_BACKEND:-spirula}" == spirula ]]; then
@@ -65,7 +61,7 @@ NUM_GPUS="${NUM_GPUS:-1}"
 command -v sbatch >/dev/null 2>&1 || die "sbatch introuvable ; lancer depuis le cluster."
 command -v scancel >/dev/null 2>&1 || die "scancel introuvable."
 [[ -f "$script_dir/launch.slurm" ]] || die "launch.slurm introuvable."
-[[ -f "$repo_root/scripts/panoramax_to_3dgs.sh" ]] || die "scripts/panoramax_to_3dgs.sh introuvable."
+[[ -f "$repo_root/scripts/local/panoramax_to_3dgs.sh" ]] || die "scripts/local/panoramax_to_3dgs.sh introuvable."
 
 mkdir -p "$OUTPUT_DIR/logs"
 source "$repo_root/tools/libs/scripts/pipeline_report.sh"
