@@ -34,10 +34,12 @@ def main():
     parser.add_argument("masks", type=Path, help="Dossier de masques ternaires (PNG)")
     parser.add_argument("output", type=Path, help="Dossier de sortie des aperçus")
     args = parser.parse_args()
-    args.output.mkdir(parents=True, exist_ok=True)
+    if not args.masks.is_dir():
+        raise SystemExit(f"Dossier introuvable : {args.masks!r}")
     paths = sorted(args.masks.glob("*.png"))
     if not paths:
-        raise SystemExit(f"Aucun PNG dans {args.masks}")
+        raise SystemExit(f"Aucun PNG dans {args.masks!r}")
+    args.output.mkdir(parents=True, exist_ok=True)
     for path in paths:
         with Image.open(path) as mask:
             codes = np.asarray(mask.convert("L"))
