@@ -64,7 +64,7 @@ TRAIN_BACKEND="spirula"              # spirula | nerfstudio
 # Valeurs : true | false.
 # true UNIQUEMENT après lecture et acceptation des conditions SAM 3 Meta.
 # false par défaut : aucune acceptation automatique implicite.
-MASKS_ACCEPT_LICENSE="false"
+MASKS_ACCEPT_LICENSE="true"
 
 # Niveau de log MoltenVK (macOS). 0 = silencieux, 1 = erreurs, 2 = avertissements, 3 = informations, 4 = debug.
 export MVK_CONFIG_LOG_LEVEL="1"

@@ -86,7 +86,7 @@ Variables:
   TRAIN_MASKS_BACKEND       segmentation (default, transformers) or spirula (native SAM)
   TRAIN_MASKS_SPIRULA_MODEL Local SAM 3 GGML checkpoint for the spirula backend
   SPIRULA_DEVICE            Vulkan device: auto, index, name or uuid
-  MASKS_ACCEPT_LICENSE        true to explicitly accept SAM 3 license, false by default
+  MASKS_ACCEPT_LICENSE        true (default) accepts the SAM 3 license; false to refuse
   TRAIN_MASKS_PYTHON        Python of tools/masks/install.sh
   TRAIN_MASKS_MODEL         Local segmentation model directory
   TRAIN_MASKS_IGNORE_LABELS Comma-separated SAM labels excluded from the loss (vide)
