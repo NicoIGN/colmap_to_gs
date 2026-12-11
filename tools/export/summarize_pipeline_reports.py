@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Résume les pipeline_report.json : temps total, temps par stage, temps moyen par image.
 
-Usage : python tools/export/summarize_pipeline_reports.py [<fichier_ou_dossier> ...] [--images N] [--grid-dir GRID_OUTPUT_DIR]
+Usage : python tools/export/summarize_pipeline_reports.py [<fichier_ou_dossier> ...] [--num-images N] [--grid-dir GRID_OUTPUT_DIR]
 
 Les dossiers sont parcourus récursivement. Les runs sont dédupliqués par identifiant
 (les rapports consolidés de grille répètent des runs). Le temps total additionne les
@@ -147,7 +147,7 @@ def gib(size):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("paths", nargs="*", help="pipeline_report.json ou dossiers à parcourir")
-    parser.add_argument("--images", type=int, help="nombre d'images si absent des statistiques")
+    parser.add_argument("--num-images", type=int, help="nombre d'images si absent des statistiques")
     parser.add_argument("--grid-dir", help="GRID_OUTPUT_DIR : ajoute l'avancement des dalles (manifest, logs/grid.log)")
     parser.add_argument("--image-dir", help="dossier des images d'entrée : volume en E/S (fichiers *)")
     parser.add_argument("--splat-dir", help="dossier des .splat de sortie : volume en E/S (fichiers *.splat)")
@@ -186,12 +186,12 @@ def main():
             stages[name][0] += phase["duration_seconds"]
             stages[name][1] += 1
 
-    images = count_images(reports) or args.images
+    images = count_images(reports) or args.num_images
     failed = sum(1 for r in runs if r.get("status") == "failed")
     running = sum(1 for r in runs if r.get("status") == "running")
 
     print(f"Runs : {len(runs)} (racines terminées : {len(roots)}, échecs : {failed}, en cours : {running})")
-    print(f"Images : {images if images else 'inconnu (utiliser --images)'}")
+    print(f"Images : {images if images else 'inconnu (utiliser --num-images)'}")
     print(f"Temps total (runs racines) : {fmt(total)} ({total:.0f} s)")
     if images:
         print(f"Temps moyen par image : {fmt(total / images)} ({total / images:.1f} s)")
