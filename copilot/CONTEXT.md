@@ -68,6 +68,7 @@ Sans `numpy`, `scipy`, `plyfile`, `cv2`, `PIL`, `tqdm`, `pyproj` : les suites et
 - Grille : `BBOX` est refusé pour les deux pipelines même s'il est vide ; `GRID_BBOX` est requis. Panoramax refuse aussi `GRID_POSITIONS` et calcule `BBOX` par tuile dans `grid_run.sh`.
 - Images : `--grid --merge-only` reprend uniquement la fusion, les métadonnées et la découpe des splats existants, sans entraînement (local ou Slurm ; incompatible avec `--redo`). La fusion multi-modèles écrit les métadonnées du parent à partir du premier modèle, après vérification du repère commun.
 - Chaque dalle publie `splats/<dalle>.pipeline_report.json` : consolidation des rapports du pipeline et des sous-modèles, avant nettoyage, sans doublons d'exécution. Sur une dalle déjà exportée, récupérer aussi les rapports archivés par nettoyage, sans recalcul.
+- `tools/export/summarize_pipeline_reports.py` regroupe les durées en prétraitement, masques, SfM, entraînement et post-traitement, sans additionner les chevauchements parent-enfant. Les anciennes phases combinées restent non ventilées (masques/SfM ou sélection/SfM sans masques) ; les nouvelles les mesurent séparément.
 - Arrêt : Ctrl+C tue les sous-jobs locaux (un groupe de processus par worker, `grid_run.sh`). En Slurm, annuler la job array `grid-<source>` et le job `grid-prep` avec `scancel`.
 
 ## Viewer (`tools/viewer`)
