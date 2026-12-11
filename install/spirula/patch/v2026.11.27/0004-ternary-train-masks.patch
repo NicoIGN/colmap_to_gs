@@ -1,22 +1,5 @@
-From 05377fab158ca2042df33f6e32ed79ef512d8f7d Mon Sep 17 00:00:00 2001
-From: NicoIGN <8655301+NicoIGN@users.noreply.github.com>
-Date: Thu, 10 Dec 2026 20:25:32 +0000
-Subject: [PATCH] Accept ternary training masks (codes 0 empty, 1 keep, 2
- ignore)
-
----
- src/app/TrainerCore.cpp            |  3 ++-
- src/config/TrainConfig.h           |  1 +
- src/data/DataManager.cpp           | 32 +++++++++++++++++++++-----
- src/data/DataManager.h             |  4 ++++
- src/data/ScenePartition.cpp        | 17 +++++++++++---
- src/data/ScenePartition.h          |  3 ++-
- src/data/tests/alpha_mask_test.cpp | 36 +++++++++++++++++++++++++++++-
- src/i18n/catalog/TrainFields.h     |  4 ++++
- 8 files changed, 88 insertions(+), 12 deletions(-)
-
 diff --git a/src/app/TrainerCore.cpp b/src/app/TrainerCore.cpp
-index 1b9a4c3a..1d001c05 100644
+index 1b9a4c3..1d001c0 100644
 --- a/src/app/TrainerCore.cpp
 +++ b/src/app/TrainerCore.cpp
 @@ -1207,6 +1207,7 @@ static BackgroundSuppression background_suppression_from_name(const std::string&
@@ -37,7 +20,7 @@ index 1b9a4c3a..1d001c05 100644
          char pct[16];
          std::snprintf(pct, sizeof pct, "%.0f", 100.0 * share);
 diff --git a/src/config/TrainConfig.h b/src/config/TrainConfig.h
-index 11c5ad61..16e46c3f 100644
+index 11c5ad6..16e46c3 100644
 --- a/src/config/TrainConfig.h
 +++ b/src/config/TrainConfig.h
 @@ -128,6 +128,7 @@ inline bool train_choice_valid(const std::string& value, const char* choices) {
@@ -49,7 +32,7 @@ index 11c5ad61..16e46c3f 100644
      X(std::optional<bool>, apply_loss_for_mask, std::nullopt, "dataset", "basic", "") \
      X(std::optional<bool>, preserve_background, std::nullopt, "dataset", "basic", "") \
 diff --git a/src/data/DataManager.cpp b/src/data/DataManager.cpp
-index f08023c4..7e9bbfca 100644
+index f08023c..7e9bbfc 100644
 --- a/src/data/DataManager.cpp
 +++ b/src/data/DataManager.cpp
 @@ -533,17 +533,36 @@ void decode_mask_into(const std::string& path,
@@ -111,22 +94,21 @@ index f08023c4..7e9bbfca 100644
              for (size_t k = 0; k < other.size(); ++k)
                  dst[k] = other[k] == 0 ? 0 : ((dst[k] == 0 || other[k] == 2) ? 2 : 1);
 diff --git a/src/data/DataManager.h b/src/data/DataManager.h
-index bfae5428..a8a664d7 100644
+index bfae542..3766b03 100644
 --- a/src/data/DataManager.h
 +++ b/src/data/DataManager.h
-@@ -53,6 +53,10 @@ struct DataManagerConfig {
+@@ -53,6 +53,9 @@ struct DataManagerConfig {
      bool load_masks   = true;
      // Interpret grayscale masks as 0-127 ignore, 128-250 segment, 251-255 keep.
      bool segment_and_ignore_masks = false;
-+    // Mask files hold class codes 0 ignore, 1 keep, 2 segment (8-bit grayscale)
-+    // instead of thresholded grayscale. Under segment_and_ignore_masks the codes
-+    // are used as-is; otherwise only 0 vs non-zero matters.
++    // Files hold 0 empty, 1 keep, 2 ignore; segment_and_ignore_masks maps these
++    // to internal 2 segment, 1 keep, 0 ignore. Other modes keep only code 1.
 +    bool ternary_masks = false;
      // A binary mask's 0 is a segment rather than an ignored pixel.
      bool segment_masks = false;
      // Segment pixels keep their RGB loss (preserve_background).
 diff --git a/src/data/ScenePartition.cpp b/src/data/ScenePartition.cpp
-index d6b49da8..5fb3b7a5 100644
+index d6b49da..976bd03 100644
 --- a/src/data/ScenePartition.cpp
 +++ b/src/data/ScenePartition.cpp
 @@ -1369,7 +1369,7 @@ std::vector<std::string> write_region_masks(const ParsedDataset& ds, const doubl
@@ -138,20 +120,42 @@ index d6b49da8..5fb3b7a5 100644
      constexpr int kScale = 4;
      // pixel_ray is a Newton solve under a lens, so rays are exact every
      // kRayStride cells and interpolated between.
-@@ -1528,8 +1528,19 @@ std::vector<std::string> write_region_masks(const ParsedDataset& ds, const doubl
-         for (uint8_t k : keep) masked += k == 0;
+@@ -1513,23 +1513,38 @@ std::vector<std::string> write_region_masks(const ParsedDataset& ds, const doubl
+             if (y >= 0)
+                 for (int x = 0; x < gw; x++) keep[(size_t)y * gw + x] = col_run[(size_t)x] > 0 ? 255 : 0;
+         }
++        if (ternary_masks)
++            for (uint8_t& k : keep) k = k ? 1 : 0;
+         if (i < (int64_t)ds.mask_filenames.size() && !ds.mask_filenames[(size_t)i].empty()) {
+             int w = 0, h = 0, ch = 0;
+             if (stbi_uc* img = stbi_load(ds.mask_filenames[(size_t)i].c_str(), &w, &h, &ch, 1)) {
+                 for (int y = 0; y < gh; y++)
+                     for (int x = 0; x < gw; x++) {
+                         const int sx = std::min(w - 1, x * w / gw), sy = std::min(h - 1, y * h / gh);
+-                        const bool user = (img[(size_t)sy * w + sx] != 0) != flip_existing;
+-                        if (!user) keep[(size_t)y * gw + x] = 0;
++                        uint8_t user = img[(size_t)sy * w + sx];
++                        uint8_t& pixel = keep[(size_t)y * gw + x];
++                        if (ternary_masks) {
++                            if (flip_existing && user != 0) user = (uint8_t)(3 - user);
++                            if (pixel != 0) pixel = user;
++                        } else if ((user != 0) == flip_existing) {
++                            pixel = 0;
++                        }
+                     }
+                 stbi_image_free(img);
+             }
+         }
+-        for (uint8_t k : keep) masked += k == 0;
++        for (uint8_t k : keep) masked += ternary_masks ? k != 1 : k == 0;
          total += (double)keep.size();
          // Written in the loader's polarity: it flips every mask when asked to.
 -        if (flip_existing)
 -            for (uint8_t& k : keep) k = (uint8_t)(255 - k);
 +        if (ternary_masks) {
-+            // 1 keep, 2 ignore: outside the region is ignored, as with grayscale 0.
-+            for (uint8_t& k : keep)
-+                k = k ? 1 : 2;
-+
 +            if (flip_existing)
 +                for (uint8_t& k : keep)
-+                    k = (uint8_t)(3 - k);
++                    if (k != 0) k = (uint8_t)(3 - k);
 +        } else if (flip_existing) {
 +            for (uint8_t& k : keep)
 +                k = (uint8_t)(255 - k);
@@ -161,7 +165,7 @@ index d6b49da8..5fb3b7a5 100644
          std::snprintf(name, sizeof name, "%06lld.png", (long long)i);
          out[(size_t)i] = (fs::path(dir) / name).string();
 diff --git a/src/data/ScenePartition.h b/src/data/ScenePartition.h
-index e5fb382d..bd2837df 100644
+index e5fb382..bd2837d 100644
 --- a/src/data/ScenePartition.h
 +++ b/src/data/ScenePartition.h
 @@ -155,7 +155,8 @@ std::vector<std::string> write_region_masks(const ParsedDataset& ds, const doubl
@@ -175,7 +179,7 @@ index e5fb382d..bd2837df 100644
  // A distinct colour per part for displays, 0..1 RGB, stable across runs.
  void part_color(int part, float rgb[3]);
 diff --git a/src/data/tests/alpha_mask_test.cpp b/src/data/tests/alpha_mask_test.cpp
-index 7dd1dee0..b328d841 100644
+index 7dd1dee..b328d84 100644
 --- a/src/data/tests/alpha_mask_test.cpp
 +++ b/src/data/tests/alpha_mask_test.cpp
 @@ -120,7 +120,7 @@ CacheMode g_mode = CacheMode::CPU;
@@ -242,8 +246,92 @@ index 7dd1dee0..b328d841 100644
          {
              const Fetched m = fetch(rgba, tri_mask, true, false, nullptr, true, true);
              bool ok = m.w == W && m.h == H;
+diff --git a/src/data/tests/ternary_region_mask_test.cpp b/src/data/tests/ternary_region_mask_test.cpp
+new file mode 100644
+index 0000000..44ffdaf
+--- /dev/null
++++ b/src/data/tests/ternary_region_mask_test.cpp
+@@ -0,0 +1,78 @@
++#include "data/ScenePartition.h"
++#include "external/stb_image.h"
++#include "external/stb_image_write.h"
++
++#include <chrono>
++#include <cmath>
++#include <cstdio>
++#include <filesystem>
++#include <stdexcept>
++#include <vector>
++
++namespace fs = std::filesystem;
++
++int main() {
++    constexpr int W = 16, H = 12;
++    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
++    const fs::path dir = fs::temp_directory_path() / ("ss_ternary_roi_" + std::to_string(stamp));
++    fs::create_directories(dir);
++    ParsedDataset ds;
++    ds.num_cameras = 1;
++    ds.widths = {4 * W};
++    ds.heights = {4 * H};
++    ds.intrins = {64, 64, 2 * W, 2 * H};
++    ds.c2w = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
++    std::vector<uint8_t> codes(W * H), inside(W * H);
++    for (int y = 0; y < H; ++y)
++        for (int x = 0; x < W; ++x) {
++            const int i = y * W + x;
++            codes[i] = (uint8_t)((x + y) % 3);
++            inside[i] = x < W / 2;
++            ds.points.xyz.insert(ds.points.xyz.end(),
++                                {(x * 4 + 0.5 - 2 * W) / 16.0,
++                                 -(y * 4 + 0.5 - 2 * H) / 16.0, -4.0});
++        }
++    const fs::path user_path = dir / "user.png";
++    if (!stbi_write_png(user_path.string().c_str(), W, H, 1, codes.data(), W))
++        throw std::runtime_error("cannot write test mask");
++    auto read = [&](const std::string& path) {
++        int w = 0, h = 0, ch = 0;
++        stbi_uc* img = stbi_load(path.c_str(), &w, &h, &ch, 1);
++        if (!img || w != W || h != H) throw std::runtime_error("invalid ROI mask");
++        std::vector<uint8_t> pixels(img, img + W * H);
++        stbi_image_free(img);
++        return pixels;
++    };
++    auto write = [&](const std::string& name, bool flip, bool ternary, double* share = nullptr) {
++        return spirula::write_region_masks(ds, ds.points.xyz.data(), W * H, inside.data(),
++                                          (dir / name).string(), flip, share, nullptr, {}, ternary)[0];
++    };
++    const auto roi = read(write("baseline", false, false));
++    bool has_inside = false, has_outside = false;
++    for (uint8_t k : roi) {
++        has_inside |= k != 0;
++        has_outside |= k == 0;
++    }
++    int failures = !(has_inside && has_outside);
++    for (bool with_mask : {false, true}) {
++        ds.mask_filenames = with_mask ? std::vector<std::string>{user_path.string()}
++                                      : std::vector<std::string>{};
++        for (bool flip : {false, true}) {
++            double share = 0;
++            const auto output = read(write(std::to_string(with_mask) + std::to_string(flip),
++                                           flip, true, &share));
++            int masked = 0;
++            for (int i = 0; i < W * H; ++i) {
++                const uint8_t user = with_mask ? codes[i] : (uint8_t)(flip ? 2 : 1);
++                const uint8_t expected = roi[i] ? user : 0;
++                if (output[i] != expected) ++failures;
++                masked += expected != (flip ? 2 : 1);
++            }
++            if (std::abs(share - (double)masked / (W * H)) > 1e-12) ++failures;
++        }
++    }
++    fs::remove_all(dir);
++    std::printf("%s ternary ROI: empty/keep/ignore, clipping, flip and missing mask (%d failures)\n",
++                failures ? "FAIL" : "ok", failures);
++    return failures ? 1 : 0;
++}
 diff --git a/src/i18n/catalog/TrainFields.h b/src/i18n/catalog/TrainFields.h
-index c36b2b24..25b8dd5e 100644
+index c36b2b2..25b8dd5 100644
 --- a/src/i18n/catalog/TrainFields.h
 +++ b/src/i18n/catalog/TrainFields.h
 @@ -655,6 +655,10 @@ SS_MSG(mask_dir_help,
@@ -257,6 +345,3 @@ index c36b2b24..25b8dd5e 100644
  SS_MSG(mask_mode,
      EN("Mask mode"), JA("マスクモード"),
      ZH_HANS("蒙版模式"), ZH_HANT("遮罩模式"),
--- 
-2.56.1
-
