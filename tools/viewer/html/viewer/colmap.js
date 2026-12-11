@@ -2215,10 +2215,7 @@ export function createColmapLayer({
         console.log("[images] clic :", message);
         setStatus(message, isError);
       };
-      if (!imageIndex) {
-        say("Clic frustum : aucune image chargée. Importer le dossier d'images d'abord.", true);
-        return;
-      }
+      if (!imageIndex) return;
       const flip = getFlipUp?.();
       const toModel = (v) => (flip ? [v[0], -v[1], -v[2]] : v);
       const o = toModel(origin);

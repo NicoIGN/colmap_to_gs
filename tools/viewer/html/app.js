@@ -1207,10 +1207,7 @@ async function handleDroppedFiles(fileList, items) {
 
 function pickImageAtPixel(clientX, clientY) {
   if (!canvas || !cameraEntity) return;
-  if (!colmapLayer) {
-    setStatus("Clic frustum : aucune donnée COLMAP chargée.", true);
-    return;
-  }
+  if (!colmapLayer) return;
   const rect = canvas.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
   camera.updateMatrixWorld();
