@@ -80,11 +80,11 @@ Grille de 4 dalles de 100 m (4 ha), 6 214 images. Les coûts sont exprimés en h
 | Itérations \ Splats max | 2 000 000 | 4 000 000 |
 |---|---|---|
 | 10 000 | — | 2,2 |
-| 20 000 | — | 4,3 |
+| 20 000 | 1,9 (1 dalle sur 4) | 4,3 |
 | 30 000 | 4,4 (3 dalles sur 4) | 6,2 |
 
 Coûts = durée de l'étape « Entraînement 3DGS » ÷ 4 ha. Cases « — » : test non réalisé.
-Pour `cap2000000_iter30000`, seules 3 dalles sur 4 sont exportées : valeur calculée sur les 3 ha calculés (13 h 18 min).
+Pour `cap2000000_iter30000` et `cap2000000_iter20000`, une seule ou trois dalles sur quatre sont exportées : valeurs calculées sur les hectares réellement calculés (entraînement seul ; « Non ventilé » exclu).
 Pour `cap4000000_iter10000` et `cap4000000_iter20000`, les 4 runs sont terminés mais aucun `.splat` n'est exporté : valeurs à confirmer.
 
 ## 8. Limites
