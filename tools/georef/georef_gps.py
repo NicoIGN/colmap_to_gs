@@ -495,16 +495,20 @@ def colmap_error(text):
 
 
 def gravity_oriented_model(model, colmap_bin, method, image_dir, work_dir):
-    """Oriente le SfM sur la gravité avec `colmap model_orientation_aligner` (rotation pure, sans GPS)."""
+    """Oriente le SfM sur la gravité avec `colmap model_orientation_aligner` (rotation pure, sans GPS).
+
+    Avec EQUIRECTANGULAR, COLMAP reçoit une copie PINHOLE (poses seules) ; la rotation trouvée est appliquée
+    au modèle d'origine pour conserver les points 3D et les tracks.
+    """
     source, destination = Path(work_dir) / "in", Path(work_dir) / "out"
     source.mkdir(parents=True)
     destination.mkdir()
-    if any(camera.model.name == "EQUIRECTANGULAR" for camera in model.cameras.values()):
-        if method == "manhattan-world":
-            raise ValueError("manhattan-world exige des images géométriques : COLMAP ne le supporte pas avec "
-                             "EQUIRECTANGULAR. Utiliser GEOREF_VERTICAL_METHOD=image-orientation ou fit.")
-        model = standin_pinhole(model)
-    model.write(str(source))
+    equirectangular = any(camera.model.name == "EQUIRECTANGULAR" for camera in model.cameras.values())
+    if equirectangular and method == "manhattan-world":
+        raise ValueError("manhattan-world exige des images géométriques : COLMAP ne le supporte pas avec "
+                         "EQUIRECTANGULAR. Utiliser GEOREF_VERTICAL_METHOD=image-orientation ou fit.")
+    input_model = standin_pinhole(model) if equirectangular else model
+    input_model.write(str(source))
     command = [colmap_bin, "model_orientation_aligner", "--image_path", str(image_dir),
                "--input_path", str(source), "--output_path", str(destination),
                "--method", VERTICAL_METHODS[method]]
@@ -512,7 +516,36 @@ def gravity_oriented_model(model, colmap_bin, method, image_dir, work_dir):
     if result.returncode != 0 or not (destination / "images.bin").is_file():
         raise ValueError(f"model_orientation_aligner ({method}) a échoué : "
                          f"{colmap_error(result.stderr + result.stdout)}")
-    return upright_model(pycolmap.Reconstruction(str(destination)))
+    oriented = pycolmap.Reconstruction(str(destination))
+    if not equirectangular:
+        return upright_model(oriented)
+    rotation, translation = rigid_between_poses(input_model, oriented)
+    model.transform(pycolmap.Sim3d(1.0, pycolmap.Rotation3d(rotation), translation))
+    return upright_model(model)
+
+
+def rigid_between_poses(source, target):
+    """Rotation (et translation des centres) qui amène le repère de `source` sur celui de `target`.
+
+    Estimée sur les orientations des caméras (Procrustes), pas sur les centres seuls : une trajectoire
+    droite ne fixe pas la rotation autour de son axe, mais les orientations des caméras si.
+    COLMAP ne fait que tourner le monde : cam_from_world_out = cam_from_world_in · Gᵀ.
+    """
+    by_name = {image.name: image for image in target.images.values()}
+    accumulated = np.zeros((3, 3))
+    centres_in, centres_out = [], []
+    for image in source.images.values():
+        if not image.has_pose or image.name not in by_name:
+            continue
+        other = by_name[image.name]
+        accumulated += image.cam_from_world().rotation.matrix().T @ other.cam_from_world().rotation.matrix()
+        centres_in.append(image.projection_center())
+        centres_out.append(other.projection_center())
+    u, _, vt = np.linalg.svd(accumulated)
+    transposed = u @ np.diag([1.0, 1.0, np.linalg.det(u @ vt)]) @ vt
+    rotation = transposed.T
+    before, after = np.mean(centres_in, axis=0), np.mean(centres_out, axis=0)
+    return rotation, after - rotation @ before
 
 
 def upright_model(model):

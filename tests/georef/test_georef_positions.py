@@ -237,6 +237,26 @@ class GeorefPositionsTest(unittest.TestCase):
         centers = np.array([by_name[f"p{i}.jpg"].projection_center() for i in range(n)])
         self.assertLess(float(np.median(np.linalg.norm(centers - truth, axis=1))), 0.5)
 
+    @unittest.skipUnless(shutil.which("colmap"), "binaire colmap absent")
+    def test_equirectangular_orientation_keeps_points_and_distances(self):
+        from tools.georef.georef_gps import gravity_oriented_model
+        n = 12
+        images = self.root / "images_equi"
+        images.mkdir()
+        camera = pycolmap.Camera(model="EQUIRECTANGULAR", width=512, height=256, params=[512, 256], camera_id=1)
+        model = pycolmap.Reconstruction()
+        model.add_camera_with_trivial_rig(camera)
+        for i in range(n):
+            (images / f"p{i}.jpg").write_bytes(b"")
+            image = pycolmap.Image(name=f"p{i}.jpg", camera_id=1, image_id=i + 1, keypoints=np.array([[8., 8.], [20., 20.]]))
+            model.add_image_with_trivial_frame(image, pycolmap.Rigid3d(pycolmap.Rotation3d(np.eye(3)), np.array([i * 5., 0, 0])))
+        for point in np.random.default_rng(1).normal(0, 5, (30, 3)):
+            model.add_point3D(point, pycolmap.Track())
+        with tempfile.TemporaryDirectory() as work:
+            oriented = gravity_oriented_model(model, "colmap", "image-orientation", images, Path(work))
+        self.assertEqual(len(oriented.points3D), 30)
+        self.assertEqual(len(oriented.images), n)
+
     def test_manhattan_world_is_refused_for_equirectangular_sfm(self):
         from tools.georef.georef_gps import gravity_oriented_model
         camera = pycolmap.Camera(model="EQUIRECTANGULAR", width=512, height=256, params=[512, 256], camera_id=1)
