@@ -12,7 +12,6 @@ dependencies:
   ########################################
   # BUILD TOOLS
   ########################################
-  - cmake
   - ninja
   - gcc_linux-64=11
   - gxx_linux-64=11
@@ -73,6 +72,7 @@ dependencies:
   # PIP PACKAGES
   ########################################
   - pip:
+      - cmake
       - pycolmap-cuda12==4.2.1
       - nerfstudio==1.1.5
       - fpsample

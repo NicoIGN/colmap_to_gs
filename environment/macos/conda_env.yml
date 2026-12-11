@@ -7,8 +7,13 @@ dependencies:
   - python=3.10
   - pip
 
+  # Compilation
+  - cmake 
+  - ninja
+  - libvulkan-loader 
+  - libvulkan-headers
+  
   # Calcul scientifique
-
   - plyfile=1.1
   - h5py=3.16.0
   - numpy=1.26.4
