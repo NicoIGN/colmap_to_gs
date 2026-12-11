@@ -15,7 +15,7 @@ index a8a664d..3766b03 100644
      // A binary mask's 0 is a segment rather than an ignored pixel.
      bool segment_masks = false;
 diff --git a/src/data/ScenePartition.cpp b/src/data/ScenePartition.cpp
-index 5fb3b7a..f0af926 100644
+index 5fb3b7a..976bd03 100644
 --- a/src/data/ScenePartition.cpp
 +++ b/src/data/ScenePartition.cpp
 @@ -1513,29 +1513,33 @@ std::vector<std::string> write_region_masks(const ParsedDataset& ds, const doubl
@@ -23,7 +23,7 @@ index 5fb3b7a..f0af926 100644
                  for (int x = 0; x < gw; x++) keep[(size_t)y * gw + x] = col_run[(size_t)x] > 0 ? 255 : 0;
          }
 +        if (ternary_masks)
-+            for (uint8_t& k : keep) k = k ? 1 : 2;
++            for (uint8_t& k : keep) k = k ? 1 : 0;
          if (i < (int64_t)ds.mask_filenames.size() && !ds.mask_filenames[(size_t)i].empty()) {
              int w = 0, h = 0, ch = 0;
              if (stbi_uc* img = stbi_load(ds.mask_filenames[(size_t)i].c_str(), &w, &h, &ch, 1)) {
@@ -36,7 +36,7 @@ index 5fb3b7a..f0af926 100644
 +                        uint8_t& pixel = keep[(size_t)y * gw + x];
 +                        if (ternary_masks) {
 +                            if (flip_existing && user != 0) user = (uint8_t)(3 - user);
-+                            if (pixel != 2) pixel = user;
++                            if (pixel != 0) pixel = user;
 +                        } else if ((user != 0) == flip_existing) {
 +                            pixel = 0;
 +                        }
@@ -45,7 +45,7 @@ index 5fb3b7a..f0af926 100644
              }
          }
 -        for (uint8_t k : keep) masked += k == 0;
-+        for (uint8_t k : keep) masked += ternary_masks ? k == 2 : k == 0;
++        for (uint8_t k : keep) masked += ternary_masks ? k != 1 : k == 0;
          total += (double)keep.size();
          // Written in the loader's polarity: it flips every mask when asked to.
          if (ternary_masks) {
@@ -62,7 +62,7 @@ index 5fb3b7a..f0af926 100644
                  k = (uint8_t)(255 - k);
 diff --git a/src/data/tests/ternary_region_mask_test.cpp b/src/data/tests/ternary_region_mask_test.cpp
 new file mode 100644
-index 0000000..dd572c8
+index 0000000..44ffdaf
 --- /dev/null
 +++ b/src/data/tests/ternary_region_mask_test.cpp
 @@ -0,0 +1,78 @@
@@ -129,14 +129,14 @@ index 0000000..dd572c8
 +            double share = 0;
 +            const auto output = read(write(std::to_string(with_mask) + std::to_string(flip),
 +                                           flip, true, &share));
-+            int ignored = 0;
++            int masked = 0;
 +            for (int i = 0; i < W * H; ++i) {
 +                const uint8_t user = with_mask ? codes[i] : (uint8_t)(flip ? 2 : 1);
-+                const uint8_t expected = roi[i] ? user : (uint8_t)(flip ? 1 : 2);
++                const uint8_t expected = roi[i] ? user : 0;
 +                if (output[i] != expected) ++failures;
-+                ignored += expected == (flip ? 1 : 2);
++                masked += expected != (flip ? 2 : 1);
 +            }
-+            if (std::abs(share - (double)ignored / (W * H)) > 1e-12) ++failures;
++            if (std::abs(share - (double)masked / (W * H)) > 1e-12) ++failures;
 +        }
 +    }
 +    fs::remove_all(dir);
