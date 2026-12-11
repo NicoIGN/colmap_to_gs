@@ -167,6 +167,44 @@ class NativeMasksTest(unittest.TestCase):
                 self.assertFalse((self.output / "a.jpg.png").exists())
                 del self.env[flag]
 
+    def test_pipeline_ternary_convention_and_image_mask_priority(self):
+        source = self.binary.read_text().replace(
+            "        mask.paste(0, (0, 0, 4, image.height))\n",
+            "        mask.paste(0, (0, 0, 4, image.height))\n"
+            "        if '--feature-text' in args:\n"
+            "            mask.paste(128, (4, 0, 8, image.height))\n",
+        )
+        self.binary.write_text(source)
+        fixed = self.root / "fixed.png"
+        image = Image.new("L", (16, 8), 255)
+        image.paste(0, (6, 0, 8, 8))
+        image.paste(0, (12, 0, 16, 8))
+        image.save(fixed)
+        env = dict(
+            self.env, OUTPUT_DIR=str(self.root), IMAGE_MASK=str(fixed),
+            TRAIN_BACKEND="spirula", SFM_MASKS="off", TRAIN_MASKS="on",
+            TRAIN_MASKS_BACKEND="spirula", TRAIN_MASKS_SPIRULA_MODEL=str(self.model),
+            TRAIN_MASKS_EMPTY_LABELS="sky", TRAIN_MASKS_IGNORE_LABELS="person",
+            TRAIN_MASKS_DILATE="0", TRAIN_MASKS_CONFIDENCE="0.5",
+            TRAIN_MASKS_MAX_FRACTION="1", NUM_CPUS="1", PYTHON_BIN=sys.executable,
+            SPIRULA_BIN=str(self.binary), SPIRULA_DEVICE="0",
+        )
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT.parents[1] / "masks.py")],
+            env=env, text=True, capture_output=True, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        command = json.loads(self.log.read_text())
+        self.assertEqual(command[command.index("--text") + 1], "person")
+        self.assertEqual(command[command.index("--feature-text") + 1], "sky")
+        for name in ("a.jpg", "sub/a.jpg"):
+            with Image.open(self.root / "train_masks_ternary" / (name + ".png")) as mask:
+                pixels = np.asarray(mask)
+                self.assertEqual(mask.mode, "L")
+                np.testing.assert_array_equal(
+                    pixels, np.tile([2] * 4 + [0] * 2 + [2] * 2 + [1] * 4 + [2] * 4, (8, 1)),
+                )
+
     def test_explicit_license_is_forwarded_without_changing_cache(self):
         result = self.execute("--accept-spirula-license")
         self.assertEqual(result.returncode, 0, result.stderr)

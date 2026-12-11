@@ -1,0 +1,146 @@
+diff --git a/src/data/DataManager.h b/src/data/DataManager.h
+index a8a664d..3766b03 100644
+--- a/src/data/DataManager.h
++++ b/src/data/DataManager.h
+@@ -53,9 +53,8 @@ struct DataManagerConfig {
+     bool load_masks   = true;
+     // Interpret grayscale masks as 0-127 ignore, 128-250 segment, 251-255 keep.
+     bool segment_and_ignore_masks = false;
+-    // Mask files hold class codes 0 ignore, 1 keep, 2 segment (8-bit grayscale)
+-    // instead of thresholded grayscale. Under segment_and_ignore_masks the codes
+-    // are used as-is; otherwise only 0 vs non-zero matters.
++    // Files hold 0 empty, 1 keep, 2 ignore; segment_and_ignore_masks maps these
++    // to internal 2 segment, 1 keep, 0 ignore. Other modes keep only code 1.
+     bool ternary_masks = false;
+     // A binary mask's 0 is a segment rather than an ignored pixel.
+     bool segment_masks = false;
+diff --git a/src/data/ScenePartition.cpp b/src/data/ScenePartition.cpp
+index 5fb3b7a..f0af926 100644
+--- a/src/data/ScenePartition.cpp
++++ b/src/data/ScenePartition.cpp
+@@ -1513,29 +1513,33 @@ std::vector<std::string> write_region_masks(const ParsedDataset& ds, const doubl
+             if (y >= 0)
+                 for (int x = 0; x < gw; x++) keep[(size_t)y * gw + x] = col_run[(size_t)x] > 0 ? 255 : 0;
+         }
++        if (ternary_masks)
++            for (uint8_t& k : keep) k = k ? 1 : 2;
+         if (i < (int64_t)ds.mask_filenames.size() && !ds.mask_filenames[(size_t)i].empty()) {
+             int w = 0, h = 0, ch = 0;
+             if (stbi_uc* img = stbi_load(ds.mask_filenames[(size_t)i].c_str(), &w, &h, &ch, 1)) {
+                 for (int y = 0; y < gh; y++)
+                     for (int x = 0; x < gw; x++) {
+                         const int sx = std::min(w - 1, x * w / gw), sy = std::min(h - 1, y * h / gh);
+-                        const bool user = (img[(size_t)sy * w + sx] != 0) != flip_existing;
+-                        if (!user) keep[(size_t)y * gw + x] = 0;
++                        uint8_t user = img[(size_t)sy * w + sx];
++                        uint8_t& pixel = keep[(size_t)y * gw + x];
++                        if (ternary_masks) {
++                            if (flip_existing && user != 0) user = (uint8_t)(3 - user);
++                            if (pixel != 2) pixel = user;
++                        } else if ((user != 0) == flip_existing) {
++                            pixel = 0;
++                        }
+                     }
+                 stbi_image_free(img);
+             }
+         }
+-        for (uint8_t k : keep) masked += k == 0;
++        for (uint8_t k : keep) masked += ternary_masks ? k == 2 : k == 0;
+         total += (double)keep.size();
+         // Written in the loader's polarity: it flips every mask when asked to.
+         if (ternary_masks) {
+-            // 1 keep, 2 ignore: outside the region is ignored, as with grayscale 0.
+-            for (uint8_t& k : keep)
+-                k = k ? 1 : 2;
+-
+             if (flip_existing)
+                 for (uint8_t& k : keep)
+-                    k = (uint8_t)(3 - k);
++                    if (k != 0) k = (uint8_t)(3 - k);
+         } else if (flip_existing) {
+             for (uint8_t& k : keep)
+                 k = (uint8_t)(255 - k);
+diff --git a/src/data/tests/ternary_region_mask_test.cpp b/src/data/tests/ternary_region_mask_test.cpp
+new file mode 100644
+index 0000000..dd572c8
+--- /dev/null
++++ b/src/data/tests/ternary_region_mask_test.cpp
+@@ -0,0 +1,78 @@
++#include "data/ScenePartition.h"
++#include "external/stb_image.h"
++#include "external/stb_image_write.h"
++
++#include <chrono>
++#include <cmath>
++#include <cstdio>
++#include <filesystem>
++#include <stdexcept>
++#include <vector>
++
++namespace fs = std::filesystem;
++
++int main() {
++    constexpr int W = 16, H = 12;
++    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
++    const fs::path dir = fs::temp_directory_path() / ("ss_ternary_roi_" + std::to_string(stamp));
++    fs::create_directories(dir);
++    ParsedDataset ds;
++    ds.num_cameras = 1;
++    ds.widths = {4 * W};
++    ds.heights = {4 * H};
++    ds.intrins = {64, 64, 2 * W, 2 * H};
++    ds.c2w = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
++    std::vector<uint8_t> codes(W * H), inside(W * H);
++    for (int y = 0; y < H; ++y)
++        for (int x = 0; x < W; ++x) {
++            const int i = y * W + x;
++            codes[i] = (uint8_t)((x + y) % 3);
++            inside[i] = x < W / 2;
++            ds.points.xyz.insert(ds.points.xyz.end(),
++                                {(x * 4 + 0.5 - 2 * W) / 16.0,
++                                 -(y * 4 + 0.5 - 2 * H) / 16.0, -4.0});
++        }
++    const fs::path user_path = dir / "user.png";
++    if (!stbi_write_png(user_path.string().c_str(), W, H, 1, codes.data(), W))
++        throw std::runtime_error("cannot write test mask");
++    auto read = [&](const std::string& path) {
++        int w = 0, h = 0, ch = 0;
++        stbi_uc* img = stbi_load(path.c_str(), &w, &h, &ch, 1);
++        if (!img || w != W || h != H) throw std::runtime_error("invalid ROI mask");
++        std::vector<uint8_t> pixels(img, img + W * H);
++        stbi_image_free(img);
++        return pixels;
++    };
++    auto write = [&](const std::string& name, bool flip, bool ternary, double* share = nullptr) {
++        return spirula::write_region_masks(ds, ds.points.xyz.data(), W * H, inside.data(),
++                                          (dir / name).string(), flip, share, nullptr, {}, ternary)[0];
++    };
++    const auto roi = read(write("baseline", false, false));
++    bool has_inside = false, has_outside = false;
++    for (uint8_t k : roi) {
++        has_inside |= k != 0;
++        has_outside |= k == 0;
++    }
++    int failures = !(has_inside && has_outside);
++    for (bool with_mask : {false, true}) {
++        ds.mask_filenames = with_mask ? std::vector<std::string>{user_path.string()}
++                                      : std::vector<std::string>{};
++        for (bool flip : {false, true}) {
++            double share = 0;
++            const auto output = read(write(std::to_string(with_mask) + std::to_string(flip),
++                                           flip, true, &share));
++            int ignored = 0;
++            for (int i = 0; i < W * H; ++i) {
++                const uint8_t user = with_mask ? codes[i] : (uint8_t)(flip ? 2 : 1);
++                const uint8_t expected = roi[i] ? user : (uint8_t)(flip ? 1 : 2);
++                if (output[i] != expected) ++failures;
++                ignored += expected == (flip ? 1 : 2);
++            }
++            if (std::abs(share - (double)ignored / (W * H)) > 1e-12) ++failures;
++        }
++    }
++    fs::remove_all(dir);
++    std::printf("%s ternary ROI: empty/keep/ignore, clipping, flip and missing mask (%d failures)\n",
++                failures ? "FAIL" : "ok", failures);
++    return failures ? 1 : 0;
++}
