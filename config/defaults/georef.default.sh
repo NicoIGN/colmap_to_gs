@@ -36,8 +36,12 @@ GEOREF_CRS="EPSG:2154"
 GEOREF_POSITIONS_MODE="${GEOREF_POSITIONS_MODE:-check}"
 # Valeurs : fit | manhattan-world | image-orientation. Utilisé seulement si les positions sont presque
 # alignées (étalement < 5 % sur un axe, ex. rue droite).
-# fit : suppose Z SfM = Z ENU (défaut). manhattan-world et image-orientation : orientent d'abord le SfM
-# sur la gravité avec colmap model_orientation_aligner (binaire SFM_COLMAP_BIN, dossier d'images requis).
+# fit : suppose Z SfM = Z ENU (défaut, aucun appel COLMAP).
+# manhattan-world : COLMAP cherche trois directions orthogonales dans les images (façades, sol, arêtes
+#   verticales) et prend la verticale parmi elles. Pour scènes bâties avec lignes droites ; échoue sans structures.
+# image-orientation : COLMAP moyenne l'orientation des caméras (axe bas). Pour prises de vue stables, sans
+#   roulis ni tangage ; ne dépend pas du contenu.
+# Les deux appellent colmap model_orientation_aligner (binaire SFM_COLMAP_BIN, dossier d'images requis).
 GEOREF_VERTICAL_METHOD="fit"
 # Décalage médian maximal (mètres) toléré en check avant refus.
 GEOREF_POSITIONS_MAX_SHIFT="${GEOREF_POSITIONS_MAX_SHIFT:-0.5}"
