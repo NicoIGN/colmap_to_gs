@@ -47,12 +47,22 @@ class InstallTest(unittest.TestCase):
         self.origin.mkdir()
         write_executable(self.origin / "build_develop.bash", (
             "#!/bin/bash\n"
-            'echo "build $*" >> "$BUILD_LOG"\n'
-            "mkdir -p build\n"
-            "printf '#!/bin/sh\\necho test-version\\n' > build/spirula\n"
-            "chmod +x build/spirula\n"
+            "build_dir=build\n"
+            "JOBS=2\n"
+            "cmake() {\n"
+            '  echo "$*" >> "$BUILD_LOG"\n'
+            "  mkdir -p build\n"
+            "  printf '#!/bin/sh\\necho test-version\\n' > build/spirula\n"
+            "  chmod +x build/spirula\n"
+            "}\n"
+            'echo ""\n'
+            "# Propagate the build's exit status.\n"
+            'if ! cmake --build "$build_dir" -j"${JOBS}"; then\n'
+            '    echo "BUILD FAILED" >&2\n'
+            "    exit 1\n"
+            "fi\n"
         ))
-        self.git("init", "-q", cwd=self.origin)
+        self.git("init", "-q", "-b", "fixture", cwd=self.origin)
         self.git("add", ".", cwd=self.origin)
         self.git("commit", "-qm", "initial", cwd=self.origin)
         self.git("clone", "-q", str(self.origin), str(self.source), cwd=self.root)
@@ -65,10 +75,14 @@ class InstallTest(unittest.TestCase):
             CONDA_PREFIX=str(self.root / "conda"),
             SPIRULA_REPO_DIR=str(self.source),
             SPIRULA_SAM3_MODEL=str(self.model),
+            SPIRULA_GIT_TAG="fixture",
         )
 
     def git(self, *args, cwd):
-        subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+        subprocess.run(
+            ["git", *args], cwd=cwd, check=True, capture_output=True,
+            env=dict(os.environ, **GIT_IDENTITY),
+        )
 
     def run_installer(self, *args, **env):
         return subprocess.run(
@@ -79,7 +93,7 @@ class InstallTest(unittest.TestCase):
     def builds(self):
         if not self.build_log.exists():
             return 0
-        return self.build_log.read_text().count("build ")
+        return len(self.build_log.read_text().splitlines())
 
     def commit_upstream(self):
         (self.origin / "change.txt").write_text("new")
@@ -90,6 +104,7 @@ class InstallTest(unittest.TestCase):
         result = self.run_installer()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.builds(), 1)
+        self.assertIn("--target spirula", self.build_log.read_text())
         result = self.run_installer()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Rien à faire", result.stdout)
@@ -109,7 +124,7 @@ class InstallTest(unittest.TestCase):
         self.commit_upstream()
         result = self.run_installer("--update")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Fast-forward", result.stdout)
+        self.assertEqual((self.source / "change.txt").read_text(), "new")
         self.assertIn("Recompilation avec conservation des artefacts", result.stdout)
         self.assertEqual(self.builds(), 2)
         self.assertEqual(marker.read_text(), "artifact")
@@ -127,6 +142,29 @@ class InstallTest(unittest.TestCase):
         result = self.run_installer(CURL_FAIL="1")
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(self.model.exists())
+
+    def test_incompatible_build_script_fails_instead_of_building_all(self):
+        write_executable(self.origin / "build_develop.bash", "#!/bin/bash\nexit 0\n")
+        self.git("add", "build_develop.bash", cwd=self.origin)
+        self.git("commit", "-qm", "change build script", cwd=self.origin)
+        result = self.run_installer()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("impossible de limiter la compilation", result.stdout)
+        self.assertEqual(self.builds(), 0)
+
+    def test_master_style_build_targets_spirula(self):
+        script = self.origin / "build_develop.bash"
+        script.write_text(script.read_text().replace(
+            'if ! cmake --build "$build_dir" -j"${JOBS}"; then',
+            'ss_build=(cmake --build "$build_dir" -j"${JOBS}")\n'
+            '[ "$ss_warnings" = at-end ] && ss_build=(python3 tools/check_build_warnings.py -- "${ss_build[@]}")\n'
+            'if ! "${ss_build[@]}"; then',
+        ))
+        self.git("add", "build_develop.bash", cwd=self.origin)
+        self.git("commit", "-qm", "change build script", cwd=self.origin)
+        result = self.run_installer()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("--target spirula", self.build_log.read_text())
 
 
 if __name__ == "__main__":

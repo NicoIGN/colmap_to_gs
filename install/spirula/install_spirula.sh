@@ -503,6 +503,22 @@ git -C "${REPO_DIR}" submodule update --init --recursive
 
 patches_apply
 
+build_target_patch_applied=0
+for p in "${PATCH_ROOT}"/build-target/*.patch; do
+    if git -C "${REPO_DIR}" apply --reverse --check "${p}" >/dev/null 2>&1; then
+        log "Correctif de compilation ciblée déjà appliqué : $(basename "${p}")"
+        build_target_patch_applied=1
+        break
+    elif git -C "${REPO_DIR}" apply --check "${p}" >/dev/null 2>&1; then
+        log "Compilation limitée à la cible spirula : $(basename "${p}")"
+        git -C "${REPO_DIR}" apply "${p}"
+        build_target_patch_applied=1
+        break
+    fi
+done
+[[ "${build_target_patch_applied}" -eq 1 ]] ||
+    die "Version du script de compilation Spirula non prise en charge : impossible de limiter la compilation à la cible spirula."
+
 # ===============================================================
 # Vérification du script de compilation
 # ===============================================================

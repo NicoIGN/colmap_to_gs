@@ -18,6 +18,7 @@ Pour commencer :
 - Points d'entrée : `scripts/launch_images_to_3dgs.sh`, `scripts/launch_videos_to_3dgs.sh` (`VIDEO`, `NUM_FRAMES` dans la configuration), `scripts/launch_panoramax_to_3dgs.sh`. Chacun prend un `<config.sh>`.
 - Config : `config/defaults/*.default.sh` (défauts, chargés en premier) puis `config.sh` utilisateur (a le dernier mot).
 - Avant d'ajouter un paramètre, vérifier si les paramètres existants permettent déjà de satisfaire le besoin ; privilégier leur réutilisation et éviter les réglages redondants.
+- L'installateur Spirula corrige le script de build amont pour compiler uniquement la cible `spirula` ; une version amont incompatible interrompt l'installation plutôt que de compiler tous les tests.
 - Branche de travail : `review_copilot`. Pousser les changements terminés sur la branche (pas de merge direct).
 - Avant de continuer, toujours mettre le projet à jour avec `git pull` sur la branche (`review_copilot`).
 - Chemins du projet : `$GIT_ROOT/...` ; données et résultats : `$DATA_ROOT/...`. Ne pas utiliser de chemin absolu dans les réponses.

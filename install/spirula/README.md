@@ -58,10 +58,9 @@ Pour mettre à jour et recompiler proprement :
 bash install/spirula/install_spirula.sh --clean
 ```
 
-Cette option exécute la cible CMake `clean` du dossier de build existant puis
-recompile ; elle ne supprime pas le modèle. Le dossier `models/` produit par
-l'installateur est exclu du contrôle des modifications Git ; les autres
-modifications locales empêchent toujours la mise à jour.
+Cette option supprime le dossier de build existant puis recompile ; elle ne
+supprime pas le modèle. Attention : lors de la mise à jour, l'installateur
+réinitialise les modifications suivies du dépôt Spirula avant le checkout.
 
 Pour choisir un autre emplacement, un fork ou des options CMake :
 
@@ -82,6 +81,11 @@ exécutable existe déjà. Le script amont choisit le parallélisme selon la RAM
 Le script `install_spirula.sh` récupère les sources de Spirula Studio,
 le compile pour le système visé et vérifie que l'exécutable démarre. Il
 réutilise une installation existante, sauf si `--clean` est demandé.
+La compilation cible uniquement `spirula`, sans compiler tous les exécutables
+de test. Les anciens fichiers restent dans le dossier de build avec `--update` :
+utiliser `--clean` pour repartir d'un dossier vide. Si le script amont change
+et que le correctif de compilation ciblée ne s'applique plus, l'installation
+s'arrête avec une erreur.
 
 Pour le backend SAM 3, le script télécharge aussi le modèle nécessaire. Il
 vérifie que le fichier téléchargé semble complet avant de le conserver ; cette
