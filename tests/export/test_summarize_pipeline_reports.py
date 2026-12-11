@@ -10,6 +10,20 @@ SCRIPT = Path(__file__).resolve().parents[2] / "tools/export/summarize_pipeline_
 
 
 class SummarizePipelineReportsTest(unittest.TestCase):
+    def test_old_mask_phase_is_labeled_as_including_reconstruction(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            report = Path(temporary) / "pipeline_report.json"
+            report.write_text(json.dumps({"runs": [{
+                "id": "run", "duration_seconds": 100, "status": "completed",
+                "phases": [{"name": "masques SfM / entraînement", "duration_seconds": 90}],
+            }]}))
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), str(report)],
+                capture_output=True, text=True, check=True,
+            )
+            self.assertIn("masques et reconstruction SfM", result.stdout)
+            self.assertNotIn("masques SfM / entraînement", result.stdout)
+
     def test_num_images_fallback_and_image_directory(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

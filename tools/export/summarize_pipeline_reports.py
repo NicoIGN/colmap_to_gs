@@ -177,6 +177,8 @@ def main():
             if phase.get("duration_seconds") is None:
                 continue
             name = phase["name"]
+            if name == "masques SfM / entraînement":
+                name = "masques et reconstruction SfM"
             if name.startswith(WRAPPER_PREFIX):
                 wrappers[0] += phase["duration_seconds"]
                 wrappers[1] += 1
