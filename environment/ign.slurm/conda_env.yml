@@ -64,6 +64,7 @@ dependencies:
   - pip:
       - cmake 
       - gsplat
+      - pycolmap
       - pycolmap-cuda12==4.2.1
       - git+https://github.com/cvg/Hierarchical-Localization.git@v1.4
       - git+https://github.com/facebookresearch/segment-anything.git
