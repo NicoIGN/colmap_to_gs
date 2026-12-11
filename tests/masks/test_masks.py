@@ -371,5 +371,26 @@ class ResourceSettingsTests(unittest.TestCase):
                                 prepare_masks.sfm_signature(output, changed, False))
 
 
+class EdgeMaskTests(unittest.TestCase):
+    def test_binary_train_masks_exclude_border_pixels_with_edge_value(self):
+        import numpy as np
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "images").mkdir()
+            gray = np.full((3, 4), 200, np.uint8)
+            gray[0, 0] = 0
+            gray[1, 1] = 0
+            Image.fromarray(gray).save(root / "images" / "photo.png")
+            env = {"OUTPUT_DIR": str(root), "TRAIN_BACKEND": "nerfstudio", "SFM_MASKS": "off",
+                   "TRAIN_MASKS": "off", "TRAIN_MASKS_EDGE_VALUE": "0", "NUM_CPUS": "1"}
+            with patch.dict(os.environ, env, clear=True):
+                prepare_masks.prepare()
+            with Image.open(root / "train_masks" / "photo.png.png") as mask:
+                codes = np.asarray(mask)
+            self.assertEqual(codes[0, 0], 0)
+            self.assertEqual(codes[1, 1], 255)
+            self.assertEqual(codes[2, 3], 255)
+
+
 if __name__ == "__main__":
     unittest.main()

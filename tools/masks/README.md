@@ -48,7 +48,7 @@ la préparation avant la segmentation.
 Ce masque est combiné aux masques SAM, de segmentation ou fournis par dossier,
 pour le SfM et l'entraînement. Si ceux-ci sont désactivés, il est utilisé seul
 aux deux étapes, sans modèle. Comme les pixels noirs, il reste actif même si le
-garde-fou de segmentation désactive le masque calculé. `AUTODETECT_EDGE_MASK_VALUE`
+garde-fou de segmentation désactive le masque calculé. `TRAIN_MASKS_EDGE_VALUE`
 s'applique aux bords de chaque image : utiliser `0` ou `255` pour exclure ces pixels de
 la perte, ou `empty` pour les apprendre comme vides. Avec `auto` et sans masque
 d'entraînement calculé, le mode est `ignore` ; Nerfstudio exige de le définir

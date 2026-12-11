@@ -202,7 +202,7 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
 - `MASKS_ACCEPT_LICENSE` : `true` seulement après acceptation des conditions SAM 3 de Meta.
 - `TRAIN_MASKS_EMPTY_LABELS` : labels SAM appris comme espace vide (`sky` par défaut).
 - `TRAIN_MASKS_IGNORE_LABELS` : labels SAM exclus de la perte (vide par défaut, ex. `person,car`). Un label ne peut pas être dans les deux listes.
-- `AUTODETECT_EDGE_MASK_VALUE` : vide (défaut) ; `0` ou `255` exclut de la perte les pixels de bord de chaque image ayant cette valeur de gris.
+- `SFM_MASKS_EDGE_VALUE` / `TRAIN_MASKS_EDGE_VALUE` : vide (défaut) ; `0` ou `255` exclut les pixels de bord de chaque image ayant cette valeur de gris, du SfM ou de l'entraînement. Indépendants, s'appliquent à tous les backends.
 - Avec Spirula, les masques d'entraînement sont ternaires (`train_masks_ternary/` : 1 garder, 0 vide, 2 ignorer). Priorité : `IMAGE_MASK` et bords exclus, puis labels ignore, puis labels empty. `TRAIN_MASKS_MODE` et `TRAIN_MASK_ENCODING` n'existent plus. Ce format exige le correctif `install/spirula/patch`.
 - `TRAIN_MASKS_DIR` : dossier de masques PNG déjà calculés, réutilisé sans modèle ni GPU. Avec Spirula, il contient des masques ternaires (0 vide, 1 garder, 2 ignorer) ; `IMAGE_MASK` et `AUTODETECT_EDGE_MASK_VALUE` restent appliqués par-dessus, et les labels SAM ne sont pas recalculés.
 

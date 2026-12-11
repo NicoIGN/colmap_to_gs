@@ -24,7 +24,7 @@ export NUM_CPUS
 TRAIN_MASKS_PYTHON="${TRAIN_MASKS_PYTHON:-$PYTHON_BIN}"
 TRAIN_MASKS_EMPTY_LABELS="${TRAIN_MASKS_EMPTY_LABELS-sky}"
 TRAIN_MASKS_IGNORE_LABELS="${TRAIN_MASKS_IGNORE_LABELS-}"
-export IMAGE_MASK SFM_MASKS TRAIN_MASKS TRAIN_BACKEND AUTODETECT_EDGE_MASK_VALUE TRAIN_MASKS_IGNORE_LABELS TRAIN_MASKS_EMPTY_LABELS
+export IMAGE_MASK SFM_MASKS TRAIN_MASKS TRAIN_BACKEND SFM_MASKS_EDGE_VALUE TRAIN_MASKS_EDGE_VALUE TRAIN_MASKS_IGNORE_LABELS TRAIN_MASKS_EMPTY_LABELS
 # SfM settings inherit generation settings, not the training loss mode.
 for suffix in BACKEND PYTHON MODEL SPIRULA_MODEL CONFIDENCE MAX_FRACTION DEVICE; do
   sfm_name="SFM_MASKS_$suffix"
@@ -91,7 +91,8 @@ Variables:
   TRAIN_MASKS_MODEL         Local segmentation model directory
   TRAIN_MASKS_IGNORE_LABELS Comma-separated SAM labels excluded from the loss (vide)
   TRAIN_MASKS_EMPTY_LABELS  Comma-separated SAM labels trained as empty space (sky)
-  AUTODETECT_EDGE_MASK_VALUE  Vide, 0 ou 255 : bord de l'image à cette valeur exclu de la perte
+  SFM_MASKS_EDGE_VALUE       Vide, 0 ou 255 : pixels de bord à cette valeur exclus du SfM
+  TRAIN_MASKS_EDGE_VALUE     Vide, 0 ou 255 : pixels de bord à cette valeur exclus de l'entraînement
   TRAIN_MASKS_CONFIDENCE    Minimum label probability (0.5)
   TRAIN_MASKS_DILATE        auto (0 empty, 0.002 ignore) or fraction of image diagonal
   TRAIN_MASKS_MAX_FRACTION  Above this masked fraction, an image is kept unmasked (0.8)
@@ -306,7 +307,7 @@ if [[ "$COLMAP_METHOD" == spirula ]]; then
 fi
 
 export MVK_CONFIG_LOG_LEVEL="${MVK_CONFIG_LOG_LEVEL:-1}"
-if [[ "$SFM_MASKS" == on || -n "$IMAGE_MASK" ]]; then
+if [[ "$SFM_MASKS" == on || -n "$IMAGE_MASK" || -n "$SFM_MASKS_EDGE_VALUE" ]]; then
   export PYTHON_BIN SPIRULA_BIN SPIRULA_DEVICE TRAIN_MASKS MASKS_ACCEPT_LICENSE
   for suffix in BACKEND PYTHON MODEL SPIRULA_MODEL CONFIDENCE DILATE MAX_FRACTION DEVICE; do
     export "SFM_MASKS_$suffix" "TRAIN_MASKS_$suffix"
@@ -355,7 +356,7 @@ prepare_blocks() {
       --source "$SFM_DIR/panoramas_source/images" --output "$IMAGES_DIR" \
       --manifest "$SFM_DIR/projection.json" --size "$SFM_EQUIRECTANGULAR_VIEW_SIZE"
   fi
-  if [[ ( "$SFM_MASKS" == on || -n "$IMAGE_MASK" || -n "$SFM_SP_PAIR_MAX_DISTANCE" ) &&
+  if [[ ( "$SFM_MASKS" == on || -n "$IMAGE_MASK" || -n "$SFM_MASKS_EDGE_VALUE" || -n "$SFM_SP_PAIR_MAX_DISTANCE" ) &&
         -d "$GS_ROOT" && ( ! -s "$RAW_SPARSE_DIR/cameras.bin" ||
         ! -s "$RAW_SPARSE_DIR/images.bin" || ! -s "$RAW_SPARSE_DIR/points3D.bin" ) ]]; then
     die "Recalcul du SfM avec d'anciens entraînements : déplacer $GS_ROOT en sauvegarde pour éviter leur réutilisation."
@@ -366,7 +367,7 @@ prepare_blocks() {
     "$PYTHON_BIN" "$repo_root/tools/sfm/prepare_panoramax.py" \
       --dataset "$DIR" --output-dir "$SFM_DIR" --images-dir "$IMAGES_DIR" --shell >/dev/null
   fi
-  if [[ "$SFM_MASKS" == on || -n "$IMAGE_MASK" ]]; then
+  if [[ "$SFM_MASKS" == on || -n "$IMAGE_MASK" || -n "$SFM_MASKS_EDGE_VALUE" ]]; then
     mask_projection_args=()
     [[ "$COLMAP_METHOD" != hloc ]] || mask_projection_args=(--perspective)
     masks_done="$SFM_DIR/.masks_done"
@@ -543,7 +544,7 @@ if [[ "$mode" == block ]]; then
         --positions "$SFM_DIR/gps_positions.txt" --crs "$GEOREF_CRS" --mode check --max-error 20 --sparse-origin positions
     fi
   fi
-  if [[ "$SFM_MASKS" == on || -n "$IMAGE_MASK" ]]; then
+  if [[ "$SFM_MASKS" == on || -n "$IMAGE_MASK" || -n "$SFM_MASKS_EDGE_VALUE" ]]; then
     mask_projection_args=()
     [[ "$COLMAP_METHOD" != hloc ]] || mask_projection_args=(--perspective)
     "$PYTHON_BIN" "$repo_root/tools/masks/masks.py" --check \
@@ -559,7 +560,7 @@ if [[ "$mode" == block ]]; then
   done
   [[ -d "$IMAGES_DIR" ]] || die "Images préparées absentes : $IMAGES_DIR"
 fi
-if [[ "$TRAIN_MASKS" == on || -n "$IMAGE_MASK" ]]; then
+if [[ "$TRAIN_MASKS" == on || -n "$IMAGE_MASK" || -n "$TRAIN_MASKS_EDGE_VALUE" ]]; then
   grep -q '"status": "complete"' "$MASKS_DIR/masks.json" 2>/dev/null ||
     die "Masques d’entraînement incomplets : $MASKS_DIR (relancer la préparation)."
 fi
@@ -608,7 +609,7 @@ for ((index = first_index; index < last_index; index++)); do
     [[ -z "$TRAIN_SP_STEPS_PER_SAVE" ]] || block_args+=(--steps-per-save "$TRAIN_SP_STEPS_PER_SAVE")
     printf '[pipeline] Ajout de splats jusqu’au pas %s sur %s.\n' "$((growth_stop < TRAIN_NUM_ITER ? growth_stop : TRAIN_NUM_ITER))" "$TRAIN_NUM_ITER"
   fi
-  if [[ "$TRAIN_MASKS" == on || -n "$IMAGE_MASK" || -n "$AUTODETECT_EDGE_MASK_VALUE" ]]; then
+  if [[ "$TRAIN_MASKS" == on || -n "$IMAGE_MASK" || -n "$TRAIN_MASKS_EDGE_VALUE" ]]; then
     block_args+=(--masks-dir "$MASKS_DIR")
   fi
   [[ "$TRAIN_CLEAN" != true ]] || block_args+=(--clean)

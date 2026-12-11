@@ -239,10 +239,12 @@ load_config() {
     config_error "SFM_GROUND_OVERSHOOT_TOLERANCE_M='$SFM_GROUND_OVERSHOOT_TOLERANCE_M' doit être un nombre positif (mètres)."
   awk -v x="$SFM_GROUND_MAX_CAMERA_DISTANCE_M" 'BEGIN { exit !(x ~ /^[0-9]+([.][0-9]+)?$/ && x + 0 > 0) }' ||
     config_error "SFM_GROUND_MAX_CAMERA_DISTANCE_M='$SFM_GROUND_MAX_CAMERA_DISTANCE_M' doit être un nombre strictement positif (mètres)."
-  case "$AUTODETECT_EDGE_MASK_VALUE" in
-    ""|0|255) ;;
-    *) config_error "AUTODETECT_EDGE_MASK_VALUE doit être vide, 0 ou 255." ;;
-  esac
+  for edge_name in SFM_MASKS_EDGE_VALUE TRAIN_MASKS_EDGE_VALUE; do
+    case "${!edge_name}" in
+      ""|0|255) ;;
+      *) config_error "$edge_name doit être vide, 0 ou 255." ;;
+    esac
+  done
   if [[ "$TRAIN_MASKS" == on && -z "$TRAIN_MASKS_DIR" ]]; then
     [[ -n "$(printf '%s' "$TRAIN_MASKS_IGNORE_LABELS$TRAIN_MASKS_EMPTY_LABELS" | tr -d ',[:space:]')" ]] ||
       config_error "TRAIN_MASKS_IGNORE_LABELS ou TRAIN_MASKS_EMPTY_LABELS doit contenir au moins un label."

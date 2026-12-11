@@ -21,7 +21,8 @@ TRAIN_MASKS_IGNORE_LABELS=""
 TRAIN_MASKS_EMPTY_LABELS="sky"
 # Actif uniquement avec Spirula (masques ternaires). Vide : désactivé. 0 ou 255 : les pixels de bord de chaque image
 # ayant cette valeur de gris sont exclus de la perte (ignore), comme IMAGE_MASK.
-AUTODETECT_EDGE_MASK_VALUE=""
+SFM_MASKS_EDGE_VALUE=""
+TRAIN_MASKS_EDGE_VALUE=""
 TRAIN_MASKS_CONFIDENCE="0.5"     # [0,1]. Actif uniquement si TRAIN_MASKS=on.
 TRAIN_MASKS_DILATE="0.002"      # auto ou [0,0.1[, fraction de la diagonale. Actif uniquement si TRAIN_MASKS=on.
 # Actif uniquement si TRAIN_MASKS=on. 1.0 permet les vues vers le haut presque entièrement masquées.

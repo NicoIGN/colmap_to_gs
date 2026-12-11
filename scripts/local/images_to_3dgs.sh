@@ -356,9 +356,9 @@ if [[ "$phase" == all || "$phase" == train-block ]]; then
     [[ "$redo" != true ]] || args+=(--clean)
     [[ -z "${POSTPROCESS_SHAPE_MAX_ASPECT_RATIO:-}" ]] ||
       args+=(--shape-max-aspect-ratio "$POSTPROCESS_SHAPE_MAX_ASPECT_RATIO" --shape-isolation-factor "$POSTPROCESS_SHAPE_ISOLATION_FACTOR")
-    if [[ "$TRAIN_BACKEND" == spirula && ( "$TRAIN_MASKS" == on || -n "${IMAGE_MASK:-}" || -n "${AUTODETECT_EDGE_MASK_VALUE:-}" ) ]]; then
+    if [[ "$TRAIN_BACKEND" == spirula && ( "$TRAIN_MASKS" == on || -n "${IMAGE_MASK:-}" || -n "${TRAIN_MASKS_EDGE_VALUE:-}" ) ]]; then
       args+=(--masks-dir "$OUTPUT_DIR/train_masks_ternary")
-    elif [[ "$TRAIN_MASKS" == on || -n "${IMAGE_MASK:-}" ]]; then
+    elif [[ "$TRAIN_MASKS" == on || -n "${IMAGE_MASK:-}" || -n "${TRAIN_MASKS_EDGE_VALUE:-}" ]]; then
       args+=(--masks-dir "$train_masks")
     fi
     bash "$repo_root/tools/training/train_block.sh" "${args[@]}"
