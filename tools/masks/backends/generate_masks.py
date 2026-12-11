@@ -679,7 +679,9 @@ def run(args, segmenter=None):
         image_mask, image_mask_settings = load_image_mask(args.image_mask)
         validate_image_mask(images_dir, images, image_mask)
     labels = parse_labels(args.labels)
-    log(f"{output.name} : {len(images)} images ; labels={','.join(labels)}",
+    feature = parse_labels(args.feature_labels) if getattr(args, "feature_labels", "") else []
+    log(f"{output.name} : {len(images)} images ; labels={','.join(labels)}"
+        + (f" ; empty={','.join(feature)}" if feature else ""),
         force=True)
     if segmenter is None:
         if not Path(args.model).is_dir():

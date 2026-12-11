@@ -250,7 +250,8 @@ def generate(settings, images, output):
         command.extend(["--image-mask", settings["image_mask"]["path"]])
     if settings.get("feature_labels"):
         command.extend(["--feature-labels", ",".join(settings["feature_labels"])])
-    print(f"[masques] {output.name} : {settings['backend']}, {settings['labels']}", flush=True)
+    empty = f", empty={settings['feature_labels']}" if settings.get("feature_labels") else ""
+    print(f"[masques] {output.name} : {settings['backend']}, ignore={settings['labels']}{empty}", flush=True)
     subprocess.run(command, check=True)
     report = json.loads((output / "masks.json").read_text())
     if report.get("status") != "complete":
