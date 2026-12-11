@@ -245,6 +245,9 @@ load_config() {
       *) config_error "$edge_name doit être vide, 0 ou 255." ;;
     esac
   done
+  if [[ -n "$TRAIN_MASKS_EDGE_VALUE" && "$TRAIN_MASKS" != on ]]; then
+    config_error "TRAIN_MASKS_EDGE_VALUE nécessite TRAIN_MASKS=on (sinon des masques ternaires sont générés sans SAM)."
+  fi
   if [[ "$TRAIN_MASKS" == on && -z "$TRAIN_MASKS_DIR" ]]; then
     [[ -n "$(printf '%s' "$TRAIN_MASKS_IGNORE_LABELS$TRAIN_MASKS_EMPTY_LABELS" | tr -d ',[:space:]')" ]] ||
       config_error "TRAIN_MASKS_IGNORE_LABELS ou TRAIN_MASKS_EMPTY_LABELS doit contenir au moins un label."

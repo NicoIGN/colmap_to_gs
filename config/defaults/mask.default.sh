@@ -19,7 +19,7 @@ TRAIN_MASKS_SPIRULA_MODEL=""
 # Un label ne peut pas être dans les deux groupes. Spirula : masques ternaires (1 garder, 0 vide, 2 ignorer).
 TRAIN_MASKS_IGNORE_LABELS=""
 TRAIN_MASKS_EMPTY_LABELS="sky"
-# Actif uniquement avec Spirula (masques ternaires). Vide : désactivé. 0 ou 255 : les pixels de bord de chaque image
+# Nécessite TRAIN_MASKS=on. Vide : désactivé. 0 ou 255 : les pixels de bord de chaque image
 # ayant cette valeur de gris sont exclus de la perte (ignore), comme IMAGE_MASK.
 SFM_MASKS_EDGE_VALUE=""
 TRAIN_MASKS_EDGE_VALUE=""
