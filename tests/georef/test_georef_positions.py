@@ -287,6 +287,16 @@ class GeorefPositionsTest(unittest.TestCase):
             index = int(name[1:-4])
             np.testing.assert_allclose(centres["a"][name], truth[index], atol=1e-9)
 
+    def test_accepted_metric_sfm_centres_are_snapped_to_positions(self):
+        sparse, output = self.root / "sparse_metric", self.root / "georef_metric"
+        write_sparse(sparse, self.target + 0.2)
+        positions = self.write_positions(self.target)
+        with contextlib.redirect_stdout(io.StringIO()):
+            run(sparse, output, positions, 2154, 20.0, mode="check", sparse_origin="positions", max_shift=1.0)
+        aligned = pycolmap.Reconstruction(str(output))
+        centers = np.array([aligned.images[i + 1].projection_center() for i in range(len(self.local))])
+        np.testing.assert_allclose(centers, self.target, atol=1e-9)
+
     def test_scale_check_flags_non_metric_sfm(self):
         rng = np.random.default_rng(5)
         truth = np.cumsum(rng.normal(0, 4, (60, 3)), axis=0)

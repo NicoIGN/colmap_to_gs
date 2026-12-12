@@ -655,7 +655,6 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
                      if image.has_pose and match_position(image.name, positions) in outliers]
         for image in discarded:
             model.deregister_frame(image.frame_id)
-        snap_centres(model, positions)
     elif output is not None and sparse_origin == "registered-mean":
         # SfM accepté sans recalage : son repère est centré sur les positions Spirula ; seule cette
         # translation le ramène dans le repère ENU de gauge.txt (sinon gauge.txt et points divergent).
@@ -663,6 +662,7 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
     if output is None:
         print(f"[GPS] Contrôle positions : décalage {shift:.2f} m, RMS {rmse:.2f} m.", flush=True)
         return
+    snap_centres(model, positions)
     output.mkdir(parents=True, exist_ok=True)
     model.write(str(output))
     write_gauge(output / "gauge.txt", origin)
