@@ -265,6 +265,28 @@ class GeorefPositionsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "manhattan-world exige"):
             gravity_oriented_model(model, "colmap", "manhattan-world", self.root, self.root / "work")
 
+    def test_aligned_centres_match_positions_exactly_across_tiles(self):
+        rng = np.random.default_rng(11)
+        truth = np.cumsum(rng.normal(0, 4, (40, 3)), axis=0)
+        positions = self.root / "positions_snap.txt"
+        positions.write_text("# origin_lat 48.0\n# origin_lon 2.0\n# origin_alt 100\n" +
+                             "".join(f"p{i}.jpg {x} {y} {z}\n" for i, (x, y, z) in enumerate(truth)))
+        centres = {}
+        for tile, subset in (("a", range(0, 30)), ("b", range(10, 40))):
+            sfm = truth[list(subset)] * 1.01 + rng.normal(0, 0.5, (len(subset), 3))
+            sparse, output = self.root / f"sparse_{tile}", self.root / f"georef_{tile}"
+            write_sparse(sparse, sfm)
+            with contextlib.redirect_stdout(io.StringIO()):
+                run(sparse, output, positions, 2154, 20.0, mode="align")
+            aligned = pycolmap.Reconstruction(str(output))
+            centres[tile] = {image.name: image.projection_center() for image in aligned.images.values()}
+        shared = set(centres["a"]) & set(centres["b"])
+        self.assertGreater(len(shared), 10)
+        for name in shared:
+            np.testing.assert_allclose(centres["a"][name], centres["b"][name], atol=1e-9)
+            index = int(name[1:-4])
+            np.testing.assert_allclose(centres["a"][name], truth[index], atol=1e-9)
+
     def test_scale_check_flags_non_metric_sfm(self):
         rng = np.random.default_rng(5)
         truth = np.cumsum(rng.normal(0, 4, (60, 3)), axis=0)

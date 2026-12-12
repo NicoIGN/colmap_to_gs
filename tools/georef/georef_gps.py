@@ -564,6 +564,22 @@ def upright_model(model):
     return model
 
 
+def snap_centres(model, positions):
+    """Place chaque centre caméra exactement sur sa position GPS, orientation inchangée.
+
+    Ainsi les centres sont identiques d'une dalle à l'autre (même image, même position). Les points 3D ne
+    sont pas déplacés : ils restent triangulés avec les poses d'origine, à l'écart résiduel près.
+    """
+    for image in model.images.values():
+        if not image.has_pose:
+            continue
+        name = match_position(image.name, positions)
+        if name is None:
+            continue
+        rotation = image.cam_from_world().rotation.matrix()
+        image.frame.rig_from_world = pycolmap.Rigid3d(pycolmap.Rotation3d(rotation), -rotation @ positions[name])
+
+
 def run_positions(sparse, output, positions_path, epsg, max_error, mode="check", sparse_origin="positions",
                   max_shift=0.5, vertical_method="fit", colmap_bin="colmap", image_dir=None):
     origin = read_header_origin(positions_path)
@@ -639,6 +655,7 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
                      if image.has_pose and match_position(image.name, positions) in outliers]
         for image in discarded:
             model.deregister_frame(image.frame_id)
+        snap_centres(model, positions)
     elif output is not None and sparse_origin == "registered-mean":
         # SfM accepté sans recalage : son repère est centré sur les positions Spirula ; seule cette
         # translation le ramène dans le repère ENU de gauge.txt (sinon gauge.txt et points divergent).
