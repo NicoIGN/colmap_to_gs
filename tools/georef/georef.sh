@@ -46,7 +46,7 @@ georef_check_mode() {
 
 # Signature des paramètres du géoréférencement : tout changement exige de recalculer georef/0.
 georef_signature() {
-  echo "mode=$georef_mode centres=snap positions_mode=${GEOREF_POSITIONS_MODE:-} vertical=${GEOREF_VERTICAL_METHOD:-fit} max_shift=${GEOREF_POSITIONS_MAX_SHIFT:-} max_error=${GEOREF_POSITIONS_MAX_ERROR:-} crs=${GEOREF_CRS:-}"
+  echo "mode=$georef_mode positions_mode=${GEOREF_POSITIONS_MODE:-} vertical=${GEOREF_VERTICAL_METHOD:-fit} max_shift=${GEOREF_POSITIONS_MAX_SHIFT:-} max_error=${GEOREF_POSITIONS_MAX_ERROR:-} crs=${GEOREF_CRS:-}"
 }
 
 # Reprise : georef/0 n'est réutilisé que si $OUTPUT_DIR/.georef_done contient la signature courante
