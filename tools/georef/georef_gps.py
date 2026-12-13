@@ -378,11 +378,11 @@ def method_gap(local, free_sim, vertical_sim):
     return gap, tilt
 
 
-def ransac_inliers(local, target, fit, threshold):
+def ransac_inliers(local, target, fit, threshold, num_iterations):
     """Plus grand consensus (erreur ≤ threshold) obtenu depuis des échantillons de 3 positions."""
     rng = np.random.default_rng(0)
     best = np.zeros(len(local), dtype=bool)
-    for _ in range(RANSAC_ITERATIONS):
+    for _ in range(num_iterations):
         pick = rng.choice(len(local), 3, replace=False)
         try:
             sim = fit(local[pick], target[pick])
@@ -604,7 +604,9 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
             if singular[0] <= 0 or singular[1] < singular[0] * 1e-6:
                 raise ValueError("Trajectoire des positions ou du SfM quasi rectiligne : recalage ambigu.")
         fit = robust_sim3
-    consensus = ransac_inliers(local, target, fit, max_error)
+    num_iterations = min(5000, max(500, len(names) * 2))
+    consensus = ransac_inliers(local, target, fit, max_error, num_iterations)    
+    # consensus = ransac_inliers(local, target, fit, max_error, RANSAC_ITERATIONS)
     if int(consensus.sum()) < max(MIN_INLIERS, MIN_INLIER_RATIO * len(names)):
         raise ValueError(f"Recalage incohérent : {int(consensus.sum())} image(s) sous {max_error} m "
                          f"sur {len(names)} (minimum {max(MIN_INLIERS, MIN_INLIER_RATIO * len(names)):.0f} requises).")
