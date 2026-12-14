@@ -295,8 +295,10 @@ def main():
         help="Commande du convertisseur installé dans le PATH (remplace PLY_3DTILES_CONVERTER_ROOT)",
     )
     parser.add_argument("--overwrite", action="store_true", help="Autorise le convertisseur à remplacer le dossier de sortie")
-    parser.add_argument("--no-open-inspector", action="store_true", help="N'ouvre pas le visualiseur après conversion")
+    parser.add_argument("--no-open-inspector", action="store_true", help="N'ouvre pas le visualiseur après la conversion")
+    parser.add_argument("--sampling-rate-per-level", type=float, default=0.5, help="Taux de simplification des splats entre les niveaux LOD")
     args = parser.parse_args()
+
 
     source = args.input.expanduser().resolve()
     output_dir = args.output_dir.expanduser().resolve()
@@ -356,14 +358,17 @@ def main():
             parser.error(str(exc))
         finally:
             body_path.unlink(missing_ok=True)
-
+        
         command = [
             *converter,
             str(ply_path),
             str(output_dir),
             "--coordinate",
             json.dumps([latitude, longitude, height], separators=(",", ":")),
+            "--sampling-rate-per-level",
+            str(args.sampling_rate_per_level),
         ]
+
         if args.no_open_inspector:
             command.append("--no-open-inspector")
         try:
