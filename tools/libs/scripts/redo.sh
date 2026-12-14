@@ -9,7 +9,7 @@ redo_check_phase() {
     die "--redo nécessite --phase train-block ou merge."
 }
 
-# Pipeline images uniquement : --redo avec all ou prepare recalcule SfM et entraînement (voir redo_clean_prepare_outputs).
+# Pipeline images uniquement : --redo avec all ou prepare recalcul SfM et entraînement (voir redo_clean_prepare_outputs).
 redo_check_full_phase() {
   local phase="$1"
   [[ "$phase" == all || "$phase" == prepare || "$phase" == train-block || "$phase" == merge ]] ||
