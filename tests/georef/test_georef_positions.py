@@ -118,6 +118,26 @@ class GeorefPositionsTest(unittest.TestCase):
         self.assertEqual(check_gauge(output / "gauge.txt", self.origin), [])
         self.assertFalse(json.loads((output / "georef_stats.json").read_text())["method_gap_alert"])
 
+    def test_time_offset_between_gps_and_images_is_estimated_and_corrected(self):
+        def path(frames):
+            frames = np.asarray(frames, float)
+            angle = (frames + 0.03 * frames ** 2) / 25
+            return np.stack([40 * np.sin(angle), 40 * (1 - np.cos(angle)), 0.02 * frames], axis=1)
+
+        frames = np.arange(40)
+        sparse = self.root / "sparse"
+        write_sparse(sparse, path(frames))
+        positions = self.write_positions(path(frames - 1.5) + [1000, 2000, 50])
+        report = {}
+        for enabled in (False, True):
+            output = self.root / f"georef_{enabled}"
+            with contextlib.redirect_stdout(io.StringIO()):
+                run(sparse, output, positions, 2154, 20.0, mode="align", time_offset=enabled)
+            report[enabled] = json.loads((output / "georef_stats.json").read_text())
+        self.assertEqual(report[False]["time_offset_frames"], 0.0)
+        self.assertAlmostEqual(report[True]["time_offset_frames"], 1.5, delta=0.2)
+        self.assertLess(report[True]["rmse_m"], 0.4 * report[False]["rmse_m"])
+
     def test_check_accepts_sfm_on_positions_without_writing(self):
         sparse = self.root / "sparse"
         write_sparse(sparse, self.target)

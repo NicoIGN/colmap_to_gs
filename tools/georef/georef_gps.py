@@ -564,8 +564,93 @@ def upright_model(model):
     return model
 
 
+# Décalage temporel GPS/images : plage explorée (en images), pas fin, et amélioration minimale du RMS
+# tronqué pour l'adopter (sinon 0).
+TIME_OFFSET_RANGE = 5.0
+TIME_OFFSET_STEP = 0.1
+TIME_OFFSET_MIN_GAIN = 0.1
+TIME_OFFSET_KEPT_FRACTION = 0.8
+
+
+def frame_runs(names):
+    """Séquences continues d'images : indices (dans `names`) triés par numéro de frame, avec leurs numéros.
+
+    Le numéro de frame est le dernier groupe de chiffres du nom ; une rupture de numérotation
+    (écart supérieur à 1,5 fois l'écart médian) ou un nom sans numéro ouvre une nouvelle séquence.
+    """
+    numbered = []
+    for index, name in enumerate(names):
+        groups = re.findall(r"\d+", Path(name).stem)
+        if groups:
+            natural = [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", name)]
+            numbered.append((natural, index, int(groups[-1])))
+    numbered.sort(key=lambda item: item[0])
+    steps = [b[2] - a[2] for a, b in zip(numbered, numbered[1:]) if b[2] > a[2]]
+    limit = 1.5 * float(np.median(steps)) if steps else 0.0
+    runs, current = [], []
+    for item in numbered:
+        if current and not 0 < item[2] - current[-1][2] <= limit:
+            runs.append(current)
+            current = []
+        current.append(item)
+    if current:
+        runs.append(current)
+    return [(np.array([item[1] for item in run]), np.array([item[2] for item in run], float))
+            for run in runs if len(run) >= 2]
+
+
+def shift_positions(runs, target, offset):
+    """Position GPS lue `offset` images plus tard (interpolation linéaire, prolongée par la pente des extrémités).
+
+    Renvoie aussi un masque des images dont la position décalée reste dans leur séquence (non extrapolée).
+    """
+    shifted = target.copy()
+    inside = np.ones(len(target), dtype=bool)
+    for indices, frames in runs:
+        inside[indices] = (frames + offset >= frames[0]) & (frames + offset <= frames[-1])
+        wanted = frames + offset
+        for axis in range(target.shape[1]):
+            values = target[indices, axis]
+            column = np.interp(wanted, frames, values)
+            before, after = wanted < frames[0], wanted > frames[-1]
+            column[before] += (wanted[before] - frames[0]) * (values[1] - values[0]) / (frames[1] - frames[0])
+            column[after] += (wanted[after] - frames[-1]) * (values[-1] - values[-2]) / (frames[-1] - frames[-2])
+            shifted[indices, axis] = column
+    return shifted, inside
+
+
+def estimate_time_offset(names, local, target, fit):
+    """Décalage (images) entre GPS et images minimisant le RMS tronqué du recalage ; 0 si le gain est insuffisant.
+
+    Renvoie (décalage, RMS sans décalage, RMS avec décalage).
+    """
+    runs = frame_runs(names)
+
+    def cost(offset):
+        shifted, inside = shift_positions(runs, target, offset)
+        try:
+            sim = fit(local[inside], shifted[inside])
+        except (ValueError, np.linalg.LinAlgError):
+            return math.inf
+        residuals = np.sort(np.linalg.norm(apply_sim(local[inside], sim) - shifted[inside], axis=1))
+        kept = residuals[:max(3, int(TIME_OFFSET_KEPT_FRACTION * len(residuals)))]
+        return float(np.sqrt(np.mean(kept ** 2)))
+
+    reference = cost(0.0)
+    if not runs or not math.isfinite(reference):
+        return 0.0, reference, reference
+    coarse = np.arange(-TIME_OFFSET_RANGE, TIME_OFFSET_RANGE + 1e-9, 0.5)
+    best = min(coarse, key=cost)
+    fine = np.arange(best - 0.5, best + 0.5 + 1e-9, TIME_OFFSET_STEP)
+    best = float(min(fine, key=cost))
+    best_cost = cost(best)
+    if abs(best) >= TIME_OFFSET_RANGE or best_cost > (1 - TIME_OFFSET_MIN_GAIN) * reference:
+        return 0.0, reference, reference
+    return round(best, 2), reference, best_cost
+
+
 def run_positions(sparse, output, positions_path, epsg, max_error, mode="check", sparse_origin="positions",
-                  max_shift=0.5, vertical_method="fit", colmap_bin="colmap", image_dir=None):
+                  max_shift=0.5, vertical_method="fit", colmap_bin="colmap", image_dir=None, time_offset=False):
     origin = read_header_origin(positions_path)
     if origin is None:
         raise ValueError(f"En-tête origin_lat/origin_lon/origin_alt absent : {positions_path}")
@@ -604,6 +689,16 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
             if singular[0] <= 0 or singular[1] < singular[0] * 1e-6:
                 raise ValueError("Trajectoire des positions ou du SfM quasi rectiligne : recalage ambigu.")
         fit = robust_sim3
+    frame_offset = 0.0
+    if time_offset:
+        frame_offset, rms_before, rms_after = estimate_time_offset(names, local, target, fit)
+        if frame_offset:
+            target = shift_positions(frame_runs(names), target, frame_offset)[0]
+            print(f"[GPS] Décalage temporel GPS/images : {frame_offset:+.1f} image(s) appliqué "
+                  f"(RMS tronqué {rms_before:.2f} -> {rms_after:.2f} m).", flush=True)
+        else:
+            print("[GPS] Décalage temporel GPS/images : aucun (gain insuffisant ou séquences non numérotées).",
+                  flush=True)
     num_iterations = min(5000, max(500, len(names) * 2))
     consensus = ransac_inliers(local, target, fit, max_error, num_iterations)    
     # consensus = ransac_inliers(local, target, fit, max_error, RANSAC_ITERATIONS)
@@ -658,6 +753,7 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
               "metric_frame": metric_frame, "alignment": alignment,
               "position_count": len(names), "inlier_count": int(inliers.sum()), "outlier_images": outliers,
               "rmse_m": rmse, "max_error_m": maximum, "shift_m": shift, "vertical_method": vertical_method,
+              "time_offset_frames": frame_offset,
               "output_reference": ref, **report_check}
     (output / "georef_stats.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     print(f"[GPS] Recalage positions ({alignment}) : {int(inliers.sum())}/{len(names)} inliers, "
@@ -700,6 +796,9 @@ def main():
                              "manhattan-world et image-orientation orientent le SfM sur la gravité (colmap "
                              "model_orientation_aligner, --images requis)")
     parser.add_argument("--colmap-bin", default="colmap", help="binaire COLMAP pour --vertical-method image-orientation")
+    parser.add_argument("--time-offset", choices=("true", "false"), default="false",
+                        help="--positions : estimer et corriger le décalage temporel GPS/images (en nombre d'images, "
+                             "d'après le numéro de frame du nom) avant le recalage")
     parser.add_argument("--projection", type=Path,
                         help="EXIF : projection équirectangulaire ; sans ce fichier, les images sont traitées en perspective.")
     parser.add_argument("--images", type=Path, help="EXIF : dossier des images, requis sans --projection.")
@@ -712,7 +811,8 @@ def main():
             if args.mode in ("align", "fallback") and args.output is None:
                 parser.error(f"--output requis en mode {args.mode}.")
             run_positions(args.sparse, args.output, args.positions, args.epsg, args.max_error, args.mode,
-                          args.sparse_origin, args.max_shift, args.vertical_method, args.colmap_bin, args.images)
+                          args.sparse_origin, args.max_shift, args.vertical_method, args.colmap_bin, args.images,
+                          args.time_offset == "true")
             return
         if args.output is None:
             parser.error("--output requis sans --positions")
