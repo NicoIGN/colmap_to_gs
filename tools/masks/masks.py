@@ -339,7 +339,11 @@ def _prepare_policy(settings, images, directory):
         from PIL import Image
         for name in list_images(images):
             if image_mask is not None:
-                write_png(image_mask, directory / (name + ".png"))
+                # Un seul masque pour toutes les images : des liens évitent N copies identiques.
+                link = directory / (name + ".png")
+                link.parent.mkdir(parents=True, exist_ok=True)
+                link.unlink(missing_ok=True)
+                link.symlink_to(Path(fixed["path"]).resolve())
                 continue
             with Image.open(images / name) as image:
                 write_png(np.full((image.height, image.width), 255, np.uint8), directory / (name + ".png"))

@@ -217,6 +217,7 @@ class ImageMaskTests(unittest.TestCase):
             prepare_masks.prepare()
         generate.assert_not_called()
         for directory in ("feature_masks", "train_masks"):
+            self.assertTrue((self.root / directory / "photo.png.png").is_symlink())
             with Image.open(self.root / directory / "photo.png.png") as mask:
                 self.assertEqual(mask.getpixel((3, 0)), 0)
                 self.assertEqual(mask.getpixel((0, 0)), 255)
