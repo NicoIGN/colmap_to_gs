@@ -69,6 +69,21 @@ def without_resources(settings):
     return {key: value for key, value in settings.items() if key not in RESOURCE_KEYS}
 
 
+def portable_settings(settings):
+    """Sans chemins absolus : un fichier est identifié par son sha256 (ou son nom pour un modèle)."""
+    settings = without_resources(settings)
+    if not isinstance(settings, dict):
+        return settings
+    clean = {}
+    for key, value in settings.items():
+        if isinstance(value, dict) and "sha256" in value:
+            value = {name: item for name, item in value.items() if name != "path"}
+        elif key == "model" and isinstance(value, str):
+            value = Path(value).name
+        clean[key] = value
+    return clean
+
+
 def label_list(value):
     return sorted({" ".join(label.lower().split()) for label in value.split(",") if label.strip()})
 
@@ -261,21 +276,33 @@ def generate(settings, images, output):
     print(f"[masques] {output.name} : calcul terminé", flush=True)
 
 
-def sfm_signature(output, sfm, perspective):
+def sfm_signature(output, sfm, perspective, legacy=False):
     # A completed SfM is only valid for the SfM mask policy and the exact inputs it was built from.
-    parts = [without_resources(sfm), input_digest(output / "images")]
+    # legacy=True : ancienne signature contenant les chemins absolus, encore acceptée à la lecture.
+    parts = [without_resources(sfm) if legacy else portable_settings(sfm), input_digest(output / "images")]
     if perspective:
         parts.append(hashlib.sha256((output / "projection.json").read_bytes()).hexdigest())
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
 
 
-def guard_sfm(output, signature):
+def signature_accepted(previous, output, perspective, *current):
+    """La signature enregistrée vaut si elle égale l'actuelle, ou si ses réglages enregistrés lui sont équivalents sans chemins."""
+    recorded = previous.get("signature")
+    if recorded is not None and recorded in current:
+        return True
+    settings = previous.get("settings")
+    return (recorded is not None and isinstance(settings, dict)
+            and sfm_signature(output, settings, perspective, legacy=True) == recorded
+            and sfm_signature(output, settings, perspective) == current[0])
+
+
+def guard_sfm(output, signature, legacy=None, perspective=False):
     workspace = output / "sfm"
     marker = workspace / "sfm_mask_policy.json"
     previous = read_report(marker) or {}
     artifacts = any((workspace / name).exists() for name in ("sparse", "features", "matches.bin"))
     artifacts = artifacts or (output / "blocks").exists()
-    if (artifacts or previous) and previous.get("signature") != signature:
+    if (artifacts or previous) and not signature_accepted(previous, output, perspective, signature, legacy):
         raise ValueError(
             "SfM existant/partiel avec une autre politique de masques (ou sans signature). "
             f"Déplacer {workspace} en sauvegarde ou choisir un nouvel OUTPUT_DIR. "
@@ -303,7 +330,7 @@ def _prepare_policy(settings, images, directory):
         report_path = directory / "masks.json"
         report = read_report(report_path)
         if directory.exists() and any(directory.iterdir()):
-            if not report or without_resources(report.get("settings")) != without_resources(settings) \
+            if not report or portable_settings(report.get("settings")) != portable_settings(settings) \
                     or report.get("input_digest") != digest:
                 raise ValueError(f"Politique ou images modifiées : sauvegarder {directory} avant de continuer.")
         directory.mkdir(parents=True, exist_ok=True)
@@ -340,7 +367,7 @@ def _prepare_policy(settings, images, directory):
                     "Le dossier de sortie existe déjà et ne provient pas des masques externes : "
                     f"{directory}. Le sauvegarder avant de continuer."
                 )
-            if without_resources((existing.get("settings") or {}).get("requested_policy")) != without_resources(settings):
+            if portable_settings((existing.get("settings") or {}).get("requested_policy")) != portable_settings(settings):
                 raise ValueError(f"Politique de masques externes modifiée : {directory}")
             if fixed and existing.get("input_digest") != input_digest(images):
                 raise ValueError(f"Images modifiées depuis la copie des masques : {directory}")
@@ -631,7 +658,8 @@ def prepare(policy_only=None, perspective=False):
     images = output / "images"
     sfm, train = settings["SFM_MASKS"], settings["TRAIN_MASKS"]
     signature = sfm_signature(output, sfm, perspective) if sfm is not None else None
-    marker = guard_sfm(output, signature) if signature is not None else None
+    legacy = sfm_signature(output, sfm, perspective, legacy=True) if sfm is not None else None
+    marker = guard_sfm(output, signature, legacy, perspective) if signature is not None else None
 
     if policy_only is not None:
         prefix, directory = {
@@ -675,7 +703,9 @@ def check(output, settings, perspective):
     sfm = settings["SFM_MASKS"]
     if sfm is not None:
         marker = output / "sfm" / "sfm_mask_policy.json"
-        if (read_report(marker) or {}).get("signature") != sfm_signature(output, sfm, perspective):
+        if not signature_accepted(read_report(marker) or {}, output, perspective,
+                                  sfm_signature(output, sfm, perspective),
+                                  sfm_signature(output, sfm, perspective, legacy=True)):
             raise ValueError("Politique de masques SfM non préparée ou modifiée : relancer la préparation")
     for prefix, directory in (("SFM_MASKS", "feature_masks"), ("TRAIN_MASKS", "train_masks")):
         if settings[prefix] is None or (prefix == "TRAIN_MASKS" and ternary_enabled()):

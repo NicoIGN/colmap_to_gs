@@ -227,6 +227,22 @@ class ImageMaskTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "non préparée"):
             prepare_masks.check(self.root, prepare_masks.policies(), perspective=False)
 
+    def test_moved_image_mask_is_accepted_by_hash(self):
+        prepare_masks.prepare()
+        (self.root / "sfm/sparse").mkdir(parents=True)
+        marker = self.root / "sfm/sfm_mask_policy.json"
+        recorded = json.loads(marker.read_text())
+        legacy = prepare_masks.sfm_signature(self.root, recorded["settings"], False, legacy=True)
+        marker.write_text(json.dumps(dict(recorded, signature=legacy)))
+        moved = self.root / "elsewhere.png"
+        moved.write_bytes(self.fixed.read_bytes())
+        os.environ["IMAGE_MASK"] = str(moved)
+        prepare_masks.prepare()
+        prepare_masks.check(self.root, prepare_masks.policies(), perspective=False)
+        Image.new("L", (4, 2), 255).save(moved)
+        with self.assertRaisesRegex(ValueError, "autre politique"):
+            prepare_masks.prepare()
+
     def test_mask_combines_with_external_without_modifying_source(self):
         external = self.root / "external"
         external.mkdir()
