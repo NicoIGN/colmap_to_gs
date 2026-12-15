@@ -204,7 +204,7 @@ class ImageMaskTests(unittest.TestCase):
         self.fixed = self.root / "fixed.png"
         mask = Image.new("L", (4, 2), 255)
         mask.putpixel((3, 0), 0)
-        mask.save(self.fixed)
+        mask.convert("1").save(self.fixed)
         self.env = patch.dict(os.environ, {
             "OUTPUT_DIR": str(self.root), "IMAGE_MASK": str(self.fixed),
             "SFM_MASKS": "off", "TRAIN_MASKS": "off", "NUM_CPUS": "1",

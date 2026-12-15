@@ -337,13 +337,16 @@ def _prepare_policy(settings, images, directory):
         write_json(report_path, {"status": "partial", "settings": settings, "input_digest": digest})
         import numpy as np
         from PIL import Image
+        shared = directory.parent / "image_mask.png"
+        if image_mask is not None:
+            # Un seul fichier 8 bits pour toutes les images : des liens évitent N copies identiques.
+            write_png(image_mask, shared)
         for name in list_images(images):
             if image_mask is not None:
-                # Un seul masque pour toutes les images : des liens évitent N copies identiques.
                 link = directory / (name + ".png")
                 link.parent.mkdir(parents=True, exist_ok=True)
                 link.unlink(missing_ok=True)
-                link.symlink_to(Path(fixed["path"]).resolve())
+                link.symlink_to(os.path.relpath(shared, link.parent))
                 continue
             with Image.open(images / name) as image:
                 write_png(np.full((image.height, image.width), 255, np.uint8), directory / (name + ".png"))
