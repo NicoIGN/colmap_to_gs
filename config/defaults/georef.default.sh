@@ -49,7 +49,7 @@ GEOREF_VERTICAL_METHOD="fit"
 # Décalage médian maximal (mètres) toléré en check avant refus.
 GEOREF_POSITIONS_MAX_SHIFT="${GEOREF_POSITIONS_MAX_SHIFT:-0.5}"
 # Erreur maximale admise par image (mètres) pour le recalage par positions ; au-delà, l'image est un outlier, retiré en align.
-GEOREF_POSITIONS_MAX_ERROR="${GEOREF_POSITIONS_MAX_ERROR:-5}"
+GEOREF_POSITIONS_MAX_ERROR="${GEOREF_POSITIONS_MAX_ERROR:-0.5}"
 # Valeurs : true | false. Corrige le décalage temporel entre le GPS et les images avant le recalage par positions :
 # le décalage (en nombre d'images, fractionnaire, ±5 max) est estimé sur le SfM, d'après le numéro de frame
 # (dernier nombre du nom d'image), et n'est adopté que s'il réduit nettement l'écart. Sans effet sans SFM_SP_POSITIONS.
