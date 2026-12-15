@@ -612,7 +612,7 @@ def prepare_ternary_train(images, output, selected):
         for name in list_images(images):
             with Image.open(images / name) as image:
                 read_ternary_codes(existing / (name + ".png"), image.height, image.width)
-    if recorded == expected and report.get("input_digest") == input_digest(images):
+    if portable_settings(recorded) == portable_settings(expected) and report.get("input_digest") == input_digest(images):
         print(f"[masques] Masques ternaires complets réutilisés : {existing}", flush=True)
         return
     auto_dilate = os.environ.get("TRAIN_MASKS_DILATE", "auto") == "auto"

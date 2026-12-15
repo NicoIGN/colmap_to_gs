@@ -323,6 +323,16 @@ class TernaryTrainMasksTests(unittest.TestCase):
                                                 {"ignore": [], "empty": ["sky"]}, None)
         self.assertEqual(self.codes(self.root / "train_masks_ternary"), [[1, 1, 1, 2], [0, 1, 1, 1]])
 
+    def test_ternary_masks_are_reused_when_image_mask_moves(self):
+        self.write(self.sam, self.ignore_sam, True)
+        moved = self.root / "elsewhere.png"
+        moved.write_bytes(self.fixed.read_bytes())
+        os.environ["IMAGE_MASK"] = str(moved)
+        selected = {"backend": "spirula"}
+        with patch.object(prepare_masks, "write_ternary_train_masks") as write:
+            prepare_masks.prepare_ternary_train(self.images, self.root, selected)
+        write.assert_not_called()
+
     def test_edge_pixels_with_value_are_ignored(self):
         import numpy as np
         Image.fromarray(np.array([[0, 128, 0, 128], [128, 0, 128, 128]], np.uint8)).save(self.images / "photo.png")
