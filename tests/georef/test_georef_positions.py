@@ -138,6 +138,24 @@ class GeorefPositionsTest(unittest.TestCase):
         self.assertAlmostEqual(report[True]["time_offset_frames"], 1.5, delta=0.2)
         self.assertLess(report[True]["rmse_m"], 0.4 * report[False]["rmse_m"])
 
+    def test_horizontal_only_error_keeps_images_with_bad_gps_altitude(self):
+        angle = np.arange(30) / 5
+        local = np.stack([30 * np.cos(angle), 30 * np.sin(angle), np.zeros(30)], axis=1)
+        target = local + [1000, 2000, 50]
+        target[:6, 2] += 4.0
+        sparse = self.root / "sparse"
+        write_sparse(sparse, local)
+        positions = self.write_positions(target)
+        report = {}
+        for use_altitude in (True, False):
+            output = self.root / f"georef_{use_altitude}"
+            with contextlib.redirect_stdout(io.StringIO()):
+                run(sparse, output, positions, 2154, 1.0, mode="align", use_altitude=use_altitude)
+            report[use_altitude] = json.loads((output / "georef_stats.json").read_text())
+        self.assertEqual(report[True]["inlier_count"], 24)
+        self.assertEqual(report[False]["inlier_count"], 30)
+        self.assertFalse(report[False]["outlier_images"])
+
     def test_check_accepts_sfm_on_positions_without_writing(self):
         sparse = self.root / "sparse"
         write_sparse(sparse, self.target)

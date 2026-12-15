@@ -73,7 +73,7 @@ if [[ -n "$SFM_SP_POSITIONS" && "${SFM_SP_POSITIONS_MODE:-prior}" == prior ]]; t
   "$PYTHON_BIN" "$repo_root/tools/sfm/spirula/positions_to_xmp.py" \
     --positions "$SFM_SP_POSITIONS" --images-dir "$source_dir" ||
     die "Sidecars XMP impossibles depuis $SFM_SP_POSITIONS."
-  metric_gps="${SFM_SP_POSITIONS_GPS:-horizontal}"
+  metric_gps="${SFM_SP_POSITIONS_GPS:-full}"
   sensor_args=(--no-sensor-pairs)
   echo "[COLMAP] Spirula, positions GPS en sidecars XMP (--metric-gps $metric_gps) : $SFM_SP_POSITIONS."
 fi

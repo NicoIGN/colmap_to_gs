@@ -378,7 +378,13 @@ def method_gap(local, free_sim, vertical_sim):
     return gap, tilt
 
 
-def ransac_inliers(local, target, fit, threshold, num_iterations):
+def position_error(moved, target, use_altitude=True):
+    """Erreur (m) par position ; sans altitude, seule la composante horizontale compte."""
+    delta = moved - target
+    return np.linalg.norm(delta if use_altitude else delta[:, :2], axis=1)
+
+
+def ransac_inliers(local, target, fit, threshold, num_iterations, use_altitude=True):
     """Plus grand consensus (erreur ≤ threshold) obtenu depuis des échantillons de 3 positions."""
     rng = np.random.default_rng(0)
     best = np.zeros(len(local), dtype=bool)
@@ -388,7 +394,7 @@ def ransac_inliers(local, target, fit, threshold, num_iterations):
             sim = fit(local[pick], target[pick])
         except (ValueError, np.linalg.LinAlgError):
             continue
-        mask = np.linalg.norm(apply_sim(local, sim) - target, axis=1) <= threshold
+        mask = position_error(apply_sim(local, sim), target, use_altitude) <= threshold
         if mask.sum() > best.sum():
             best = mask
     return best
@@ -619,7 +625,7 @@ def shift_positions(runs, target, offset):
     return shifted, inside
 
 
-def estimate_time_offset(names, local, target, fit):
+def estimate_time_offset(names, local, target, fit, use_altitude=True):
     """Décalage (images) entre GPS et images minimisant le RMS tronqué du recalage ; 0 si le gain est insuffisant.
 
     Renvoie (décalage, RMS sans décalage, RMS avec décalage).
@@ -632,7 +638,7 @@ def estimate_time_offset(names, local, target, fit):
             sim = fit(local[inside], shifted[inside])
         except (ValueError, np.linalg.LinAlgError):
             return math.inf
-        residuals = np.sort(np.linalg.norm(apply_sim(local[inside], sim) - shifted[inside], axis=1))
+        residuals = np.sort(position_error(apply_sim(local[inside], sim), shifted[inside], use_altitude))
         kept = residuals[:max(3, int(TIME_OFFSET_KEPT_FRACTION * len(residuals)))]
         return float(np.sqrt(np.mean(kept ** 2)))
 
@@ -650,7 +656,8 @@ def estimate_time_offset(names, local, target, fit):
 
 
 def run_positions(sparse, output, positions_path, epsg, max_error, mode="check", sparse_origin="positions",
-                  max_shift=0.5, vertical_method="fit", colmap_bin="colmap", image_dir=None, time_offset=False):
+                  max_shift=0.5, vertical_method="fit", colmap_bin="colmap", image_dir=None, time_offset=False,
+                  use_altitude=True):
     origin = read_header_origin(positions_path)
     if origin is None:
         raise ValueError(f"En-tête origin_lat/origin_lon/origin_alt absent : {positions_path}")
@@ -691,7 +698,7 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
         fit = robust_sim3
     frame_offset = 0.0
     if time_offset:
-        frame_offset, rms_before, rms_after = estimate_time_offset(names, local, target, fit)
+        frame_offset, rms_before, rms_after = estimate_time_offset(names, local, target, fit, use_altitude)
         if frame_offset:
             target = shift_positions(frame_runs(names), target, frame_offset)[0]
             print(f"[GPS] Décalage temporel GPS/images : {frame_offset:+.1f} image(s) appliqué "
@@ -700,8 +707,7 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
             print("[GPS] Décalage temporel GPS/images : aucun (gain insuffisant ou séquences non numérotées).",
                   flush=True)
     num_iterations = min(5000, max(500, len(names) * 2))
-    consensus = ransac_inliers(local, target, fit, max_error, num_iterations)    
-    # consensus = ransac_inliers(local, target, fit, max_error, RANSAC_ITERATIONS)
+    consensus = ransac_inliers(local, target, fit, max_error, num_iterations, use_altitude)
     if int(consensus.sum()) < max(MIN_INLIERS, MIN_INLIER_RATIO * len(names)):
         raise ValueError(f"Recalage incohérent : {int(consensus.sum())} image(s) sous {max_error} m "
                          f"sur {len(names)} (minimum {max(MIN_INLIERS, MIN_INLIER_RATIO * len(names)):.0f} requises).")
@@ -715,7 +721,7 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
     scale_check = pair_scale_ratio(local[consensus], target[consensus])
     scale_check["alert"] = bool(abs(scale_check["median"] - 1.0) > MAX_PAIR_SCALE_DEVIATION)
     report_check["scale_check"] = scale_check
-    residuals = np.linalg.norm(apply_sim(local, sim) - target, axis=1)
+    residuals = position_error(apply_sim(local, sim), target, use_altitude)
     inliers = residuals <= max_error
     outliers = [name for name, ok in zip(names, inliers) if not ok]
     rmse = float(np.sqrt(np.mean(residuals[inliers] ** 2)))
@@ -753,7 +759,7 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
               "metric_frame": metric_frame, "alignment": alignment,
               "position_count": len(names), "inlier_count": int(inliers.sum()), "outlier_images": outliers,
               "rmse_m": rmse, "max_error_m": maximum, "shift_m": shift, "vertical_method": vertical_method,
-              "time_offset_frames": frame_offset,
+              "time_offset_frames": frame_offset, "use_altitude": use_altitude,
               "output_reference": ref, **report_check}
     (output / "georef_stats.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     print(f"[GPS] Recalage positions ({alignment}) : {int(inliers.sum())}/{len(names)} inliers, "
@@ -799,6 +805,9 @@ def main():
     parser.add_argument("--time-offset", choices=("true", "false"), default="false",
                         help="--positions : estimer et corriger le décalage temporel GPS/images (en nombre d'images, "
                              "d'après le numéro de frame du nom) avant le recalage")
+    parser.add_argument("--use-altitude", choices=("true", "false"), default="true",
+                        help="--positions : false évalue consensus, décalage temporel, inliers et RMS en horizontal "
+                             "seulement (l'altitude GPS reste utilisée pour la translation verticale du recalage)")
     parser.add_argument("--projection", type=Path,
                         help="EXIF : projection équirectangulaire ; sans ce fichier, les images sont traitées en perspective.")
     parser.add_argument("--images", type=Path, help="EXIF : dossier des images, requis sans --projection.")
@@ -812,7 +821,7 @@ def main():
                 parser.error(f"--output requis en mode {args.mode}.")
             run_positions(args.sparse, args.output, args.positions, args.epsg, args.max_error, args.mode,
                           args.sparse_origin, args.max_shift, args.vertical_method, args.colmap_bin, args.images,
-                          args.time_offset == "true")
+                          args.time_offset == "true", args.use_altitude == "true")
             return
         if args.output is None:
             parser.error("--output requis sans --positions")
