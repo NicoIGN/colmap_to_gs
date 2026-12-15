@@ -794,7 +794,10 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
     if outliers:
         print(f"[GPS][ALERTE] {len(outliers)} image(s) au-delà de {max_error} m, exclues du contrôle : "
               f"{', '.join(outliers[:5])}{' ...' if len(outliers) > 5 else ''}", flush=True)
-    if report_check["scale_check"]["alert"]:
+    if report_check["scale_check"]["alert"] and (mode == "align" or fallback_applied):
+        print(f"[GPS] Échelle SfM/positions : médiane des paires {report_check['scale_check']['median']:.4f} ; "
+              f"corrigée par le recalage (échelle appliquée ×{sim[0]:.4f}).", flush=True)
+    elif report_check["scale_check"]["alert"]:
         print(f"[GPS][ALERTE] Échelle SfM/positions : médiane des paires {report_check['scale_check']['median']:.4f} "
               f"(écart > {MAX_PAIR_SCALE_DEVIATION * 100:.0f} %). Le SfM n'est pas métrique au regard des positions.",
               flush=True)
