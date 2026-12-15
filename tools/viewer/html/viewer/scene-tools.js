@@ -27,7 +27,7 @@ export function createSceneTools({
 }) {
   const $ = (id) => document.getElementById(id);
   const removers = [];
-  const TRACK_CAMERA_HEIGHT = 0;
+  const TRACK_CAMERA_HEIGHT = 1.;
 
   function getEyeHeight(state) {
     return TRACK_CAMERA_HEIGHT;
