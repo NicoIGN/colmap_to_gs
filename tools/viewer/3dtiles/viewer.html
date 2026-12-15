@@ -50,6 +50,8 @@
           homeButton: false,
           sceneModePicker: false,
           navigationHelpButton: false,
+          infoBox: false,
+          selectionIndicator: false,
           terrainProvider: new Cesium.EllipsoidTerrainProvider(),
         });
         viewer.scene.globe.depthTestAgainstTerrain = false;
@@ -59,6 +61,8 @@
         if (!response.ok) throw new Error(`Configuration HTTP ${response.status}`);
         const config = await response.json();
         const tileset = await Cesium.Cesium3DTileset.fromUrl(config.tilesetUrl);
+        tileset.cullRequestsWhileMoving = false;
+        tileset.maximumScreenSpaceError = 4;
         tileset.tileFailed.addEventListener((event) => {
           reportError(new Error(`${event.message}\n${event.url}`));
         });
