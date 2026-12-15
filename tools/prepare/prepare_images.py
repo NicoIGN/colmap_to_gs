@@ -181,9 +181,11 @@ def record_differences(previous, current, path=""):
         previous = {mask[0]: dict(zip(fields, mask[1:])) for mask in previous}
         current = {mask[0]: dict(zip(fields, mask[1:])) for mask in current}
     if (path == "images" and isinstance(previous, list) and isinstance(current, list)
-            and all(isinstance(image, list) and len(image) == 4
+            and all(isinstance(image, list) and len(image) in (3, 4)
                     and isinstance(image[0], str) for image in previous + current)):
-        fields = ("resolved", "size", "sha256")
+        fields = ("size", "sha256")
+        previous = [[image[0], *image[-2:]] for image in previous]
+        current = [[image[0], *image[-2:]] for image in current]
         previous = {image[0]: dict(zip(fields, image[1:])) for image in previous}
         current = {image[0]: dict(zip(fields, image[1:])) for image in current}
     if isinstance(previous, dict) and isinstance(current, dict):
@@ -207,6 +209,40 @@ def _comparable_setting(key, value):
         return [[mask[0], mask[1], mask[3]] if isinstance(mask, list) and len(mask) == 4
                 else mask for mask in value]
     return value
+
+
+PATH_SETTINGS = frozenset({"SFM_IMAGES_DIR", "SFM_SP_POSITIONS"})
+
+
+def _portable_value(value):
+    """Strip absolute paths: files are identified by relative name, size and sha256."""
+    if isinstance(value, dict):
+        has_hash = "path" in value and "sha256" in value
+        return {key: (Path(item).name if key == "model" and isinstance(item, str)
+                      else _portable_value(item))
+                for key, item in value.items() if not (has_hash and key == "path")}
+    return value
+
+
+def portable_record(record):
+    """Signature without machine-specific paths, so a workspace can move between machines."""
+    portable = {key: value for key, value in record.items() if key != "source"}
+    if isinstance(record.get("images"), list):
+        portable["images"] = [[image[0], *image[-2:]] if isinstance(image, list) and len(image) == 4
+                              else image for image in record["images"]]
+    settings = {}
+    for name, value in record.get("settings", {}).items():
+        if name in PATH_SETTINGS:
+            continue
+        if name.endswith("_MODEL") and isinstance(value, str):
+            value = Path(value).name
+        elif name.endswith("_model_stamp") and isinstance(value, list):
+            value = [[Path(item[0]).name, item[1]] if isinstance(item, list) and len(item) == 3 else item
+                     for item in value]
+        settings[name] = _portable_value(value)
+    if "settings" in record:
+        portable["settings"] = settings
+    return portable
 
 
 # Each rule maps a setting prefix to the stage that consumes it and, when given,
@@ -263,10 +299,10 @@ def scoped_record(record, method, stages):
 def compatible_record(previous, current, method, stages):
     if not isinstance(previous.get("settings"), dict):
         return False
-    old = scoped_record(previous, method, stages)
-    new = scoped_record(current, method, stages)
+    old = portable_record(scoped_record(previous, method, stages))
+    new = portable_record(scoped_record(current, method, stages))
     if any(old.get(key) != new.get(key)
-           for key in ("source", "images", "georeference", "gps_exif", "colmap_policy", "bbox_selection")):
+           for key in ("images", "georeference", "gps_exif", "colmap_policy", "bbox_selection")):
         return False
     return all(
         name in new["settings"]
@@ -419,8 +455,8 @@ def prepare(check=False, phase="prepare"):
         if previous != record:
             if not compatible_record(previous, record, method, stages):
                 differences = list(islice(record_differences(
-                    scoped_record(previous, method, stages),
-                    scoped_record(record, method, stages)), 13))
+                    portable_record(scoped_record(previous, method, stages)),
+                    portable_record(scoped_record(record, method, stages))), 13))
                 details = "\n".join(f"  - {item}" for item in differences[:12])
                 if len(differences) > 12:
                     details += "\n  - Autres différences non affichées."
@@ -466,13 +502,16 @@ def prepare(check=False, phase="prepare"):
         ]
         if unexpected:
             raise ValueError(f"Images inattendues dans le workspace : {unexpected[:5]}")
-    for relative, resolved, _, _ in images:
+    for relative, resolved, _, digest in images:
         target = selected_dir / relative
-        if target.is_symlink():
-            if target.resolve() != Path(resolved):
-                raise ValueError(f"Lien image incompatible : {target}")
-        elif target.exists():
-            raise ValueError(f"Image sélectionnée non symbolique : {target}")
+        if target.is_symlink() and target.resolve() == Path(resolved):
+            continue
+        if target.exists():
+            # Lien déplacé ou copie : seul le contenu compte, pas le chemin absolu.
+            if file_sha256(target) != digest:
+                raise ValueError(f"Image du workspace différente de la source (sha256) : {target}")
+        elif target.is_symlink():
+            raise ValueError(f"Lien image cassé : {target}")
         elif check:
             raise ValueError(f"Image sélectionnée absente : {target}")
         else:

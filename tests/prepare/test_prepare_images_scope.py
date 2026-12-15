@@ -66,6 +66,18 @@ class PhaseScopedSignatureTest(unittest.TestCase):
         result = self.run_script("--check", "--phase", "merge", **changed)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_moved_workspace_is_accepted_but_changed_content_is_not(self):
+        moved = self.output.parent / "moved"
+        moved.mkdir()
+        copy = moved / "one.jpg"
+        copy.write_bytes((self.source / "one.jpg").read_bytes())
+        result = self.run_script("--phase", "prepare", SFM_IMAGES_DIR=str(moved))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        Image.new("RGB", (8, 8), (255, 0, 0)).save(copy)
+        result = self.run_script("--phase", "prepare", SFM_IMAGES_DIR=str(moved))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("sha256", result.stdout + result.stderr)
+
     def test_inactive_backend_parameters_are_ignored(self):
         result = self.run_script("--phase", "prepare", SFM_NS_CAMERA_TYPE="fisheye")
         self.assertEqual(result.returncode, 0, result.stderr)
