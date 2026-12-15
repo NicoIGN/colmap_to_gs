@@ -418,6 +418,30 @@ def fit_vertical_sim(local, target):
     return scale, rotation, np.append(translation_xy, translation_z)
 
 
+def fit_tilt_sim(local, target):
+    """Comme fit_vertical_sim, plus l'inclinaison longitudinale du SfM (rotation autour de l'axe horizontal
+    perpendiculaire à la trajectoire), estimée par la pente de l'écart d'altitude le long de la trajectoire.
+    Le roulis reste supposé nul : sur une trajectoire quasi rectiligne, il n'est pas observable."""
+    scale, rotation, translation = fit_vertical_sim(local, target)
+    moved = apply_sim(local, (scale, rotation, translation))
+    centroid = moved.mean(axis=0)
+    xy = moved[:, :2] - centroid[:2]
+    axis = np.linalg.svd(xy, full_matrices=False)[2][0]
+    along = xy @ axis
+    variance = float(np.sum(along ** 2))
+    if variance <= 0:
+        raise ValueError("Trajectoire ponctuelle : inclinaison inestimable.")
+    slope = float(np.sum(along * (target[:, 2] - moved[:, 2])) / variance)
+    angle = -math.atan(slope)
+    lateral = np.array([-axis[1], axis[0], 0.0])
+    lateral_cross = np.array([[0, -lateral[2], lateral[1]], [lateral[2], 0, -lateral[0]], [-lateral[1], lateral[0], 0]])
+    tilt = np.eye(3) + math.sin(angle) * lateral_cross + (1 - math.cos(angle)) * lateral_cross @ lateral_cross
+    rotation = tilt @ rotation
+    translation = tilt @ (translation - centroid) + centroid
+    translation[2] += float(np.mean(target[:, 2] - apply_sim(local, (scale, rotation, translation))[:, 2]))
+    return scale, rotation, translation
+
+
 def read_gauge_metric(sparse):
     """`metric` de gauge.txt à côté du sparse : True (repère métrique), False (non métrique), None (absent)."""
     gauge = Path(sparse) / "gauge.txt"
@@ -471,7 +495,7 @@ def model_centers(model, positions, positions_path):
     return names, np.array([np.median(centers[name], axis=0) for name in names])
 
 
-VERTICAL_METHODS = {"fit": None, "manhattan-world": "MANHATTAN-WORLD", "image-orientation": "IMAGE-ORIENTATION"}
+VERTICAL_METHODS = {"fit": None, "tilt": None, "manhattan-world": "MANHATTAN-WORLD", "image-orientation": "IMAGE-ORIENTATION"}
 
 
 def standin_pinhole(model):
@@ -680,7 +704,10 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
     if spread[1] < MIN_SPREAD_RATIO * spread[0] or spread[2] < MIN_SPREAD_RATIO * spread[0]:
         alignment = "vertical"
         fit = fit_vertical_sim
-        if vertical_method != "fit":
+        if vertical_method == "tilt":
+            alignment = "tilt"
+            fit = fit_tilt_sim
+        elif vertical_method != "fit":
             # Repli : la verticale vient de COLMAP (orientation par gravité), pas de l'hypothèse Z SfM = Z ENU.
             if image_dir is None or not Path(image_dir).is_dir():
                 raise ValueError(f"GEOREF_VERTICAL_METHOD={vertical_method} exige le dossier d'images (--images).")
@@ -799,7 +826,7 @@ def main():
                              "moyenne des GPS des images enregistrées (SFM_SP_POSITIONS_MODE=prior)")
     parser.add_argument("--vertical-method", choices=tuple(VERTICAL_METHODS), default="fit",
                         help="--positions, repli si l'étalement ne fixe pas la verticale : fit suppose Z SfM = Z ENU ; "
-                             "manhattan-world et image-orientation orientent le SfM sur la gravité (colmap "
+                             "tilt ajoute au recalage vertical la pente longitudinale du SfM (roulis supposé nul) ; manhattan-world et image-orientation orientent le SfM sur la gravité (colmap "
                              "model_orientation_aligner, --images requis)")
     parser.add_argument("--colmap-bin", default="colmap", help="binaire COLMAP pour --vertical-method image-orientation")
     parser.add_argument("--time-offset", choices=("true", "false"), default="false",

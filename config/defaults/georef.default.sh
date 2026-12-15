@@ -34,9 +34,11 @@ GEOREF_CRS="EPSG:2154"
 # de plus de GEOREF_POSITIONS_MAX_SHIFT mètres ; fallback recale sans tolérance seulement un SfM non métrique (gauge.txt metric 0)
 # (repère non métrique) ; align recale toujours. Peut venir de l'environnement.
 GEOREF_POSITIONS_MODE="${GEOREF_POSITIONS_MODE:-check}"
-# Valeurs : fit | manhattan-world | image-orientation. Utilisé seulement si les positions sont presque
+# Valeurs : fit | tilt | manhattan-world | image-orientation. Utilisé seulement si les positions sont presque
 # alignées (étalement < 5 % sur un axe, ex. rue droite).
 # fit : suppose Z SfM = Z ENU (défaut, aucun appel COLMAP).
+# tilt : comme fit, plus la pente longitudinale du SfM (tangage) estimée sur l'écart d'altitude le long de la
+#   trajectoire ; le roulis reste supposé nul. Aucun appel COLMAP.
 # manhattan-world : COLMAP cherche trois directions orthogonales dans les images (façades, sol, arêtes
 #   verticales) et prend la verticale parmi elles. Pour scènes bâties avec lignes droites ; échoue sans structures.
 #   Refusé avec SFM_CAMERA_MODEL=equirectangular (panoramas) : utiliser image-orientation.

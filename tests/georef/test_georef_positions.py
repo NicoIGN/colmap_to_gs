@@ -156,6 +156,25 @@ class GeorefPositionsTest(unittest.TestCase):
         self.assertEqual(report[False]["inlier_count"], 30)
         self.assertFalse(report[False]["outlier_images"])
 
+    def test_tilt_method_corrects_pitch_of_a_straight_track(self):
+        along = np.linspace(0, 100, 30)
+        pitch = math.radians(4)
+        local = np.stack([along * math.cos(pitch), 0.2 * np.sin(along / 7), along * math.sin(pitch)], axis=1)
+        target = np.stack([along, 0.2 * np.sin(along / 7), np.zeros(30)], axis=1) + [1000, 2000, 50]
+        sparse = self.root / "sparse"
+        write_sparse(sparse, local)
+        positions = self.write_positions(target)
+        errors = {}
+        for method in ("fit", "tilt"):
+            output = self.root / f"georef_{method}"
+            with contextlib.redirect_stdout(io.StringIO()):
+                run(sparse, output, positions, 2154, 20.0, mode="align", vertical_method=method)
+            aligned = pycolmap.Reconstruction(str(output))
+            centers = np.array([aligned.images[i + 1].projection_center() for i in range(30)])
+            errors[method] = float(np.abs(centers[:, 2] - target[:, 2]).max())
+        self.assertGreater(errors["fit"], 3.0)
+        self.assertLess(errors["tilt"], 0.1)
+
     def test_check_accepts_sfm_on_positions_without_writing(self):
         sparse = self.root / "sparse"
         write_sparse(sparse, self.target)
