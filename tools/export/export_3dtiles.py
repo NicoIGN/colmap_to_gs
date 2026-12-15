@@ -297,6 +297,22 @@ def main():
     parser.add_argument("--overwrite", action="store_true", help="Autorise le convertisseur à remplacer le dossier de sortie")
     parser.add_argument("--no-open-inspector", action="store_true", help="N'ouvre pas le visualiseur après la conversion")
     parser.add_argument("--sampling-rate-per-level", type=float, default=0.5, help="Taux de simplification des splats entre les niveaux LOD")
+    parser.add_argument(
+        "--leaf-limit",
+        type=int,
+        default=1000000,
+        help="Nombre cible de splats par tuile terminale (défaut : 1000000)",
+    )
+    parser.add_argument(
+        "--max-depth",
+        default="3",
+        help="Profondeur maximale de l'arbre 3D Tiles (défaut : 3)",
+    )
+    parser.add_argument(
+        "--tile-refinement",
+        default="4",
+        help="Nombre cible de tuiles au premier niveau (défaut : 4)",
+    )
     args = parser.parse_args()
 
 
@@ -367,6 +383,12 @@ def main():
             json.dumps([latitude, longitude, height], separators=(",", ":")),
             "--sampling-rate-per-level",
             str(args.sampling_rate_per_level),
+            "--leaf-limit",
+            str(args.leaf_limit),
+            "--max-depth",
+            str(args.max_depth),
+            "--tile-refinement",
+            str(args.tile_refinement),
         ]
 
         if args.no_open_inspector:

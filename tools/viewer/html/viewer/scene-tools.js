@@ -27,6 +27,12 @@ export function createSceneTools({
 }) {
   const $ = (id) => document.getElementById(id);
   const removers = [];
+  const TRACK_CAMERA_HEIGHT = 0;
+
+  function getEyeHeight(state) {
+    return TRACK_CAMERA_HEIGHT;
+    // return Math.max(state.radius * 0.01, 0.3);
+  }
 
   let disposed = false;
   let serial = 0;
@@ -360,7 +366,7 @@ export function createSceneTools({
       // Recaler la progression sur la position actuelle.
       const state = getState();
       const up = getPrincipalAxis().clone().normalize();
-      const eyeHeight = Math.max(state.radius * 0.01, 0.3);
+      const eyeHeight = getEyeHeight(state);
       const groundPosition = camera.position.clone().addScaledVector(up, -eyeHeight);
 
       progress = nearestProgressFromWorldPoint(groundPosition);
@@ -1039,7 +1045,7 @@ export function createSceneTools({
       }
 
       const up = getPrincipalAxis().clone().normalize();
-      const eyeHeight = Math.max(state.radius * 0.01, 0.3);
+      const eyeHeight = getEyeHeight(state);
 
       if (auto) {
         // Auto: avance le long de la trajectoire et regarde vers l'avant.
@@ -1067,7 +1073,9 @@ export function createSceneTools({
             lookDistance
           );
         }
-
+        camera.up.copy(up);
+        camera.lookAt(target);
+        
         syncCamera();
         requestCapture();
 
@@ -1155,7 +1163,7 @@ export function createSceneTools({
       if (auto) {
         const state = getState();
         const up = getPrincipalAxis().clone().normalize();
-        const eyeHeight = Math.max(state.radius * 0.01, 0.3);
+        const eyeHeight = getEyeHeight(state);
 
         const groundPosition = camera.position
           .clone()

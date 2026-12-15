@@ -56,6 +56,10 @@ Options de `export_3dtiles.py` :
 - `--georef-summary PATH` : `georef_summary.json` de `georef_colmap_from_gpx.py` (fichier seulement). Facultatif : sans lui, le convertisseur cherche `georef/georef_summary.json`, puis `georef_summary.json` dans le dossier du `.splat`.
 - `--model NAME` : modèle du résumé géographique (fichier seulement) ; facultatif avec un seul modèle, requis s'il y en a plusieurs.
 - `--converter COMMAND` : commande du convertisseur installé dans le `PATH` ; sans elle, l'exporteur utilise `PLY_3DTILES_CONVERTER_ROOT` (défaut `<colmap_to_gs>/../3dtiles`).
+- `--sampling-rate-per-level FLOAT` : taux de simplification des splats entre les niveaux de détail (LOD). Valeur par défaut : `0.5`.
+- `--leaf-limit INT` : nombre cible de splats par tuile terminale. Valeur par défaut : `1000000`.
+- `--max-depth INT` : profondeur maximale de l'arbre 3D Tiles. Valeur par défaut : `3`.
+- `--tile-refinement INT` : nombre cible de tuiles au premier niveau. Valeur par défaut : `4`.
 - `--overwrite` : autorise le remplacement du dossier de sortie.
 - `--no-open-inspector` : désactive l'ouverture de l'inspecteur après conversion.
 
@@ -90,6 +94,21 @@ python3 tools/export/export_3dtiles.py \
   --output-dir /chemin/vers/scene_tiles \
   --no-open-inspector
 ```
+
+Exemple avec des paramètres de subdivision personnalisés :
+
+```bash
+python3 tools/export/export_3dtiles.py \
+  --input /chemin/vers/grid/splats \
+  --output-dir /chemin/vers/scene_tiles \
+  --leaf-limit 1000000 \
+  --max-depth 5 \
+  --tile-refinement 8 \
+  --sampling-rate-per-level 0.5 \
+  --overwrite
+```
+
+Dans cet exemple, la conversion utilise une profondeur maximale de 5 niveaux, un objectif de 8 tuiles au premier niveau et une limite cible de 1 000 000 de splats par tuile terminale.
 
 Le résultat est `scene_tiles/tileset.json` et les contenus référencés sous `scene_tiles/tiles/`. Le répertoire de sortie doit ne pas exister ; `--overwrite` autorise explicitement le convertisseur à le remplacer.
 
