@@ -262,6 +262,7 @@ PHASE_STAGES = {
     "mask-setup": frozenset({"masks_sfm", "masks_train"}),
     "train": frozenset({"masks_train", "masks_sfm", "filter", "sfm"}),
     "merge": frozenset({"filter", "sfm"}),
+    "georef": frozenset({"filter", "sfm"}),
 }
 
 
@@ -453,7 +454,16 @@ def prepare(check=False, phase="prepare"):
         if project and previous.get("settings", {}).get("SFM_EQUIRECTANGULAR_VIEWS") == "true":
             previous["settings"].pop("SFM_EQUIRECTANGULAR_VIEWS")
         if previous != record:
-            if not compatible_record(previous, record, method, stages):
+            if (os.environ.get("PIPELINE_REDO") == "true" and not check and phase == "prepare"
+                    and not compatible_record(previous, record, method, stages)):
+                # --redo a déjà supprimé SfM et entraînement : la nouvelle signature remplace l'ancienne.
+                differences = list(islice(record_differences(
+                    portable_record(scoped_record(previous, method, stages)),
+                    portable_record(scoped_record(record, method, stages))), 12))
+                print("[AVERTISSEMENT] --redo : signature du workspace remplacée. Différences :\n"
+                      + "\n".join(f"  - {item}" for item in differences), flush=True)
+                rewritten = True
+            elif not compatible_record(previous, record, method, stages):
                 differences = list(islice(record_differences(
                     portable_record(scoped_record(previous, method, stages)),
                     portable_record(scoped_record(record, method, stages))), 13))

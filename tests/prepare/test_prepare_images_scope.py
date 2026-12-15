@@ -45,6 +45,15 @@ class PhaseScopedSignatureTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("choisir un nouvel OUTPUT_DIR", result.stdout + result.stderr)
 
+    def test_redo_replaces_signature_with_warning(self):
+        result = self.run_script("--phase", "prepare", SFM_MIN_TRI_ANGLE="4", PIPELINE_REDO="true")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("[AVERTISSEMENT] --redo", result.stdout)
+        self.assertIn("SFM_MIN_TRI_ANGLE", result.stdout)
+        self.assertEqual(self.marker()["settings"]["SFM_MIN_TRI_ANGLE"], "4")
+        self.assertNotEqual(self.run_script("--check", "--phase", "prepare", SFM_MIN_TRI_ANGLE="6",
+                                            PIPELINE_REDO="true").returncode, 0)
+
     def test_training_settings_are_recorded_without_blocking_checks(self):
         self.assertEqual(self.marker()["training"]["TRAIN_SP_GEOMETRY"], "false")
         self.assertNotIn("TRAIN_SP_GEOMETRY", self.marker()["settings"])

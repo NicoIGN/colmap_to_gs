@@ -10,7 +10,7 @@ source "$repo_root/tools/sfm/sparse_ground.sh"
 source "$repo_root/tools/sfm/mvs_stage.sh"
 
 usage() {
-  echo "Usage : bash scripts/local/images_to_3dgs.sh CONFIG [--images DIR] [--validate-only] [--phase all|prepare|mask-setup|mask-sfm|mask-train|train-block|merge] [--block INDEX] [--redo]"
+  echo "Usage : bash scripts/local/images_to_3dgs.sh CONFIG [--images DIR] [--validate-only] [--phase all|prepare|georef|mask-setup|mask-sfm|mask-train|train-block|merge] [--block INDEX] [--redo]"
 }
 [[ "${1:-}" != --help && "${1:-}" != -h ]] || { usage; exit 0; }
 [[ $# -ge 1 ]] || { usage >&2; exit 1; }
@@ -35,7 +35,7 @@ while (($#)); do
 done
 source "$script_dir/common.sh"
 load_config "$config" "$images"
-case "$phase" in all|prepare|mask-setup|mask-sfm|mask-train|train-block|merge) ;; *) die "Étape inconnue : $phase" ;; esac
+case "$phase" in all|prepare|georef|mask-setup|mask-sfm|mask-train|train-block|merge) ;; *) die "Étape inconnue : $phase" ;; esac
 if [[ "$phase" == train-block ]]; then
   [[ "$block" =~ ^(0|[1-9][0-9]*)$ ]] && ((block < SPLIT_NUM_BLOCKS)) ||
     die "--block doit être compris entre 0 et $((SPLIT_NUM_BLOCKS - 1))."
@@ -287,8 +287,34 @@ if [[ "$phase" == all || "$phase" == prepare ]]; then
   if [[ "$redo" == true ]]; then
     set_stage "nettoyage SfM et entraînement (masques conservés)"
     redo_clean_prepare_outputs "$OUTPUT_DIR" "$EXPORT_SPLAT_NAME"
+    export PIPELINE_REDO=true
   fi
   prepare
+elif [[ "$phase" == georef ]]; then
+  # Refait uniquement le géoréférencement sur le SfM existant, sans filtrage, découpage ni entraînement.
+  set_stage "vérification des entrées du géoréférencement"
+  "$PYTHON_BIN" "$repo_root/tools/prepare/prepare_images.py" --check --phase georef
+  [[ "$(georef_resolved_mode)" != none ]] || die "Aucun géoréférencement configuré (GEOREF_MODE)."
+  if [[ -d "$sfm/sparse/1" && "${PIPELINE_MODEL_WORKSPACE:-false}" != true ]]; then
+    [[ -f "$sfm/representative_models.json" ]] || die "Modèles non sélectionnés : lancer d'abord --phase prepare."
+    selected_models="$("$PYTHON_BIN" - "$sfm/representative_models.json" <<'PY'
+import json, sys
+from pathlib import Path
+print(",".join(str(index) for index in json.loads(Path(sys.argv[1]).read_text())["selected"]))
+PY
+    )"
+    configs_text="$("$PYTHON_BIN" "$repo_root/tools/sfm/model_workspaces.py" \
+      --parent "$OUTPUT_DIR" --config "$config" --indices "$selected_models")"
+    while IFS= read -r ws_config; do
+      set_stage "géoréférencement du sous-workspace $(dirname -- "$ws_config")"
+      PIPELINE_MODEL_WORKSPACE=true bash "$repo_root/scripts/local/images_to_3dgs.sh" "$ws_config" \
+        --images "$SFM_IMAGES_DIR" --phase georef
+    done <<< "$configs_text"
+  else
+    set_stage "géoréférencement"
+    georef_run "$sfm_model"
+  fi
+  exit 0
 elif [[ "$phase" == mask-setup ]]; then
   set_stage "préparation des entrées pour les masques"
   "$PYTHON_BIN" "$repo_root/tools/prepare/prepare_images.py" --phase mask-setup

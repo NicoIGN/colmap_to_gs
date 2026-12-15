@@ -466,6 +466,12 @@ bash scripts/launch_images_to_3dgs.sh /chemin/config.sh --phase merge --redo
 bash scripts/launch_images_to_3dgs.sh /chemin/config.sh --phase train-block --block 1 --redo
 ```
 
+`--phase georef` refait uniquement le géoréférencement sur le SfM existant (un sous-workspace
+`models/N` par modèle retenu si le SfM en a plusieurs), sans filtrage, découpage, entraînement
+ni export. Les sous-workspaces `models/N` créés par un autre lancement doivent être des liens
+(`models/N/sfm/sparse/0`) ; sinon déplacer `models/` avant. `--redo` n'est pas accepté avec `georef` ;
+avec `--phase prepare`, il remplace la signature du workspace (avertissement) après suppression du SfM.
+
 Les entrées de fusion (brut et `.export_done` de chaque bloc) sont vérifiées avant tout
 nettoyage. `--redo merge` supprime le splat final, son `.metadata.json` et son `.georef.json`.
 `--redo train-block` appelle
