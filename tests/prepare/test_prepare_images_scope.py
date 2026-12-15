@@ -54,6 +54,16 @@ class PhaseScopedSignatureTest(unittest.TestCase):
         self.assertNotEqual(self.run_script("--check", "--phase", "prepare", SFM_MIN_TRI_ANGLE="6",
                                             PIPELINE_REDO="true").returncode, 0)
 
+    def test_georef_check_needs_sfm_but_not_prepare_done(self):
+        (self.output / ".prepare_done").unlink()
+        result = self.run_script("--check", "--phase", "georef")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("SfM absent", result.stdout + result.stderr)
+        sparse = self.output / "sfm/sparse/0"
+        sparse.mkdir(parents=True)
+        (sparse / "images.bin").touch()
+        self.assertEqual(self.run_script("--check", "--phase", "georef").returncode, 0)
+
     def test_training_settings_are_recorded_without_blocking_checks(self):
         self.assertEqual(self.marker()["training"]["TRAIN_SP_GEOMETRY"], "false")
         self.assertNotIn("TRAIN_SP_GEOMETRY", self.marker()["settings"])

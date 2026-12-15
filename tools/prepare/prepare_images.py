@@ -498,7 +498,10 @@ def prepare(check=False, phase="prepare"):
             "ou filtrage sparse : "
             "choisir un nouvel OUTPUT_DIR."
         )
-    if check:
+    if check and phase == "georef":
+        if not (output / "sfm/sparse/0/images.bin").is_file():
+            raise ValueError("SfM absent : lancer --phase prepare.")
+    elif check:
         if not (output / ".prepare_done").is_file():
             raise ValueError("Préparation incomplète : relancer --phase prepare.")
     if resume and selected_dir.is_dir():
