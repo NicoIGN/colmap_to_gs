@@ -303,11 +303,12 @@ def main():
 
         print()
         print(f"Temps total par dalle ({len(tile_times)} dalles) :")
-        print(f"{'Dalle':<20}{'Temps total':>15}")
-        for tile, duration in sorted(tile_times.items()):
-            print(f"{tile:<20}{fmt(duration):>15}")
+        #print(f"{'Dalle':<20}{'Temps total':>15}")
+        #for tile, duration in sorted(tile_times.items()):
+        #    print(f"{tile:<20}{fmt(duration):>15}")
 
         print()
+        print(f"Temps de la dalle la plus longue  : {fmt(max(durations))} ({max(durations):.1f} s)")
         print(f"Temps moyen par dalle   : {fmt(mean(durations))} ({mean(durations):.1f} s)")
         print(f"Temps médian par dalle  : {fmt(median(durations))} ({median(durations):.1f} s)")
 
