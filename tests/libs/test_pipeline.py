@@ -144,7 +144,7 @@ class ImagesPipelineTest(unittest.TestCase):
         self.tool("python", f"#!{sys.executable}\n" + r'''
 import json, os
 from pathlib import Path
-import shutil, sys
+import shutil, struct, sys
 args = sys.argv[1:]
 name = Path(args[0]).name if args else ""
 known = {"generate_masks.py", "colmap_split_blocks.py", "gpx_to_positions.py", "georef_gps.py", "export_ply.py",
@@ -225,6 +225,8 @@ elif name == "colmap_split_blocks.py":
         block.mkdir(parents=True)
         for file in ("cameras.bin", "images.bin", "points3D.bin"):
             (block / file).write_bytes(b"colmap")
+        # Un point valide pour la région ROI du sparse (sparse_roi.py).
+        (block / "points3D.bin").write_bytes(struct.pack("<Q", 1) + struct.pack("<QdddBBBdQ", 1, 0, 0, 0, 1, 2, 3, 0.1, 0))
     (output / "manifest.json").write_text(json.dumps({
         "blocks": list(range(count)),
         "parameters": {"overlap_max_fraction": float(get("--overlap-max-fraction"))}}))
