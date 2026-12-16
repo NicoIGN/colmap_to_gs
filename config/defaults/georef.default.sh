@@ -38,7 +38,9 @@ GEOREF_POSITIONS_MODE="${GEOREF_POSITIONS_MODE:-check}"
 # alignées (étalement < 5 % sur un axe, ex. rue droite).
 # fit : suppose Z SfM = Z ENU (aucun appel COLMAP).
 # tilt (défaut) : comme fit, plus la pente longitudinale du SfM (tangage) estimée sur l'écart d'altitude le long de la
-#   trajectoire ; le roulis reste supposé nul. Aucun appel COLMAP.
+#   trajectoire ; le roulis reste supposé nul. Aucun appel COLMAP, sauf si la trajectoire est quasi rectiligne
+#   (étalement latéral < 5 %) : le roulis n'est alors pas observable et le géoréf passe automatiquement à
+#   image-orientation (alerte dans le log ; si COLMAP échoue, tilt est conservé avec une alerte).
 # manhattan-world : COLMAP cherche trois directions orthogonales dans les images (façades, sol, arêtes
 #   verticales) et prend la verticale parmi elles. Pour scènes bâties avec lignes droites ; échoue sans structures.
 #   Refusé avec SFM_CAMERA_MODEL=equirectangular (panoramas) : utiliser image-orientation.
