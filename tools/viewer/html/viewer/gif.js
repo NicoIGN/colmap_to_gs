@@ -20,6 +20,8 @@ export function createGifRecorder({
     encoding: false,
     finalizing: false,
     frames: [],
+    times: [],
+    realtime: [],
     width: 0,
     height: 0,
     delay: 100,
@@ -30,6 +32,7 @@ export function createGifRecorder({
     downloadUrl: null,
     lastSampleAt: 0,
     lastSampleQuaternion: null,
+    lastSamplePosition: null,
   };
 
   let encoderPromise = null;
@@ -85,7 +88,7 @@ export function createGifRecorder({
     state.observedSignature = signature;
   }
 
-  function captureFrame() {
+  function captureFrame(realtime = false) {
     const source = getCanvas();
     const output = document.createElement("canvas");
 
@@ -121,6 +124,8 @@ export function createGifRecorder({
       height
     );
 
+    state.times.push(performance.now());
+    state.realtime.push(realtime);
     state.frames.push(
       context.getImageData(
         0,
@@ -145,7 +150,7 @@ export function createGifRecorder({
     }
   }
 
-  function markCaptured(signature, cameraQuaternion, now) {
+  function markCaptured(signature, cameraQuaternion, now, cameraPosition = null) {
     state.lastCapturedSignature = signature;
     state.lastSampleAt = now;
 
@@ -153,6 +158,12 @@ export function createGifRecorder({
       state.lastSampleQuaternion = state.lastSampleQuaternion
         ? state.lastSampleQuaternion.copy(cameraQuaternion)
         : cameraQuaternion.clone();
+    }
+
+    if (cameraPosition) {
+      state.lastSamplePosition = state.lastSamplePosition
+        ? state.lastSamplePosition.copy(cameraPosition)
+        : cameraPosition.clone();
     }
   }
 
@@ -163,6 +174,8 @@ export function createGifRecorder({
     signature,
     continuous = false,
     cameraQuaternion = null,
+    cameraPosition = null,
+    realtime = false,
   }) {
     if (
       !state.recording ||
@@ -192,22 +205,25 @@ export function createGifRecorder({
       if (movingContinuously) {
         const elapsed = now - state.lastSampleAt;
 
+        // Rotation suffisante, ou translation (déplacement sans rotation : auto GPS, pan, dolly).
         let enoughRotation = true;
         if (cameraQuaternion && state.lastSampleQuaternion) {
           const angle = THREE.MathUtils.radToDeg(
             state.lastSampleQuaternion.angleTo(cameraQuaternion)
           );
-          enoughRotation = angle >= GIF_SAMPLE_MIN_ANGLE_DEG;
+          const moved =
+            cameraPosition && state.lastSamplePosition
+              ? state.lastSamplePosition.distanceToSquared(cameraPosition) > 0
+              : false;
+          enoughRotation = angle >= GIF_SAMPLE_MIN_ANGLE_DEG || moved;
         }
-
-        // Si translation sans rotation: enoughRotation reste true.
         if (
           elapsed >= GIF_SAMPLE_INTERVAL_MS &&
           enoughRotation &&
           signature !== state.lastCapturedSignature
         ) {
-          captureFrame();
-          markCaptured(signature, cameraQuaternion, now);
+          captureFrame(realtime);
+          markCaptured(signature, cameraQuaternion, now, cameraPosition);
         }
 
         // on garde pendingCapture pour capturer aussi l'image finale stabilisée
@@ -230,7 +246,7 @@ export function createGifRecorder({
       }
 
       captureFrame();
-      markCaptured(signature, cameraQuaternion, now);
+      markCaptured(signature, cameraQuaternion, now, cameraPosition);
     } catch (error) {
       console.error("Capture GIF :", error);
 
@@ -284,12 +300,15 @@ export function createGifRecorder({
       document.getElementById("gifDelay").value
     );
     state.frames = [];
+    state.times = [];
+    state.realtime = [];
     state.lastCapturedSignature = null;
     state.observedSignature = null;
     state.pendingCapture = false;
     state.recording = true;
     state.lastSampleAt = 0;
     state.lastSampleQuaternion = null;
+    state.lastSamplePosition = null;
 
     setStatus("● Capture active — attente de stabilisation…");
     updateUI(sceneReady);
@@ -338,6 +357,11 @@ export function createGifRecorder({
 
     const frames = state.frames;
     const { width, height, delay } = state;
+    // Auto GPS : la durée d'une image est le temps réel écoulé jusqu'à la suivante (vitesse de la caméra).
+    const delays = frames.map((_, index) => {
+      if (!state.realtime[index] || index + 1 >= frames.length) return delay;
+      return Math.max(20, Math.round((state.times[index + 1] - state.times[index]) / 10) * 10);
+    });
 
     try {
       setStatus("Chargement de l’encodeur GIF…");
@@ -362,7 +386,7 @@ export function createGifRecorder({
 
         gif.writeFrame(pixels, width, height, {
           palette,
-          delay,
+          delay: delays[index],
           repeat: 0,
         });
       }
@@ -389,6 +413,8 @@ export function createGifRecorder({
       link.click();
 
       state.frames = [];
+      state.times = [];
+      state.realtime = [];
 
       setStatus(
         `GIF prêt : ${frames.length} image(s) · ` +
@@ -417,11 +443,14 @@ export function createGifRecorder({
 
     state.recording = false;
     state.frames = [];
+    state.times = [];
+    state.realtime = [];
     state.pendingCapture = false;
     state.lastCapturedSignature = null;
     state.observedSignature = null;
     state.lastSampleAt = 0;
     state.lastSampleQuaternion = null;
+    state.lastSamplePosition = null;
 
     if (hadRecording) {
       setStatus("Enregistrement annulé.");

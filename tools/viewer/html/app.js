@@ -2317,7 +2317,9 @@ async function initialize() {
           continuous:
             isPrincipalOrbitActive() ||
             sceneTools.isAutoEnabled(),
+          realtime: sceneTools.isAutoEnabled(),
           cameraQuaternion: camera.quaternion,
+          cameraPosition: camera.position,
         });
     });
 
