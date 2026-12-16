@@ -813,6 +813,24 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
         if vertical_method == "tilt":
             alignment = "tilt"
             fit = fit_tilt_sim
+            if spread[1] < MIN_SPREAD_RATIO * spread[0]:
+                # Trajectoire quasi rectiligne : le roulis autour de la route n'est pas observable par les positions.
+                try:
+                    if image_dir is None or not Path(image_dir).is_dir():
+                        raise ValueError("dossier d'images (--images) absent")
+                    with tempfile.TemporaryDirectory() as work_dir:
+                        model = gravity_oriented_model(model, colmap_bin, "image-orientation", image_dir, work_dir)
+                        names, local = model_centers(model, positions, positions_path)
+                    target = np.array([positions[name] for name in names])
+                    local = local + offset
+                    alignment, fit = "vertical", fit_vertical_sim
+                    print("[GPS][ALERTE] Trajectoire quasi rectiligne : le roulis du SfM n'est pas observable par les "
+                          "positions ; verticale issue de l'orientation des images (image-orientation) à la place de tilt.",
+                          flush=True)
+                except ValueError as error:
+                    print("[GPS][ALERTE] Trajectoire quasi rectiligne : le roulis du SfM n'est pas observable par les "
+                          f"positions et l'orientation par les images a échoué ({error}) ; tilt conservé, la verticale "
+                          "du modèle peut être penchée autour de la route.", flush=True)
         elif vertical_method != "fit":
             # Repli : la verticale vient de COLMAP (orientation par gravité), pas de l'hypothèse Z SfM = Z ENU.
             if image_dir is None or not Path(image_dir).is_dir():

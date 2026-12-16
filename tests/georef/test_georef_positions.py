@@ -300,6 +300,14 @@ class GeorefPositionsTest(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("colmap"), "binaire colmap absent")
     def test_image_orientation_fixes_tilted_sfm_on_straight_street(self):
+        self.check_tilted_street("image-orientation")
+
+    @unittest.skipUnless(shutil.which("colmap"), "binaire colmap absent")
+    def test_tilt_switches_to_image_orientation_on_straight_street(self):
+        log = self.check_tilted_street("tilt")
+        self.assertIn("image-orientation", log)
+
+    def check_tilted_street(self, method):
         n = 120
         rng = np.random.default_rng(7)
         truth = np.c_[np.linspace(0, 800, n), rng.normal(0, 0.2, n), rng.normal(0, 0.1, n)]
@@ -325,13 +333,27 @@ class GeorefPositionsTest(unittest.TestCase):
         sparse.mkdir()
         model.write(str(sparse))
         output = self.root / "georef_oriented"
-        with contextlib.redirect_stdout(io.StringIO()):
-            run(sparse, output, positions, 2154, 20.0, mode="align", vertical_method="image-orientation",
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            run(sparse, output, positions, 2154, 20.0, mode="align", vertical_method=method,
                 colmap_bin="colmap", image_dir=images)
         aligned = pycolmap.Reconstruction(str(output))
         by_name = {image.name: image for image in aligned.images.values()}
         centers = np.array([by_name[f"p{i}.jpg"].projection_center() for i in range(n)])
         self.assertLess(float(np.median(np.linalg.norm(centers - truth, axis=1))), 0.5)
+        return buffer.getvalue()
+
+    def test_tilt_warns_when_roll_is_unobservable_and_images_are_missing(self):
+        along = np.linspace(0, 100, 30)
+        local = np.stack([along, 0.2 * np.sin(along / 7), np.zeros(30)], axis=1)
+        sparse = self.root / "sparse_straight"
+        write_sparse(sparse, local)
+        positions = self.write_positions(local + [1000, 2000, 50])
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            run(sparse, self.root / "georef_straight", positions, 2154, 20.0, mode="align", vertical_method="tilt")
+        self.assertIn("roulis du SfM n'est pas observable", buffer.getvalue())
+        self.assertIn("tilt conservé", buffer.getvalue())
 
     @unittest.skipUnless(shutil.which("colmap"), "binaire colmap absent")
     def test_equirectangular_orientation_keeps_points_and_distances(self):
