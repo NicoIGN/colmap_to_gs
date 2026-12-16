@@ -8,6 +8,7 @@ export function createGifRecorder({
 }) {
   // Pas de limite de durée : seule la mémoire des images brutes (RGBA) borne la capture.
   const GIF_MAX_BYTES = 1024 ** 3;
+  const GIF_MAX_DURATION_MS = 5 * 60 * 1000;
   const GIF_MAX_WIDTH = 1280;
   const GIF_MAX_HEIGHT = 720;
   const GIF_SETTLE_MS = 600;
@@ -23,6 +24,7 @@ export function createGifRecorder({
     frames: [],
     times: [],
     realtime: [],
+    durationMs: 0,
     width: 0,
     height: 0,
     delay: 100,
@@ -125,7 +127,11 @@ export function createGifRecorder({
       height
     );
 
-    state.times.push(performance.now());
+    const now = performance.now();
+    state.durationMs += realtime && state.times.length
+      ? now - state.times[state.times.length - 1]
+      : state.delay;
+    state.times.push(now);
     state.realtime.push(realtime);
     state.frames.push(
       context.getImageData(
@@ -136,7 +142,14 @@ export function createGifRecorder({
       ).data
     );
 
-    if ((state.frames.length + 1) * state.width * state.height * 4 > GIF_MAX_BYTES) {
+    if (state.durationMs >= GIF_MAX_DURATION_MS) {
+      state.recording = false;
+
+      setStatus(
+        "Durée maximale de 5 min atteinte. " +
+        "Cliquer sur « Terminer et exporter »."
+      );
+    } else if ((state.frames.length + 1) * state.width * state.height * 4 > GIF_MAX_BYTES) {
       state.recording = false;
 
       setStatus(
@@ -303,6 +316,7 @@ export function createGifRecorder({
     state.frames = [];
     state.times = [];
     state.realtime = [];
+    state.durationMs = 0;
     state.lastCapturedSignature = null;
     state.observedSignature = null;
     state.pendingCapture = false;
@@ -416,6 +430,7 @@ export function createGifRecorder({
       state.frames = [];
       state.times = [];
       state.realtime = [];
+      state.durationMs = 0;
 
       setStatus(
         `GIF prêt : ${frames.length} image(s) · ` +
@@ -446,6 +461,7 @@ export function createGifRecorder({
     state.frames = [];
     state.times = [];
     state.realtime = [];
+    state.durationMs = 0;
     state.pendingCapture = false;
     state.lastCapturedSignature = null;
     state.observedSignature = null;
