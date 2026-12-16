@@ -112,7 +112,9 @@ python "$GIT_ROOT/tools/georef/adjust_tile_seams.py" \
 ```
 
 `--model translation` (défaut) applique une translation par dalle ; `similarity` ajoute un lacet et une échelle
-autour du centre de la dalle. Sortie : splats corrigés avec leur `.metadata.json` (bloc `seam_adjustment`) et
+autour du centre de la dalle ; `rigid` ajoute une rotation 3D complète (tangage et roulis compris, sans échelle) pour une
+dalle basculée. Pour `rigid`, il faut des images communes non alignées : sur une rue droite, la rotation autour de la
+rue n'est pas observable et reste rappelée vers 0 (poids `--anchor-weight`). Sortie : splats corrigés avec leur `.metadata.json` (bloc `seam_adjustment`) et
 `seam_report.json` (écarts XY/Z avant et après, par paire de dalles).
 
 ### Terminer l'export sans relancer l'entraînement (images)

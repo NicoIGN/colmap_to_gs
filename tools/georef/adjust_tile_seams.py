@@ -5,11 +5,11 @@ Entrées : le dossier des splats d'un GRID (`<dalle>.splat` et `<dalle>.metadata
 rapatrié (`<dalle>/{cameras,images,points3D}.bin`, ou `<dalle>_model_N/` pour une dalle à plusieurs modèles SfM,
 éventuellement en sous-dossiers de blocs ; toutes les images d'une dalle servent à la même correction).
 Une image présente dans plusieurs dalles (marge de calcul) a une pose par dalle : l'écart entre ces poses mesure
-le défaut de raccord. Chaque dalle reçoit une transformation (translation, ou translation + lacet + échelle) qui
+le défaut de raccord. Chaque dalle reçoit une transformation (translation ; translation + lacet + échelle ; ou translation + rotation 3D) qui
 minimise ces écarts sur l'ensemble des dalles, avec un terme faible vers la position géoréférencée d'origine.
 
 Sorties (dossier --output) : splats corrigés, leur `.metadata.json` (bloc `seam_adjustment`) et `seam_report.json`.
-Les rotations et échelles des splats ne changent qu'avec --model similarity.
+Les rotations et échelles des splats ne changent qu'avec --model similarity ou rigid (rigid : rotation seule).
 """
 
 import argparse
@@ -31,7 +31,8 @@ from tools.export.filter_splat_by_bbox import enu_to_projected_function  # noqa:
 from tools.export.filter_splats import SPLAT_DTYPE  # noqa: E402
 from tools.libs.python.splat_metadata import build_metadata, splat_extent  # noqa: E402
 
-MODELS = ("translation", "similarity")
+MODELS = ("translation", "similarity", "rigid")
+PARAMETER_COUNT = {"translation": 3, "similarity": 5, "rigid": 6}
 BATCH = 1_000_000
 LEVER_ARM = 100.0  # m : lacet (rad) et échelle (sans unité) sont rappelés comme un déplacement de cet ordre
 
@@ -84,18 +85,22 @@ def shared_cameras(tiles, min_shared):
 
 
 def parameter_layout(tile_ids, model):
-    size = 3 if model == "translation" else 5
+    size = PARAMETER_COUNT[model]
     return {tile: slice(index * size, (index + 1) * size) for index, tile in enumerate(tile_ids)}, size
 
 
 def design_row(point, center, model):
-    """Dérivée de x' = x + t + yaw * (-(y-cy), (x-cx), 0) + ds * (x-c) par rapport aux paramètres."""
-    block = np.zeros((3, 3 if model == "translation" else 5))
+    """Dérivée de x' = x + t + yaw * (-(y-cy), (x-cx), 0) + ds * (x-c) par rapport aux paramètres.
+
+    rigid : x' = x + t + ω × (x-c), rotation vectorielle ω linéarisée (petits angles)."""
+    block = np.zeros((3, PARAMETER_COUNT[model]))
     block[:, :3] = np.eye(3)
+    d = point - center
     if model == "similarity":
-        d = point - center
         block[:, 3] = [-d[1], d[0], 0.0]
         block[:, 4] = d
+    elif model == "rigid":
+        block[:, 3:6] = [[0, d[2], -d[1]], [-d[2], 0, d[0]], [d[1], -d[0], 0]]
     return block
 
 
@@ -140,6 +145,8 @@ def solve(tiles, pairs, model, anchor, robust, iterations=10):
 def transform_matrix(params, model):
     if model == "translation":
         return np.eye(3)
+    if model == "rigid":
+        return Rotation.from_rotvec(params[3:6]).as_matrix()
     yaw, ds = params[3], params[4]
     return (1.0 + ds) * Rotation.from_rotvec([0, 0, yaw]).as_matrix()
 
@@ -178,7 +185,12 @@ def write_adjusted_splat(tile, params, center, model, output):
     origin, jacobian = enu_jacobian(tile)
     inverse = np.linalg.inv(jacobian)
     matrix = transform_matrix(params, model)
-    yaw = Rotation.from_rotvec([0, 0, params[3] if model == "similarity" else 0.0])
+    if model == "rigid":
+        # Rotation du repère projeté ramenée dans le repère ENU de la dalle (convergence des méridiens comprise).
+        u, _, vt = np.linalg.svd(inverse @ matrix @ jacobian)
+        yaw = Rotation.from_matrix(u @ vt)
+    else:
+        yaw = Rotation.from_rotvec([0, 0, params[3] if model == "similarity" else 0.0])
     scale = float(np.cbrt(np.linalg.det(matrix)))
     fd, temporary = tempfile.mkstemp(prefix=f".{output.name}.", suffix=".tmp", dir=output.parent)
     try:
@@ -189,7 +201,7 @@ def write_adjusted_splat(tile, params, center, model, output):
                 projected = origin + enu @ jacobian.T
                 displaced = center + (projected - center) @ matrix.T + params[:3]
                 chunk["position"] = (enu + (displaced - projected) @ inverse.T).astype(np.float32)
-                if model == "similarity":
+                if model != "translation":
                     quats = (chunk["rotation"].astype(np.float64) - 128) / 128  # w, x, y, z
                     turned = (yaw * Rotation.from_quat(quats[:, [1, 2, 3, 0]])).as_quat()[:, [3, 0, 1, 2]]
                     chunk["rotation"] = np.clip(np.round(turned * 128 + 128), 0, 255).astype(np.uint8)
@@ -211,6 +223,7 @@ def write_metadata(tile, output, params, model, links):
         "model": model, "translation_projected_m": [float(v) for v in params[:3]],
         "yaw_deg": float(np.degrees(params[3])) if model == "similarity" else 0.0,
         "scale": float(1.0 + params[4]) if model == "similarity" else 1.0,
+        "rotation_vector_deg": [float(v) for v in np.degrees(params[3:6])] if model == "rigid" else [0.0, 0.0, 0.0],
         "neighbors": sorted(links), "source": tile["splat"].name,
     }
     output.with_name(f"{output.stem}.metadata.json").write_text(
@@ -241,6 +254,7 @@ def run(splat_dir, colmap_dir, output_dir, epsg, model="translation", min_shared
         write_metadata(data, output, params, model, links[tile])
     summary = {"model": model, "min_shared": min_shared, "anchor": anchor, "robust_m": robust, "pairs": report,
                "tiles": {tile: {"translation_projected_m": [float(v) for v in solution[tile][:3]],
+                                "extra_parameters": [float(v) for v in solution[tile][3:]],
                                 "neighbors": sorted(links[tile])} for tile in tiles}}
     (output_dir / "seam_report.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n",
                                                  encoding="utf-8")
@@ -259,7 +273,9 @@ def main():
     parser.add_argument("--output", type=Path, required=True, help="dossier des splats corrigés")
     parser.add_argument("--crs", default="EPSG:2154", help="CRS projeté commun aux dalles")
     parser.add_argument("--model", choices=MODELS, default="translation",
-                        help="translation : 3 paramètres par dalle ; similarity : + lacet et échelle autour du centre de la dalle")
+                        help="translation : 3 paramètres par dalle ; similarity : + lacet et échelle autour du centre de la dalle ; "
+                             "rigid : + rotation 3D (tangage et roulis compris, sans échelle) autour du centre de la dalle ; "
+                             "demande des images communes non alignées, sinon la rotation autour de la rue est rappelée vers 0")
     parser.add_argument("--min-shared", type=int, default=5, help="images communes minimales pour retenir une paire de dalles")
     parser.add_argument("--anchor-weight", type=float, default=0.05,
                         help="poids du rappel vers la position géoréférencée d'origine (translation, par dalle)")

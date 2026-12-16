@@ -101,6 +101,25 @@ class AdjustTileSeamsTest(unittest.TestCase):
         similarity = self.run_tool(model="similarity", anchor=1e-4, overwrite=True)["pairs"]["a|b"]["after"]["median_xy_m"]
         self.assertLess(similarity, 0.2 * translation)
 
+    def test_rigid_recovers_tilt_that_similarity_cannot(self):
+        rng = np.random.default_rng(3)
+        track = np.column_stack([rng.uniform(0, 60, 40), rng.uniform(-15, 15, 40), rng.normal(0, 0.2, 40)])
+        angle = np.radians(1.0)
+        tilt = np.array([[1, 0, 0], [0, np.cos(angle), -np.sin(angle)], [0, np.sin(angle), np.cos(angle)]])
+        for folder in (self.splats, self.colmap):
+            shutil.rmtree(folder)
+        write_tile(self.splats, self.colmap, "a", track[:25], track[:25])
+        part = track[10:]
+        tilted = (part - part.mean(axis=0)) @ tilt.T + part.mean(axis=0)
+        write_tile(self.splats, self.colmap, "b", tilted, tilted, first=10)
+        similarity = self.run_tool(model="similarity", anchor=0.05)["pairs"]["a|b"]["after"]["median_z_m"]
+        rigid = self.run_tool(model="rigid", anchor=0.05, overwrite=True)["pairs"]["a|b"]["after"]["median_z_m"]
+        self.assertGreater(similarity, 0.1)
+        self.assertLess(rigid, 0.2 * similarity)
+        a = np.frombuffer((self.root / "out/a.splat").read_bytes(), SPLAT_DTYPE)
+        b = np.frombuffer((self.root / "out/b.splat").read_bytes(), SPLAT_DTYPE)
+        self.assertLess(float(np.linalg.norm((b["position"][0] - a["position"][10]).astype(float))), 0.05)
+
 
 if __name__ == "__main__":
     unittest.main()
