@@ -205,7 +205,7 @@ select_models_for_blocks() {
   [[ -d "$sfm/sparse/1" ]] || return 0
   set_stage "sélection des modèles SfM"
   local total georef_available=true largest_only=false selected_models configs_text ws_config
-  total="$(find "$selected" -mindepth 1 -maxdepth 1 \( -type f -o -type l \) | wc -l)"
+  total="$(find -L "$selected" -type f | wc -l | tr -d ' ')"
   [[ "$(georef_resolved_mode)" != none ]] || { georef_available=false; largest_only=true; }
   local args=(--sparse-root "$sfm/sparse" --total-images "$total"
               --min-fraction "$SFM_PARTIAL_MIN_FRACTION" --min-images "$SFM_PARTIAL_MIN_IMAGES"
