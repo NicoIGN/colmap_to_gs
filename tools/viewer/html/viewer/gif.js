@@ -6,7 +6,8 @@ export function createGifRecorder({
   isLoading,
   renderNow,
 }) {
-  const GIF_MAX_FRAMES = 60;
+  // Pas de limite de durée : seule la mémoire des images brutes (RGBA) borne la capture.
+  const GIF_MAX_BYTES = 1024 ** 3;
   const GIF_MAX_WIDTH = 1280;
   const GIF_MAX_HEIGHT = 720;
   const GIF_SETTLE_MS = 600;
@@ -135,11 +136,11 @@ export function createGifRecorder({
       ).data
     );
 
-    if (state.frames.length >= GIF_MAX_FRAMES) {
+    if ((state.frames.length + 1) * state.width * state.height * 4 > GIF_MAX_BYTES) {
       state.recording = false;
 
       setStatus(
-        `Limite de ${GIF_MAX_FRAMES} images atteinte. ` +
+        `Limite mémoire atteinte (${state.frames.length} images). ` +
         "Cliquer sur « Terminer et exporter »."
       );
     } else {
