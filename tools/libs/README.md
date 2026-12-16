@@ -24,9 +24,10 @@ Les [masques](../masks/README.md) et le
 - `SFM_IMAGES_DIR` : dossier source des images ; l'option
   `--images /chemin/absolu/images` peut remplacer cette valeur à l'appel.
 - `SFM_IMAGES_RECURSIVE=true` : parcourt les sous-dossiers ordinaires.
-- `GEOREF_GPX_FILE` : fichier GPX facultatif ; s'il est renseigné, il est
-  utilisé à la place du GPS EXIF pour géoréférencer le résultat.
-- `SFM_SP_POSITIONS` : fichier de positions métriques ; sans GPX, il sert
+- `GEOREF_GPX_FILE` : trace GPX facultative, sans lien avec les images ; elle est convertie après le SfM en
+  fichier de positions par image, puis géoréférence comme `SFM_SP_POSITIONS` (voir
+  [Recalage sur une trajectoire GPS](#recalage-sur-une-trajectoire-gps)). Prioritaire sur le GPS EXIF.
+- `SFM_SP_POSITIONS` : fichier de positions métriques, une par image ; sans GPX, il sert
   de source au géoréférencement (mode `positions`, voir `tools/sfm/README.md`).
 - Liens : les liens vers des fichiers sont acceptés, mais pas le parcours des
   dossiers symboliques.
@@ -232,8 +233,33 @@ les doublons dans leurs zones de recouvrement, sans modifier leurs coordonnées.
 
 ### Recalage sur une trajectoire GPS
 
-Le recalage utilise une trajectoire GPS fournie au format GPX. Pour l'activer,
-renseigner `GEOREF_GPX_FILE` dans le fichier de configuration :
+Objectif : géoréférencer le SfM quand on ne dispose que d'une **trace GPS** (fichier GPX), sans position
+par image. Le GPX n'est qu'une façon de produire le fichier de positions du recalage commun ; il n'a pas
+de pipeline de recalage propre.
+
+#### GPX ou positions : quelle différence ?
+
+| | `GEOREF_GPX_FILE` (GPX) | `SFM_SP_POSITIONS` (positions) |
+|---|---|---|
+| Contenu | une trace GPS (suite de points), sans lien avec les images | une position `X Y Z` par image |
+| Association aux images | retrouvée après le SfM, par la **forme** de la trajectoire des caméras (images ordonnées par `_fXXXXX`, aucun horodatage) | donnée par le nom de l'image |
+| Exigences | au moins 6 indices `_fXXXXX` distincts dans un dossier de vues | une position pour chaque image posée du sparse |
+| Intervient dans le SfM | non, seulement après | oui avec Spirula (a priori GPS, `SFM_SP_POSITIONS_MODE`), quel que soit le backend pour le recalage |
+| Recalage final | `georef_gps.py --mode align` | `georef_gps.py` selon `GEOREF_POSITIONS_MODE` |
+| Réglages `GEOREF_POSITIONS_*`, `GEOREF_ALIGN_METHOD`, `GEOREF_VERTICAL_METHOD` | sans effet | appliqués |
+
+Déroulement avec un GPX, une fois le SfM calculé :
+1. `tools/georef/gpx_to_positions.py` retrouve la portion de la trace parcourue par les caméras
+   (recherche multi-échelle, DTW, similitude 3D, voir `georef_colmap_from_gpx.py`), puis attribue à chaque image
+   posée le point de cette portion le plus proche de son centre recalé. Le fichier `image X Y Z` obtenu est
+   `georef/gpx_positions.txt` (même format que `SFM_SP_POSITIONS`, voir `tools/sfm/README.md`).
+2. Le recalage commun `georef_gps.py --positions georef/gpx_positions.txt --mode align` écrit `georef/0`.
+   La suite (filtrage, découpage, entraînement, export) est identique aux autres modes.
+
+Les positions sont donc celles de la trace, projetées sur la trajectoire estimée : les écarts d'appariement
+(médiane et maximum en mètres) sont dans `georef/gpx_match.json`.
+
+Pour l'activer, renseigner `GEOREF_GPX_FILE` dans le fichier de configuration :
 
 ```bash
 GEOREF_GPX_FILE="/chemin/absolu/parcours.gpx"
@@ -263,9 +289,8 @@ signalées ; en `align`, elles sont retirées du sparse écrit. Il faut au moins
 Sinon, les coordonnées EXIF GPS sont utilisées automatiquement lorsqu'au moins deux
 images en possèdent ; fiona et pyproj ne sont alors pas nécessaires.
 
-Le pipeline réutilise `tools/georef/georef_colmap_from_gpx.py` : il recale
-la trajectoire caméra sur un sous-parcours GPX par similitude 3D, sans FPS,
-timestamps ni offset temporel. Les images doivent porter des indices `_fXXXXX`
+L'appariement trajectoire/trace n'utilise ni FPS, ni timestamps, ni offset temporel.
+Les images doivent porter des indices `_fXXXXX`
 et fournir au moins six frames distinctes dans un dossier exploitable.
 Les parcours doivent avoir une géométrie suffisamment caractéristique ; des
 segments droits, répétitifs ou fortement déformés peuvent donner un recalage
@@ -278,11 +303,10 @@ et du recadrage bbox. Le résultat est en **ENU local métrique**
 `GEOREF_CRS` définit seulement la référence projetée de cette origine.
 Les altitudes GPX sont utilisées sans correction géoïde.
 
-Sorties complémentaires : `georef/source.gpx`, `georef/georef_summary.json`,
-`georef/0/georef_stats.json` et trajectoire caméra GPX. Le GeoPackage
-`georef/georef_trajectories.gpkg` pour contrôle dans QGIS n'est produit qu'avec
-`--gpkg` (désactivé par défaut).
-Un recalage ambigu ou d'erreur normalisée > 0.08 arrête la préparation avant
+Sorties complémentaires : `georef/source.gpx` (copie de la trace), `georef/gpx_positions.txt`,
+`georef/gpx_match.json` (appariement, erreur normalisée, écarts) et `georef/0/georef_stats.json`.
+Pour un contrôle dans QGIS, lancer `georef_colmap_from_gpx.py --gpkg` à la main.
+Un appariement ambigu ou d'erreur normalisée > 0.08 arrête la préparation avant
 le découpage. Après contrôle, `GEOREF_ALLOW_UNCERTAIN=true` permet d'accepter
 explicitement cette solution sans refaire le SfM ; les avertissements restent
 affichés. **Tout recalage demande une validation visuelle**, même sans alerte.

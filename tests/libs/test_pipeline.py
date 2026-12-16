@@ -147,10 +147,10 @@ from pathlib import Path
 import shutil, sys
 args = sys.argv[1:]
 name = Path(args[0]).name if args else ""
-known = {"generate_masks.py", "colmap_split_blocks.py", "georef_colmap_from_gpx.py", "export_ply.py",
+known = {"generate_masks.py", "colmap_split_blocks.py", "gpx_to_positions.py", "georef_gps.py", "export_ply.py",
          "merge_splats.py", "filter_sparse_density.py"}
 def get(flag): return args[args.index(flag) + 1]
-if name not in known:
+if name not in known or (name == "georef_gps.py" and "gpx_positions" not in " ".join(args)):
     os.execv(sys.executable, [sys.executable, *args])
 with open(os.environ["TEST_EVENTS"], "a") as log:
     log.write(json.dumps([name, *args[1:]]) + "\n")
@@ -191,24 +191,28 @@ if name == "generate_masks.py":
             Image.new("L", image.size, 255).save(target)
     (output / "masks.json").write_text(json.dumps({
         "status": "complete", "settings": {"labels": get("--labels")}, "images": names}))
-elif name == "georef_colmap_from_gpx.py":
-    output = Path(get("--output-dir"))
-    assert get("--sparse-dir").endswith("/sfm/sparse")
+elif name == "gpx_to_positions.py":
+    assert get("--sparse").endswith("/sfm/sparse/0")
     assert get("--view-prefix") == "h00"
+    if os.environ.get("TEST_GEOREF_AMBIGUOUS") == "1" and "--allow-uncertain" not in args:
+        sys.exit("[ERREUR] Positions depuis le GPX : Recalage GPX ambigu")
+    if float(os.environ.get("TEST_GEOREF_ERROR", "0.01")) > 0.08:
+        sys.exit("[ERREUR] Positions depuis le GPX : erreur normalisée > 0.08")
+    Path(get("--output")).parent.mkdir(parents=True, exist_ok=True)
+    Path(get("--output")).write_text("# origin_lat 48.87\n# origin_lon 2.34\n# origin_alt 50\n")
+    Path(get("--report")).write_text("{}")
+elif name == "georef_gps.py":
     assert get("--crs") == "EPSG:2154"
-    source = Path(get("--sparse-dir")) / "0"
-    model = output / "0"
-    model.mkdir(parents=True)
-    for file in ("cameras.bin", "images.bin", "points3D.bin"):
-        shutil.copyfile(source / file, model / file)
-    (output / "georef_summary.json").write_text(json.dumps({"models": [{
-        "model": "0", "status": "exported_requires_validation"}]}))
-    (model / "georef_stats.json").write_text(json.dumps({
-        "output_reference": {"type": "local_ENU", "units": "meters",
-            "axes": ["East", "North", "Up"], "origin_lat_lon_height": [48.87, 2.34, 50.0]},
-        "ambiguous": os.environ.get("TEST_GEOREF_AMBIGUOUS") == "1",
-        "normalized_ordered_rmse": float(os.environ.get("TEST_GEOREF_ERROR", "0.01")),
-        "warnings": ["Solution à contrôler"]}))
+    if "--output" in args:
+        assert get("--mode") == "align"
+        model = Path(get("--output"))
+        model.mkdir(parents=True)
+        for file in ("cameras.bin", "images.bin", "points3D.bin"):
+            shutil.copyfile(Path(get("--sparse")) / file, model / file)
+        (model / "georef_stats.json").write_text(json.dumps({
+            "status": "georeferenced",
+            "output_reference": {"type": "local_ENU", "units": "meters",
+                "axes": ["East", "North", "Up"], "origin_lat_lon_height": [48.87, 2.34, 50.0]}}))
 elif name == "colmap_split_blocks.py":
     expected = "/georef/0" if (os.environ.get("GEOREF_GPX_FILE") or os.environ.get("TEST_GPS_SPARSE")) else "/sfm/sparse/0"
     if os.environ.get("SFM_FILTER_DENSITY") == "true":
@@ -676,7 +680,7 @@ if "--wait" in args:
         sfm = next(cmd for cmd in self.commands() if cmd[:2] == ["spirula", "sfm"])
         self.assertEqual(sfm[sfm.index("--metric-gps") + 1], "none")
         self.assertNotIn("--sensor-pairs", sfm)
-        georef = names.index("georef_colmap_from_gpx.py")
+        georef = names.index("gpx_to_positions.py")
         self.assertLess(georef, names.index("filter_sparse_density.py", georef))
         self.assertTrue((self.output / "sparse_clean/.density_done").is_file())
 
@@ -831,7 +835,7 @@ if "--wait" in args:
         commands = self.commands()
         self.assertFalse(any(command[:2] == ["spirula", "sfm"] for command in commands))
         self.assertFalse(any(command[0] == "generate_masks.py" for command in commands))
-        self.assertFalse(any(command[0] == "georef_colmap_from_gpx.py" for command in commands))
+        self.assertFalse(any(command[0] == "gpx_to_positions.py" for command in commands))
         for path, state in stamps.items():
             self.assertEqual((path.stat().st_mtime_ns, path.read_bytes()), state)
         manifest = self.output / "blocks/manifest.json"
@@ -895,7 +899,6 @@ if "--wait" in args:
         self.assert_ok(self.run_pipeline("--phase", "prepare"))
         self.assertFalse(any(command[:2] == ["spirula", "sfm"] for command in self.commands()))
         self.assertTrue((self.output / "georef/0/points3D.bin").is_file())
-        self.assertTrue(any(self.output.glob("georef-interrupted-*")))
 
     def test_resume_reclaims_empty_legacy_stage_locks(self):
         self.append("PIPELINE_RESUME=true")
@@ -1519,7 +1522,7 @@ if name not in known:'''))
                 self.assert_ok(self.run_pipeline(*(["--wait"] if slurm else []), slurm=slurm))
                 commands = self.commands()[before:]
                 stages = [cmd[0] for cmd in commands]
-                georef = stages.index("georef_colmap_from_gpx.py")
+                georef = stages.index("gpx_to_positions.py")
                 split = stages.index("colmap_split_blocks.py")
                 self.assertLess(georef, split)
                 self.assertTrue(any(cmd[:2] == ["spirula", "sfm"] for cmd in commands[:georef]))
@@ -1533,7 +1536,7 @@ if name not in known:'''))
         gpx = self.enable_gpx()
         self.assert_ok(self.run_pipeline("--phase", "prepare"))
         self.assert_ok(self.run_pipeline("--phase", "prepare"))
-        self.assertEqual(sum(cmd[0] == "georef_colmap_from_gpx.py" for cmd in self.commands()), 1)
+        self.assertEqual(sum(cmd[0] == "gpx_to_positions.py" for cmd in self.commands()), 1)
         gpx.write_text("<gpx>changed</gpx>")
         result = self.run_pipeline("--phase", "prepare")
         self.assertNotEqual(result.returncode, 0)
@@ -1556,7 +1559,7 @@ if name not in known:'''))
         self.append("GEOREF_ALLOW_UNCERTAIN=true")
         self.assert_ok(self.run_pipeline("--phase", "prepare"))
         self.assertTrue((self.output / "blocks/manifest.json").exists())
-        self.assertEqual(sum(cmd[0] == "georef_colmap_from_gpx.py" for cmd in self.commands()), 1)
+        self.assertEqual(sum(cmd[0] == "gpx_to_positions.py" for cmd in self.commands()), 2)
 
     def test_high_gpx_residual_is_rejected(self):
         self.enable_gpx()
@@ -1583,10 +1586,10 @@ if name not in known:'''))
 
     def test_gpx_failure_stops_before_partition_and_training(self):
         self.enable_gpx()
-        self.env["TEST_FAIL_TOOL"] = "georef_colmap_from_gpx.py"
+        self.env["TEST_FAIL_TOOL"] = "gpx_to_positions.py"
         result = self.run_pipeline()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Géoréférencement GPX", result.stdout + result.stderr)
+        self.assertIn("Étape géoréférencement", result.stdout + result.stderr)
         self.assertFalse((self.output / "blocks").exists())
         self.assertFalse(any(cmd[:2] == ["spirula", "train"] for cmd in self.commands()))
 

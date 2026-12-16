@@ -192,7 +192,7 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
 - `SFM_CAMERA_SPLIT` : `true` relance le SfM avec une caméra par modèle si Spirula en détecte plusieurs.
 - `SFM_SP_PAIR_MAX_DISTANCE` : distance GPS maximale entre paires d'images, en mètres (vide = désactivé).
 - `SFM_SP_POSITIONS` : fichier de positions en mètres, qui remplace les GPS EXIF pour le SfM et sert ensuite de source au géoréférencement (mode `positions`, quel que soit le backend).
-- `GEOREF_GPX_FILE` : trace GPX pour géoréférencer le modèle (prioritaire sur les positions et les GPS EXIF).
+- `GEOREF_GPX_FILE` : trace GPX sans position par image (prioritaire sur les positions et les GPS EXIF). Après le SfM, elle est convertie en fichier de positions par image (`image X Y Z`) puis suit le même recalage que `SFM_SP_POSITIONS`. Différences et fonctionnement : [tools/libs/README.md](../tools/libs/README.md#recalage-sur-une-trajectoire-gps).
 - `GEOREF_CRS` : CRS commun, défini avec `BBOX` ci-dessus (`EPSG:2154` par défaut). Il exprime aussi l'origine projetée du rapport.
 
 **Masques**

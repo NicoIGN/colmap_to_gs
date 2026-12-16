@@ -26,7 +26,7 @@ SPEC.loader.exec_module(gpx_tool)
 
 
 class RealGpxGeoreferenceTest(unittest.TestCase):
-    def test_real_alignment_transforms_colmap_and_exports_enu_reference(self):
+    def test_gpx_positions_feed_common_positions_alignment(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             track = root / "source.gpx"
@@ -60,46 +60,45 @@ class RealGpxGeoreferenceTest(unittest.TestCase):
             (sparse / "points3D.bin").write_bytes(
                 struct.pack("<Q", 1) +
                 struct.pack("<QdddBBBdQ", 1, *point, 255, 0, 0, 0.1, 0))
-            env = dict(os.environ, OUTPUT_DIR=str(root), PYTHON_BIN=sys.executable,
-                       GEOREF_GPX_FILE=str(track), GEOREF_VIEW_PREFIX="h00",
-                       GEOREF_CRS="epsg:2154", GEOREF_ALLOW_UNCERTAIN="true",
-                       EXPORT_SPLAT_NAME="scene.splat", PYTHONDONTWRITEBYTECODE="1")
+            positions = root / "georef/gpx_positions.txt"
+            result = subprocess.run(
+                [sys.executable, str(SOURCE / "gpx_to_positions.py"), "--gpx", str(track),
+                 "--sparse", str(sparse), "--output", str(positions), "--view-prefix", "h00",
+                 "--allow-uncertain"],
+                capture_output=True, text=True, timeout=180)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            gps_tool = importlib.util.spec_from_file_location("georef_gps", SOURCE / "georef_gps.py")
+            georef_gps = importlib.util.module_from_spec(gps_tool)
+            gps_tool.loader.exec_module(georef_gps)
+            located = georef_gps.read_positions(positions)
+            self.assertEqual(len(located), len(centers))
+            origin = georef_gps.read_header_origin(positions)
+            enu = np.array([located[f"h00/paris_f{i:06d}.jpg"] for i in range(len(centers))])
+            track_enu = gpx_tool.enu_to_wgs84(expected, gpx_tool.read_gpx(track)["origin"])
+            local = (gpx_tool.geodetic_to_ecef(track_enu[:, 1], track_enu[:, 0], track_enu[:, 2]) -
+                     gpx_tool.geodetic_to_ecef(*origin)) @ gpx_tool.enu_rotation(origin).T
+            # Chaque image reçoit le point de la trace GPX le plus proche de son centre recalé.
+            self.assertLess(float(np.sqrt(np.mean(np.sum((enu - local) ** 2, axis=1)))), 2)
 
-            def execute(phase):
-                result = subprocess.run(
-                    [sys.executable, str(SOURCE / "georeference.py"), phase],
-                    env=env, capture_output=True, text=True, timeout=180)
-                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-
-            execute("prepare")
-            execute("check")
-            execute("export")
-            stats = json.loads((root / "scene.georef.json").read_text())
-            self.assertEqual(stats["output_reference"]["axes"], ["East", "North", "Up"])
+            aligned = root / "georef/0"
+            result = subprocess.run(
+                [sys.executable, str(SOURCE / "georef_gps.py"), "--sparse", str(sparse),
+                 "--output", str(aligned), "--positions", str(positions), "--crs", "EPSG:2154",
+                 "--mode", "align", "--max-error", "20", "--sparse-origin", "positions"],
+                capture_output=True, text=True, timeout=180)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            stats = json.loads((aligned / "georef_stats.json").read_text())
+            self.assertEqual(stats["status"], "georeferenced")
             self.assertEqual(stats["output_reference"]["units"], "meters")
-            self.assertAlmostEqual(stats["output_reference"]["origin_lat_lon_height"][0],
-                                   float(lat[0]))
-            self.assertFalse((root / "georef/georef_trajectories.gpkg").exists())
-            self.assertEqual((root / "georef/source.gpx").read_bytes(), track.read_bytes())
             self.assertEqual((sparse / "points3D.bin").read_bytes()[16:40],
                              struct.pack("<ddd", *point))
-            transform = stats["transform"]
-            transformed = (transform["scale"] * centers @ np.array(transform["R"]).T +
-                           np.array(transform["t"]))
-            self.assertLess(float(np.sqrt(np.mean(np.sum((transformed - expected) ** 2, axis=1)))), 2)
-            data = (root / "georef/0/points3D.bin").read_bytes()
-            result_point = np.array(struct.unpack_from("<ddd", data, 16))
-            expected_point = (transform["scale"] * np.array(transform["R"]) @ point +
-                              np.array(transform["t"]))
-            np.testing.assert_allclose(result_point, expected_point, atol=1e-8)
-            # The sidecar is directly consumable by the existing 3D Tiles reader.
+            sidecar = root / "scene.georef.json"
+            sidecar.write_text(json.dumps(stats))
             converter_spec = importlib.util.spec_from_file_location(
                 "splat_convert", SOURCE.parent / "export/export_3dtiles.py")
             converter = importlib.util.module_from_spec(converter_spec)
             converter_spec.loader.exec_module(converter)
-            reference = converter.read_georeference(root / "scene.georef.json")
-            self.assertIsNotNone(reference)
-
+            self.assertIsNotNone(converter.read_georeference(sidecar))
 
 if __name__ == "__main__":
     unittest.main()

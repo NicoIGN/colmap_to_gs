@@ -74,6 +74,10 @@ Sans `numpy`, `scipy`, `plyfile`, `cv2`, `PIL`, `tqdm`, `pyproj` : les suites et
 - `tools/export/summarize_pipeline_reports.py` regroupe les durées en prétraitement, masques, SfM, entraînement et post-traitement, sans additionner les chevauchements parent-enfant. Les anciennes phases combinées restent non ventilées (masques/SfM ou sélection/SfM sans masques) ; les nouvelles les mesurent séparément.
 - Arrêt : Ctrl+C tue les sous-jobs locaux (un groupe de processus par worker, `grid_run.sh`). En Slurm, annuler la job array `grid-<source>` et le job `grid-prep` avec `scancel`.
 
+## Géoréférencement GPX
+- `GEOREF_GPX_FILE` n'a plus de pipeline propre : `tools/georef/gpx_to_positions.py` (appariement trajectoire caméras/trace par la forme, via `georef_colmap_from_gpx.py`) écrit `georef/gpx_positions.txt` (format `SFM_SP_POSITIONS`), puis `georef_gps.py --mode align` produit `georef/0`, comme le mode EXIF. Les réglages `GEOREF_POSITIONS_*` ne s'appliquent pas au GPX. Doc : `tools/libs/README.md` (« Recalage sur une trajectoire GPS »).
+- Tests : `tests/georef/test_georeference.py`. Les tests `tests/libs/test_pipeline.py` avec ROI sparse (`TRAIN_SP_ROI_SPARSE_DILATE`) échouent déjà sans cette modification (blocs factices tronqués). Sur macOS, lancer avec `TMPDIR` en chemin réel (`/private/var/...`) et un `tests/__init__.py` temporaire si un paquet `tests` externe masque le dépôt.
+
 ## Viewer (`tools/viewer`)
 - Les options d'opacité toits/façades et de masquage des façades proches des splats apparaissent uniquement tant qu'une couche CityJSON est chargée.
 - Déposer un dossier de splats charge ses scènes récursivement ; `metadata.json` est hérité du dossier parent le plus proche, avec priorité aux métadonnées propres au splat. La collecte conserve le Blob natif pour l'importeur.
