@@ -234,8 +234,6 @@ modèle a été écrit sans le repère métrique demandé.
 
 ### Configuration du pipeline complet
 
-- Variante : le [nettoyage expérimental Clean-GS](../libs/legacy/clean_gs/README.md) peut remplacer le filtre
-  contextuel.
 - Configuration : fichier Bash (code de confiance) ; chaque variable, ses
   valeurs possibles et son défaut sont commentés dans
   [`tools/panoramax/config.default.sh`](config.default.sh) (propres à Panoramax) et
@@ -287,18 +285,6 @@ retrouver/interpréter ce repère.
 - `POSTPROCESS_FILTER_SIZE_FACTOR="10"` : règle le rapport de taille locale ;
   défaut `10`.
 Voir [la description et les limites du filtre](../export/README.md).
-
-- `POSTPROCESS_CLEANER="cleangs"` : remplace le filtre par le
-  nettoyage expérimental du ciel multivues.
-- `CLEANGS_MODEL` : dossier local de segmentation requis par ce nettoyeur.
-- `CLEANGS_MODE="diagnostic"` : conserve les splats et exporte les rejets ;
-  `apply` les retire.
-- Slurm avec Clean-GS : la fusion demande alors un GPU NVIDIA.
-- Installation, dépendances et précautions :
-  [tools/libs/legacy/clean_gs](../libs/legacy/clean_gs/README.md).
-- Installation complète : `bash tools/libs/legacy/clean_gs/install.sh
-  --install-dir /chemin/partage/cleangs --python python3` ; le script affiche
-  `CLEANGS_PYTHON` et `CLEANGS_MODEL` à ajouter à la configuration.
 
 - `TRAIN_MASKS="on"` : active les masques d'entraînement ; défaut `off`.
 - `TRAIN_MASKS_BACKEND="segmentation"` : utilise SegFormer/Mask2Former.
@@ -627,11 +613,6 @@ pipeline images locales sélectionne les fichiers fournis par l'utilisateur et
 peut recaler la reconstruction sur une trajectoire GPS au format GPX.
 
 ## 5. Notes et informations complémentaires
-
-### Mode Clean-GS adapté
-
-Ce mode est une adaptation de Clean-GS, pas son algorithme Pareto officiel.
-Voir [tools/libs/legacy/clean_gs](../libs/legacy/clean_gs/README.md).
 
 
 

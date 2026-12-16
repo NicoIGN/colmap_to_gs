@@ -70,7 +70,7 @@ printf '[slurm] Étape=%s bloc=%s\n' "$phase" "${SLURM_ARRAY_TASK_ID:-sans objet
 exec_status=0
 srun --unbuffered --export=ALL bash -c '
   set -euo pipefail
-  if [[ "$3" != merge || "${POSTPROCESS_CLEANER:-contextual}" == cleangs ]]; then
+  if [[ "$3" != merge ]]; then
     command -v nvidia-smi >/dev/null 2>&1 || {
       echo "[ERREUR] nvidia-smi introuvable ; GPU NVIDIA requis." >&2
       exit 1

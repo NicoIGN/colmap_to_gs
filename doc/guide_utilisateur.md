@@ -242,7 +242,6 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
   intervient après la découpe réussie de chaque dalle ; les dalles en échec restent reprenables.
   Après nettoyage, les intermédiaires supprimés ne permettent plus de reprendre ou de refaire
   la fusion : utiliser cette option seulement si les résultats finaux suffisent.
-- `POSTPROCESS_CLEANER` : `contextual` (filtres géométriques, défaut) ou `cleangs` (nettoyage du ciel par vues multiples, CUDA requis).
 - `POSTPROCESS_FILTER_MODE` : `diagnostic` (exporte les candidats rejetés sans les retirer), `apply` (les retire, défaut) ou `off`.
   Si `SFM_FILTER_DENSITY=true` et qu'il n'y a qu'un bloc, l'export Spirula utilise
   directement les points de `sparse_clean` pour la BBOX (sauf recalage LiDAR images,
@@ -296,8 +295,6 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
   masque commun aux images, avec ou sans segmentation.
 - **Filtrage et fusion des splats** :
   [tools/export](../tools/export/README.md).
-- **Nettoyage multivues du ciel** :
-  [tools/libs/legacy/clean_gs](../tools/libs/legacy/clean_gs/README.md).
 - **Installation de Spirula** :
   [install/spirula](../install/spirula/README.md).
 - **Visualisation locale** :

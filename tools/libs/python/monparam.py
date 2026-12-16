@@ -154,7 +154,7 @@ def phases_of(key):
         return ["split"]
     if key in {"EXPORT_SPLAT_NAME", "MERGE_STRENGTH"}:
         return ["export"]
-    if key.startswith(("POSTPROCESS_", "CLEANGS_")):
+    if key.startswith("POSTPROCESS_"):
         return ["postprocess"]
     if key.startswith("SLURM_"):
         return ["slurm"]
@@ -184,8 +184,6 @@ def backends_of(key):
         return ["spirula"]
     if key == "MASKS_ACCEPT_LICENSE":
         return ["spirula"]
-    if key.startswith("CLEANGS_") or key == "POSTPROCESS_CLEANER":
-        return ["cleangs"]
     return ["tous"]
 
 

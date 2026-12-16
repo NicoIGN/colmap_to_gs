@@ -71,11 +71,6 @@ SFM_SP_MATCHER="bruteforce"
 TRAIN_SP_WARP_SPHERICAL="true"
 
 # --- Propre à Panoramax : nettoyage des splats ---
-# Défaut : contextual. Valeurs : contextual|cleangs.
-# contextual = filtres géométriques ; cleangs = nettoyage ciel multivues (CUDA,
-# modèle et venv propres à Clean-GS).
-POSTPROCESS_CLEANER="contextual"
-
 # Défaut : diagnostic. Valeurs : diagnostic|apply|off.
 
 
@@ -89,22 +84,6 @@ POSTPROCESS_SHAPE_ISOLATION_FACTOR=""
 # Grand axe / médiane des grands axes voisins ; le dépassement seul ne retire
 # rien : il faut aussi une position périphérique et un faible support.
 POSTPROCESS_FILTER_SIZE_FACTOR="10"
-
-# --- Propre à Panoramax : nettoyage cleangs (ignoré si POSTPROCESS_CLEANER=contextual) ---
-# Défaut : "" (repli PYTHON_BIN). Commande/chemin du Python du venv Clean-GS,
-# affiché par bash tools/libs/legacy/clean_gs/install.sh.
-CLEANGS_PYTHON=""
-# Défaut : "". Dossier local du modèle de segmentation obligatoire si
-# POSTPROCESS_CLEANER=cleangs ; affiché par l'installateur Clean-GS.
-CLEANGS_MODEL=""
-# Défaut : diagnostic. Valeurs : diagnostic|apply.
-CLEANGS_MODE="diagnostic"
-# Défaut : 2. Entier > 0 : nombre minimal de vues ciel concordantes.
-CLEANGS_MIN_VIEWS="2"
-# Défaut : 0.9. Nombre dans ]0.5,1] : confiance minimale du label ciel.
-CLEANGS_SKY_CONFIDENCE="0.9"
-# Défaut : 0.2. Nombre dans [0,1[ : fraction maximale de splats supprimables.
-CLEANGS_MAX_REMOVAL_FRACTION="0.2"
 
 # --- Différentiel avec images_to_3dgs (config/defaults/*.default.sh) ---
 SFM_MASKS="off"

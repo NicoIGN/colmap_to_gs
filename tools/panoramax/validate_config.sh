@@ -155,20 +155,6 @@ validate_config() {
   [[ "$value" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
     awk -v x="$value" 'BEGIN { exit !(x > 0 && x <= 1) }' ||
     config_error "TRAIN_MASKS_MAX_FRACTION='$value' doit être dans ]0,1]."
-  config_choice POSTPROCESS_CLEANER "${POSTPROCESS_CLEANER:-contextual}" 'contextual|cleangs'
-  config_choice CLEANGS_MODE "${CLEANGS_MODE:-diagnostic}" 'diagnostic|apply'
-  config_positive_integer CLEANGS_MIN_VIEWS "${CLEANGS_MIN_VIEWS:-2}"
-  if [[ "${POSTPROCESS_CLEANER:-contextual}" == cleangs && -z "${CLEANGS_MODEL:-}" ]]; then
-    config_error "CLEANGS_MODEL doit désigner le modèle de segmentation local."
-  fi
-  value="${CLEANGS_SKY_CONFIDENCE:-0.9}"
-  [[ "$value" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
-    awk -v x="$value" 'BEGIN { exit !(x > 0.5 && x <= 1) }' ||
-    config_error "CLEANGS_SKY_CONFIDENCE='$value' doit être dans ]0.5,1]."
-  value="${CLEANGS_MAX_REMOVAL_FRACTION:-0.2}"
-  [[ "$value" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
-    awk -v x="$value" 'BEGIN { exit !(x >= 0 && x < 1) }' ||
-    config_error "CLEANGS_MAX_REMOVAL_FRACTION='$value' doit être dans [0,1[."
   if [[ "$train_backend" == spirula ]]; then
     value="${TRAIN_SP_SPLATS_PER_IMAGE:-}"
     [[ -z "$value" ]] || config_positive_integer TRAIN_SP_SPLATS_PER_IMAGE "$value"

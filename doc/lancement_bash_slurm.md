@@ -188,8 +188,7 @@ Pour refaire seulement le SfM sur Slurm, `--prepare-only` évite de soumettre
 les blocs et la fusion. Les dossiers de masques externes configurés sont
 réutilisés après validation, sans réserver de GPU pour leur génération.
 
-- Panoramax avec `POSTPROCESS_CLEANER=cleangs` : la fusion demande aussi un
-  GPU NVIDIA ; sinon la partition doit permettre la fusion sans GPU.
+- La fusion Panoramax ne demande pas de GPU : la partition doit le permettre.
 - Dépendances : une préparation en échec bloque l'entraînement ; un bloc
   en échec bloque la fusion. Les dépendances invalides entraînent l'annulation
   des jobs dépendants, sans attente indéfinie.
