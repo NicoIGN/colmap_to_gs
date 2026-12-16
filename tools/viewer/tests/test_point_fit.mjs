@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { fitDistanceToPoints } from "./html/viewer/point-fit.js";
+import { fitDistanceToPoints } from "../html/viewer/point-fit.js";
 
 const FORWARD = { x: 0, y: 1, z: 0 };
 const RIGHT = { x: 1, y: 0, z: 0 };

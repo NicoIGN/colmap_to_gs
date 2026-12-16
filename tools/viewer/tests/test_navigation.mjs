@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 
-const source = (await readFile(new URL("./html/viewer/navigation.js", import.meta.url), "utf8"))
+const source = (await readFile(new URL("../html/viewer/navigation.js", import.meta.url), "utf8"))
   .replace('import { northAxis, northScreenAngleDeg } from "./compass.js";', "")
   .replace('import * as THREE from "three";', `
     const THREE = {
@@ -120,7 +120,7 @@ test("defining vertical captures screen Y without moving the view and drives loc
 });
 
 test("the vertical button enables its option and held target-orbit buttons use it", async (t) => {
-  const appSource = await readFile(new URL("./html/app.js", import.meta.url), "utf8");
+  const appSource = await readFile(new URL("../html/app.js", import.meta.url), "utf8");
   const functions = [
     "getPrincipalAxisName", "getPrincipalAxis", "getPrincipalAxisLabel",
     "setPrincipalAxis", "updatePrincipalAxisHelp", "hexToColor",
@@ -376,7 +376,7 @@ test("selection zoom clamps to the canvas and ignores tiny or degenerate selecti
 });
 
 test("boussole : le nord est +Y projeté sur le plan horizontal, et l'aiguille suit l'écran", async () => {
-  const { northAxis, northScreenAngleDeg } = await import("./html/viewer/compass.js");
+  const { northAxis, northScreenAngleDeg } = await import("../html/viewer/compass.js");
   const north = northAxis({ x: 0, y: 0, z: 1 });
   assert.deepEqual(north, { x: 0, y: 1, z: 0 });
   // Axe principal incliné : le nord reste horizontal (perpendiculaire à l'axe).

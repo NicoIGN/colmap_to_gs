@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   readCityJson, isCityJsonText, epsgOfCityJson, splitRoofFacade, buildNearSplatGrid, dropNearTriangles,
-} from "./html/viewer/cityjson-geometry.js";
+} from "../html/viewer/cityjson-geometry.js";
 
 const CUBE_FACES = [
   [[0, 3, 2, 1]],

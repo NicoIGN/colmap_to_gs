@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { registerOverlayMaterial, setOverlayOcclusion } from "./html/viewer/overlay-depth.js";
+import { registerOverlayMaterial, setOverlayOcclusion } from "../html/viewer/overlay-depth.js";
 
 test("overlay materials follow their group's occlusion toggle", () => {
   setOverlayOcclusion("vectors", false);

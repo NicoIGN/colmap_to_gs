@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { findFarthestAxisDepth, findPivotAtPixel, findVertexAtPixel } from "./html/viewer/pivot.js";
+import { findFarthestAxisDepth, findPivotAtPixel, findVertexAtPixel } from "../html/viewer/pivot.js";
 
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const CAMERA = { matrix: IDENTITY, fov: 90, horizontalFov: false };

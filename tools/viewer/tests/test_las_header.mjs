@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const source = await readFile(new URL("./html/viewer/las-header.js", import.meta.url), "utf8");
+const source = await readFile(new URL("../html/viewer/las-header.js", import.meta.url), "utf8");
 const { parseLasHeader, decodePointRecord, classColor } = await import(
   `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`
 );

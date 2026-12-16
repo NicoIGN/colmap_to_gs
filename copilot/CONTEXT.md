@@ -82,7 +82,7 @@ Sans `numpy`, `scipy`, `plyfile`, `cv2`, `PIL`, `tqdm`, `pyproj` : les suites et
 - Les options d'opacité toits/façades et de masquage des façades proches des splats apparaissent uniquement tant qu'une couche CityJSON est chargée.
 - Déposer un dossier de splats charge ses scènes récursivement ; `metadata.json` est hérité du dossier parent le plus proche, avec priorité aux métadonnées propres au splat. La collecte conserve le Blob natif pour l'importeur.
 - L'analyse du dossier donne priorité aux formats `.splat`, `.sog` et `.ksplat`, même en présence de modèles COLMAP intermédiaires (grille). Un dossier COLMAP avec seulement des PLY reste importé comme COLMAP.
-- Tests Node (pas `unittest`) : `cd tools/viewer && node --test test_*.mjs`.
+- Tests Node (pas `unittest`) : `cd tools/viewer && node --test tests/test_*.mjs`.
 - Prérequis : `georef.js` importe `proj4` sans `package.json`. Installer `proj4` hors dépôt (`npm i --prefix /tmp/proj4mod proj4`), puis lier `tools/viewer/node_modules` vers `/tmp/proj4mod/node_modules` et supprimer le lien après les tests.
 - Syntaxe seule : `node --check html/viewer/colmap.js`.
 - Sparse COLMAP géoréférencé (ENU local) : posé dans le repère de la vue par `layerPlacement` + `createEnuFrame` (`app.js`, `colmap.js` `applyRootPlacement`), comme le LAZ. Ne pas le poser en identité : la grille Lambert-93 diverge de l'ENU (convergence ~0,48° à Paris, ~8 mm par mètre de l'origine GPX).

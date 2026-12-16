@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readGeojsonLayers } from "./html/viewer/geojson-geometry.js";
+import { readGeojsonLayers } from "../html/viewer/geojson-geometry.js";
 
 test("chaque point garde les propriétés de son entité", () => {
   const text = JSON.stringify({

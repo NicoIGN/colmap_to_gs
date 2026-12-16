@@ -31,7 +31,7 @@ globalThis.document = {
   createTextNode: (text) => ({ text }),
 };
 
-const { createLayerManager } = await import("./html/viewer/layers.js");
+const { createLayerManager } = await import("../html/viewer/layers.js");
 
 test("layer manager adds, toggles, and unregisters visibility controls", () => {
   const container = new Element();

@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const geometry = await readFile(new URL("./html/viewer/cityjson-geometry.js", import.meta.url), "utf8");
+const geometry = await readFile(new URL("../html/viewer/cityjson-geometry.js", import.meta.url), "utf8");
 const geometryUrl = `data:text/javascript;base64,${Buffer.from(geometry).toString("base64")}`;
-const source = (await readFile(new URL("./html/viewer/cityjson-layer.js", import.meta.url), "utf8"))
+const source = (await readFile(new URL("../html/viewer/cityjson-layer.js", import.meta.url), "utf8"))
   .replace('import * as pc from "playcanvas";', "const pc = globalThis.testCityPlayCanvas;")
   .replace('import { colmapBounds, getOverlayLayer } from "./colmap.js";',
     "const { colmapBounds, getOverlayLayer } = globalThis.testCityHelpers;")

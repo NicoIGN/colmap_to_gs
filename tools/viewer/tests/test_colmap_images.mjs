@@ -4,7 +4,7 @@ import {
   findImageFile,
   indexImageFiles,
   selectNearestImages,
-} from "./html/viewer/colmap-images.js";
+} from "../html/viewer/colmap-images.js";
 
 const file = (name, webkitRelativePath = "") => ({ name, webkitRelativePath });
 

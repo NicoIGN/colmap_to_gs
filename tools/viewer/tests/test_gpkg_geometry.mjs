@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   polylinesToSegments,
   readGpkgGeometry,
-} from "./html/viewer/gpkg-geometry.js";
+} from "../html/viewer/gpkg-geometry.js";
 
 // En-tête GeoPackage (GP, version 0, flags sans enveloppe, SRID 2154) + WKB little-endian.
 function gpkgBlob(wkbType, body) {

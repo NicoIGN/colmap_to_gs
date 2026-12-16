@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createProjectedFrame, layerPlacement, parseGeoref } from "./html/viewer/georef.js";
-import { frameAlignment, splatPlacement } from "./html/viewer/splat-alignment.js";
+import { createProjectedFrame, layerPlacement, parseGeoref } from "../html/viewer/georef.js";
+import { frameAlignment, splatPlacement } from "../html/viewer/splat-alignment.js";
 
 const SCENE_ORIGIN = [651652.2542795899, 6864123.4116957905, 78.5];
 
