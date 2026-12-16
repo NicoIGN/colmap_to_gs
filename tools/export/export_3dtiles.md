@@ -132,7 +132,7 @@ Un lanceur local est fourni, sans dépendance Python externe ni jeton Cesium ion
 bash tools/viewer/3dtiles/view.sh /chemin/vers/scene_tiles/tileset.json
 ```
 
-Il ouvre une page CesiumJS centrée sur le tileset (glisser-déposer de fichiers .geojson, en WGS84, pour les superposer), avec un fond OpenStreetMap
+Il ouvre une page CesiumJS centrée sur le tileset (glisser-déposer de fichiers .geojson pour les superposer ; WGS84 ou CRS EPSG du membre "crs", reprojeté en WGS84), avec un fond OpenStreetMap
 et un bouton pour revenir à la scène. `--port 8080` permet de changer de port ;
 `--no-open` désactive l'ouverture automatique du navigateur. Le serveur écoute
 uniquement sur `127.0.0.1` et s'arrête avec `Ctrl+C`.
