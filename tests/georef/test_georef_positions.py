@@ -201,16 +201,18 @@ class GeorefPositionsTest(unittest.TestCase):
         target[:15, :2] += [2.0, 0.0]
         sparse = self.root / "sparse"
         write_sparse(sparse, local)
-        errors = {}
+        errors, kept = {}, {}
         for align_method in ("consensus", "offset-mode"):
             output = self.root / f"georef_{align_method}"
             with contextlib.redirect_stdout(io.StringIO()):
-                run(sparse, output, self.write_positions(target), 2154, 3.0, mode="align", align_method=align_method)
-            centers = np.array([pycolmap.Reconstruction(str(output)).images[i + 1].projection_center()
-                                for i in range(60)])
-            errors[align_method] = float(np.median(np.linalg.norm(centers[15:, :2] - target[15:, :2], axis=1)))
+                run(sparse, output, self.write_positions(target), 2154, 0.5, mode="align", align_method=align_method)
+            aligned = pycolmap.Reconstruction(str(output))
+            kept[align_method] = len(aligned.images)
+            centers = np.array([aligned.images[i + 1].projection_center() for i in range(15, 60) if i + 1 in aligned.images])
+            errors[align_method] = float(np.median(np.linalg.norm(centers[:, :2] - target[15:, :2], axis=1)))
         self.assertLess(errors["offset-mode"], 0.05)
-        self.assertGreater(errors["consensus"], 0.3)
+        self.assertEqual(kept["offset-mode"], 60)
+        self.assertEqual(kept["consensus"], 45)
 
     def test_check_accepts_sfm_on_positions_without_writing(self):
         sparse = self.root / "sparse"
@@ -411,7 +413,7 @@ class GeorefPositionsTest(unittest.TestCase):
         bad = self.target.copy()
         bad[0] += [200, 0, 0]
         with contextlib.redirect_stdout(io.StringIO()):
-            run(sparse, output, self.write_positions(bad), 2154, 20.0, mode="align")
+            run(sparse, output, self.write_positions(bad), 2154, 20.0, mode="align", align_method="consensus")
         stats = json.loads((output / "georef_stats.json").read_text())
         self.assertEqual(stats["outlier_images"], ["p0.jpg"])
         self.assertEqual(stats["inlier_count"], len(self.local) - 1)
