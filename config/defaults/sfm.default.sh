@@ -104,7 +104,7 @@ SFM_CAMERA_SPLIT_MIN_IMAGES=50
 # >= SFM_PARTIAL_MIN_FRACTION du total ; un bloc et un géoréférencement par modèle.
 # Exige un mode de géoréférencement (GPX, positions ou EXIF) ; sinon modèle unique.
 SFM_PARTIAL_MIN_FRACTION=0.05
-SFM_PARTIAL_MIN_IMAGES=30
+SFM_PARTIAL_MIN_IMAGES=10
 # SFM_CAMERA_MODEL non défini : détection automatique (360° -> equirectangular, sinon opencv).
 # Le définir explicitement force le modèle.
 # Valeurs : true | false.
