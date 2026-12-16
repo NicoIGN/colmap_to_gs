@@ -188,7 +188,10 @@ class GeorefPositionsTest(unittest.TestCase):
             run(sparse, output, self.write_positions(target), 2154, 0.5, mode="align")
         report = json.loads((output / "georef_stats.json").read_text())
         self.assertEqual(report["inlier_count"], 30)
+        self.assertEqual(report["distinct_position_count"], 31)
+        self.assertEqual(len(report["duplicate_images"]), 59)
         self.assertLess(report["rmse_m"], 0.05)
+        self.assertEqual(len(pycolmap.Reconstruction(str(output)).images), 30)
 
     def test_check_accepts_sfm_on_positions_without_writing(self):
         sparse = self.root / "sparse"
