@@ -11,6 +11,8 @@
       padding: 12px; background: #222e; color: white; font: 14px sans-serif; border-radius: 6px; }
     #status { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 8px; }
     button { margin-right: 8px; }
+    #drop { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+      background: #0008; color: white; font: 20px sans-serif; border: 3px dashed #fff8; pointer-events: none; }
   </style>
 </head>
 <body>
@@ -19,7 +21,12 @@
     <div id="status">Chargement de CesiumJS…</div>
     <button id="center" disabled>Recentrer</button>
     <label><input id="bounds" type="checkbox"> Limites des tuiles</label>
+    <div style="margin-top:8px">
+      <button id="clearGeojson" disabled>Effacer les GeoJSON</button>
+      <span id="geojsonInfo">Glisser-déposer un .geojson</span>
+    </div>
   </div>
+  <div id="drop">Déposer un fichier GeoJSON</div>
   <script>
     window.CESIUM_BASE_URL = "https://cdn.jsdelivr.net/npm/cesium@1.147.0/Build/Cesium/";
   </script>
@@ -69,6 +76,59 @@
         viewer.scene.primitives.add(tileset);
         document.getElementById("bounds").addEventListener("change", (event) => {
           tileset.debugShowBoundingVolume = event.target.checked;
+        });
+        const geojsonInfo = document.getElementById("geojsonInfo");
+        const clearGeojson = document.getElementById("clearGeojson");
+        const drop = document.getElementById("drop");
+        const refreshGeojson = () => {
+          const count = viewer.dataSources.length;
+          clearGeojson.disabled = count === 0;
+          geojsonInfo.textContent = count ? `${count} GeoJSON` : "Glisser-déposer un .geojson";
+        };
+        const loadGeojson = async (file) => {
+          const data = JSON.parse(await file.text());
+          const source = await Cesium.GeoJsonDataSource.load(data, {
+            stroke: Cesium.Color.CYAN,
+            fill: Cesium.Color.CYAN.withAlpha(0.3),
+            strokeWidth: 3,
+            markerColor: Cesium.Color.CYAN,
+            markerSize: 24,
+            clampToGround: false,
+          });
+          source.name = file.name;
+          await viewer.dataSources.add(source);
+        };
+        let depth = 0;
+        window.addEventListener("dragenter", (event) => {
+          event.preventDefault();
+          depth++;
+          drop.style.display = "flex";
+        });
+        window.addEventListener("dragover", (event) => event.preventDefault());
+        window.addEventListener("dragleave", (event) => {
+          event.preventDefault();
+          depth = Math.max(0, depth - 1);
+          if (!depth) drop.style.display = "none";
+        });
+        window.addEventListener("drop", async (event) => {
+          event.preventDefault();
+          depth = 0;
+          drop.style.display = "none";
+          for (const file of event.dataTransfer?.files ?? []) {
+            try {
+              if (!/\.(geo)?json$/i.test(file.name)) throw new Error(`${file.name} : seuls les .geojson/.json sont acceptés.`);
+              await loadGeojson(file);
+              status.textContent = `${file.name} chargé.`;
+              status.style.color = "";
+            } catch (error) {
+              reportError(new Error(`GeoJSON ${file.name} : ${error.message || error}`));
+            }
+          }
+          refreshGeojson();
+        });
+        clearGeojson.addEventListener("click", () => {
+          viewer.dataSources.removeAll();
+          refreshGeojson();
         });
         const center = document.getElementById("center");
         center.disabled = false;
