@@ -84,6 +84,9 @@
         const tileset = await Cesium.Cesium3DTileset.fromUrl(config.tilesetUrl);
         tileset.cullRequestsWhileMoving = false;
         tileset.maximumScreenSpaceError = 4;
+        // Borne la mémoire GPU/JS des tuiles de splats (sinon « Array buffer allocation failed »).
+        tileset.cacheBytes = 512 * 1024 ** 2;
+        tileset.maximumCacheOverflowBytes = 512 * 1024 ** 2;
         tileset.tileFailed.addEventListener((event) => {
           reportError(new Error(`${event.message}\n${event.url}`));
         });
@@ -105,7 +108,7 @@
             if (entity.billboard) {
               entity.billboard = undefined;
               entity.label = undefined;
-              entity.ellipsoid = new Cesium.EllipsoidGraphics({ radii: new Cesium.Cartesian3(radius, radius, radius), material: color });
+              entity.ellipsoid = new Cesium.EllipsoidGraphics({ radii: new Cesium.Cartesian3(radius, radius, radius), material: color, stackPartitions: 12, slicePartitions: 12 });
             }
             if (entity.ellipsoid) {
               entity.ellipsoid.radii = new Cesium.Cartesian3(radius, radius, radius);
