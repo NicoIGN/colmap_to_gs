@@ -278,8 +278,6 @@ function refreshUI() {
       // Ces éléments sont gérés par colmapLayer.refreshUI()
       if (
         element.id === "togglePanel" ||
-        element.id === "fileInput" ||
-        element.id === "colmapFolderInput" ||
         element.id === "colmapPointSize" ||
         element.id === "colmapCameraSize" ||
         element.id === "cityRoofOpacity" ||
@@ -292,7 +290,6 @@ function refreshUI() {
       element.disabled = blocked;
     });
 
-  $("fileInput").disabled = !app || disposed;
   $("defineVertical").disabled = !canDefineVertical();
   for (const id of COLLISION_CONTROL_IDS) {
     const element = $(id);
@@ -995,7 +992,6 @@ async function loadSceneInternal(source, name, { append = false } = {}) {
 
     if (!disposed) {
       progress.hide();
-      $("fileInput").value = "";
       refreshUI();
     }
   }
@@ -1034,13 +1030,11 @@ async function loadFile(file) {
   if (!file) return;
   if (!canStartLoad()) {
     setStatus("Impossible d’ouvrir un fichier pendant le chargement ou l’export.", true);
-    $("fileInput").value = "";
     return;
   }
 
   if (!isSupportedSceneName(file.name)) {
     setStatus("Formats acceptés : .sog, .ply, .splat ou .ksplat.", true);
-    $("fileInput").value = "";
     return;
   }
 
@@ -1947,10 +1941,6 @@ function installUI() {
       }
     });
   }
-
-  $("fileInput").addEventListener("change", (event) => {
-    void loadFile(event.target.files?.[0]);
-  });
 
   $("gifStart").addEventListener("click", () => {
     gifRecorder.start(sceneReady);
