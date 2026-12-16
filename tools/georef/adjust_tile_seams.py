@@ -2,7 +2,8 @@
 """Post-traitement du mode GRID : raccorde des dalles géoréférencées voisines par moindres carrés.
 
 Entrées : le dossier des splats d'un GRID (`<dalle>.splat` et `<dalle>.metadata.json`) et le dossier colmap
-rapatrié (`<dalle>/{cameras,images,points3D}.bin`, éventuellement dans des sous-dossiers de blocs).
+rapatrié (`<dalle>/{cameras,images,points3D}.bin`, ou `<dalle>_model_N/` pour une dalle à plusieurs modèles SfM,
+éventuellement en sous-dossiers de blocs ; toutes les images d'une dalle servent à la même correction).
 Une image présente dans plusieurs dalles (marge de calcul) a une pose par dalle : l'écart entre ces poses mesure
 le défaut de raccord. Chaque dalle reçoit une transformation (translation, ou translation + lacet + échelle) qui
 minimise ces écarts sur l'ensemble des dalles, avec un terme faible vers la position géoréférencée d'origine.
@@ -45,7 +46,9 @@ def load_tiles(splat_dir, colmap_dir, epsg):
         reference = metadata.get("output_reference")
         if not isinstance(reference, dict):
             raise ValueError(f"{metadata_path.name} : bloc output_reference absent")
-        models = [path.parent for path in sorted((Path(colmap_dir) / splat.stem).rglob("images.bin"))]
+        # Une dalle à plusieurs modèles SfM : <dalle>/ ou <dalle>_model_N/, chacun éventuellement en blocs.
+        roots = [Path(colmap_dir) / splat.stem, *sorted(Path(colmap_dir).glob(f"{splat.stem}_model_*"))]
+        models = [path.parent for root in roots for path in sorted(root.rglob("images.bin"))]
         if not models:
             print(f"[AVERTISSEMENT] {splat.stem} : aucun sparse dans {colmap_dir}, dalle laissée telle quelle.",
                   flush=True)

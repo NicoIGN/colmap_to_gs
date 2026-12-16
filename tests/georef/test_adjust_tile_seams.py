@@ -75,6 +75,15 @@ class AdjustTileSeamsTest(unittest.TestCase):
         metadata = json.loads((self.root / "out/b.metadata.json").read_text())
         self.assertEqual(metadata["seam_adjustment"]["neighbors"], ["a"])
 
+    def test_tile_with_several_sfm_models_uses_all_of_them(self):
+        shutil.rmtree(self.colmap / "b")
+        part = self.track[10:] + self.shift
+        write_sparse(self.colmap / "b_model_0", part[:5], 10)
+        write_sparse(self.colmap / "b_model_1", part[5:], 15)
+        report = self.run_tool(anchor=1e-4)
+        self.assertEqual(report["pairs"]["a|b"]["shared_images"], 10)
+        self.assertLess(report["pairs"]["a|b"]["after"]["median_xy_m"], 0.01)
+
     def test_isolated_tiles_are_refused(self):
         with self.assertRaises(ValueError):
             tool.run(self.splats, self.colmap, self.root / "out", 2154, min_shared=50)
