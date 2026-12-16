@@ -229,11 +229,6 @@ export function createSceneTools({
       state.ready && georef && track?.pointsWorld.length >= 2
     );
 
-    if ($("gpxInput")) {
-      $("gpxInput").disabled =
-        state.blocked || !state.ready || !georef;
-    }
-
     for (const id of [
       "gpsFollowEnabled",
       "gpsAutoEnabled",
@@ -1106,16 +1101,6 @@ export function createSceneTools({
         requestCapture();
       }
     }
-
-  listen($("gpxInput"), "change", async (event) => {
-    const file = event.target.files?.[0];
-
-    try {
-      if (file) await importFile(file);
-    } finally {
-      event.target.value = "";
-    }
-  });
 
   listen($("gpsReverse"), "change", () => {
     trackReversed = Boolean($("gpsReverse").checked);
