@@ -18,6 +18,7 @@ import sys
 import tempfile
 
 import numpy as np
+from pyproj import Geod
 import pycolmap
 from PIL import Image
 from scipy.spatial.transform import Rotation
@@ -738,9 +739,35 @@ def estimate_time_offset(names, local, target, fit, use_altitude=True, sampled=N
     return round(best, 2), reference, best_cost
 
 
+def write_debug_geojson(directory, names, sfm, gps, residuals, status, origin):
+    """Écrit gps.geojson (positions GPS après décalage temporel), sfm.geojson (centres recalés, toutes images)
+    et links.geojson (segment GPS -> SfM) en WGS84, avec statut inlier/outlier/doublon et résidu."""
+    geod = Geod(ellps="GRS80")
+    lat0, lon0 = origin[0], origin[1]
+
+    def lonlat(point):
+        lon, lat, _ = geod.fwd(lon0, lat0, math.degrees(math.atan2(point[0], point[1])), math.hypot(point[0], point[1]))
+        return [round(lon, 8), round(lat, 8)]
+
+    layers = {"gps": [], "sfm": [], "links": []}
+    for name, a, b, residual, state in zip(names, gps, sfm, residuals, status):
+        number = re.findall(r"\d+", Path(name).stem)
+        props = {"name": name, "frame": int(number[-1]) if number else None, "status": str(state),
+                 "residual_m": round(float(residual), 3), "dz_m": round(float(b[2] - a[2]), 3)}
+        layers["gps"].append({"type": "Feature", "properties": props, "geometry": {"type": "Point", "coordinates": lonlat(a)}})
+        layers["sfm"].append({"type": "Feature", "properties": props, "geometry": {"type": "Point", "coordinates": lonlat(b)}})
+        layers["links"].append({"type": "Feature", "properties": props,
+                                "geometry": {"type": "LineString", "coordinates": [lonlat(a), lonlat(b)]}})
+    directory.mkdir(parents=True, exist_ok=True)
+    for layer, features in layers.items():
+        (directory / f"{layer}.geojson").write_text(
+            json.dumps({"type": "FeatureCollection", "features": features}, allow_nan=False) + "\n")
+    print(f"[GPS] GeoJSON de diagnostic écrits dans {directory}", flush=True)
+
+
 def run_positions(sparse, output, positions_path, epsg, max_error, mode="check", sparse_origin="positions",
                   max_shift=0.5, vertical_method="fit", colmap_bin="colmap", image_dir=None, time_offset=False,
-                  use_altitude=True):
+                  use_altitude=True, debug_geojson=None):
     origin = read_header_origin(positions_path)
     if origin is None:
         raise ValueError(f"En-tête origin_lat/origin_lon/origin_alt absent : {positions_path}")
@@ -828,6 +855,9 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
     if mode in ("check", "fallback") and not fallback_applied and shift >= max_shift:
         raise ValueError(f"SfM décalé de {shift:.2f} m par rapport aux positions (≥ {max_shift} m) : "
                          "passer GEOREF_POSITIONS_MODE=align pour recaler.")
+    if debug_geojson is not None:
+        status = np.where(~sampled, "doublon", np.where(inliers, "inlier", "outlier"))
+        write_debug_geojson(Path(debug_geojson), names, apply_sim(local, sim), target, residuals, status, origin)
     if mode == "align" or fallback_applied:
         sim_model = (sim[0], sim[1], sim[2] + sim[0] * sim[1] @ offset)
         model.transform(pycolmap.Sim3d(sim_model[0], pycolmap.Rotation3d(sim_model[1]), sim_model[2]))
@@ -912,6 +942,8 @@ def main():
     parser.add_argument("--use-altitude", choices=("true", "false"), default="true",
                         help="--positions : false évalue consensus, décalage temporel, inliers et RMS en horizontal "
                              "seulement (l'altitude GPS reste utilisée pour la translation verticale du recalage)")
+    parser.add_argument("--debug-geojson", type=Path,
+                        help="--positions : dossier où écrire gps/sfm/links.geojson (diagnostic, WGS84)")
     parser.add_argument("--projection", type=Path,
                         help="EXIF : projection équirectangulaire ; sans ce fichier, les images sont traitées en perspective.")
     parser.add_argument("--images", type=Path, help="EXIF : dossier des images, requis sans --projection.")
@@ -925,7 +957,7 @@ def main():
                 parser.error(f"--output requis en mode {args.mode}.")
             run_positions(args.sparse, args.output, args.positions, args.epsg, args.max_error, args.mode,
                           args.sparse_origin, args.max_shift, args.vertical_method, args.colmap_bin, args.images,
-                          args.time_offset == "true", args.use_altitude == "true")
+                          args.time_offset == "true", args.use_altitude == "true", args.debug_geojson)
             return
         if args.output is None:
             parser.error("--output requis sans --positions")
