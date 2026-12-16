@@ -739,6 +739,26 @@ def estimate_time_offset(names, local, target, fit, use_altitude=True, sampled=N
     return round(best, 2), reference, best_cost
 
 
+ALIGN_METHODS = ("consensus", "offset-mode")
+COARSE_ERROR = 3.0
+MODE_BANDWIDTH = 0.5
+
+
+def mode_shift(vectors):
+    """Mode (mean-shift gaussien, largeur MODE_BANDWIDTH) des écarts GPS - SfM : la translation que la majorité soutient."""
+    center = np.median(vectors, axis=0)
+    for _ in range(200):
+        weights = np.exp(-0.5 * (np.linalg.norm(vectors - center, axis=1) / MODE_BANDWIDTH) ** 2)
+        if weights.sum() <= 0:
+            break
+        moved = (weights[:, None] * vectors).sum(axis=0) / weights.sum()
+        done = np.linalg.norm(moved - center) < 1e-4
+        center = moved
+        if done:
+            break
+    return center
+
+
 def write_debug_geojson(directory, names, sfm, gps, residuals, status, origin):
     """Écrit gps.geojson (positions GPS après décalage temporel), sfm.geojson (centres recalés, toutes images)
     et links.geojson (segment GPS -> SfM) en WGS84, avec statut inlier/outlier/doublon et résidu."""
@@ -767,7 +787,7 @@ def write_debug_geojson(directory, names, sfm, gps, residuals, status, origin):
 
 def run_positions(sparse, output, positions_path, epsg, max_error, mode="check", sparse_origin="positions",
                   max_shift=0.5, vertical_method="fit", colmap_bin="colmap", image_dir=None, time_offset=False,
-                  use_altitude=True, debug_geojson=None):
+                  use_altitude=True, debug_geojson=None, align_method="offset-mode"):
     origin = read_header_origin(positions_path)
     if origin is None:
         raise ValueError(f"En-tête origin_lat/origin_lon/origin_alt absent : {positions_path}")
@@ -823,14 +843,27 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
                   flush=True)
     num_iterations = min(5000, max(500, len(names) * 2))
     sample = np.flatnonzero(sampled)
-    sample_consensus = ransac_inliers(local[sample], target[sample], fit, max_error, num_iterations, use_altitude)
+    # mode : recalage grossier à seuil large (rotation, échelle, pente), la translation vient du mode des écarts.
+    coarse_error = max(max_error, COARSE_ERROR) if align_method == "offset-mode" else max_error
+    sample_consensus = ransac_inliers(local[sample], target[sample], fit, coarse_error, num_iterations, use_altitude)
     minimum = max(MIN_INLIERS, MIN_INLIER_RATIO * len(sample))
     if int(sample_consensus.sum()) < minimum:
-        raise ValueError(f"Recalage incohérent : {int(sample_consensus.sum())} position(s) distincte(s) sous {max_error} m "
+        raise ValueError(f"Recalage incohérent : {int(sample_consensus.sum())} position(s) distincte(s) sous {coarse_error} m "
                          f"sur {len(sample)} (minimum {minimum:.0f} requises).")
     consensus = np.zeros(len(names), dtype=bool)
     consensus[sample[sample_consensus]] = True
     sim = fit(local[consensus], target[consensus])
+    mode_offset = np.zeros(3)
+    if align_method == "offset-mode":
+        # Rotation et échelle sont réajustées sur les positions proches du mode, puis la translation est le mode lui-même.
+        for _ in range(3):
+            mode_offset = mode_shift(target[sampled] - apply_sim(local[sampled], sim))
+            near = sampled & (np.linalg.norm(target - apply_sim(local, sim) - mode_offset, axis=1) <= 2 * MODE_BANDWIDTH)
+            if near.sum() < MIN_INLIERS:
+                break
+            sim = fit(local[near], target[near])
+        mode_offset = mode_shift(target[sampled] - apply_sim(local[sampled], sim))
+        sim = (sim[0], sim[1], sim[2] + mode_offset)
     report_check = {}
     if alignment == "sim3":
         gap, tilt = method_gap(local[consensus], sim, fit_vertical_sim(local[consensus], target[consensus]))
@@ -883,6 +916,7 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
               "position_count": len(names), "distinct_position_count": int(sampled.sum()),
               "inlier_count": int(inliers.sum()), "outlier_images": outliers, "duplicate_images": duplicates,
               "rmse_m": rmse, "max_error_m": maximum, "shift_m": shift, "vertical_method": vertical_method,
+              "align_method": align_method, "mode_offset_m": [float(v) for v in mode_offset],
               "time_offset_frames": frame_offset, "use_altitude": use_altitude,
               "output_reference": ref, **report_check}
     (output / "georef_stats.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
@@ -942,6 +976,9 @@ def main():
     parser.add_argument("--use-altitude", choices=("true", "false"), default="true",
                         help="--positions : false évalue consensus, décalage temporel, inliers et RMS en horizontal "
                              "seulement (l'altitude GPS reste utilisée pour la translation verticale du recalage)")
+    parser.add_argument("--align-method", choices=ALIGN_METHODS, default="offset-mode",
+                        help="--positions : consensus = translation moyenne des inliers du RANSAC (seuil --max-error) ; "
+                             "offset-mode = rotation/échelle sur un consensus large (3 m), translation = mode des écarts GPS - SfM")
     parser.add_argument("--debug-geojson", type=Path,
                         help="--positions : dossier où écrire gps/sfm/links.geojson (diagnostic, WGS84)")
     parser.add_argument("--projection", type=Path,
@@ -957,7 +994,7 @@ def main():
                 parser.error(f"--output requis en mode {args.mode}.")
             run_positions(args.sparse, args.output, args.positions, args.epsg, args.max_error, args.mode,
                           args.sparse_origin, args.max_shift, args.vertical_method, args.colmap_bin, args.images,
-                          args.time_offset == "true", args.use_altitude == "true", args.debug_geojson)
+                          args.time_offset == "true", args.use_altitude == "true", args.debug_geojson, args.align_method)
             return
         if args.output is None:
             parser.error("--output requis sans --positions")

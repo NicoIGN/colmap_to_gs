@@ -57,6 +57,10 @@ GEOREF_POSITIONS_TIME_OFFSET="${GEOREF_POSITIONS_TIME_OFFSET:-true}"
 # Valeurs : true | false. false évalue le consensus, le décalage temporel, les inliers et le RMS en horizontal seulement
 # (l'altitude GPS, peu fiable, n'écarte alors plus d'image ; elle sert encore à la translation verticale).
 GEOREF_POSITIONS_USE_ALTITUDE="${GEOREF_POSITIONS_USE_ALTITUDE:-true}"
+# Valeurs : offset-mode | consensus. Méthode de recalage sur les positions (le GPS dérive par endroits, le SfM est plus cohérent).
+# offset-mode (défaut) : rotation/échelle/pente sur un consensus large (3 m), translation = mode des écarts GPS - SfM.
+# consensus : translation = moyenne des inliers du RANSAC sous GEOREF_POSITIONS_MAX_ERROR (ancien comportement).
+GEOREF_ALIGN_METHOD="${GEOREF_ALIGN_METHOD:-offset-mode}"
 # false : bloquer si ambigu ou erreur normalisée > 0.08.
 # true : continuer APRÈS contrôle visuel des rapports et acceptation explicite.
 # Toute solution reste approximative et doit être contrôlée sur la trace.

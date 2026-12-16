@@ -150,7 +150,8 @@ class GeorefPositionsTest(unittest.TestCase):
         for use_altitude in (True, False):
             output = self.root / f"georef_{use_altitude}"
             with contextlib.redirect_stdout(io.StringIO()):
-                run(sparse, output, positions, 2154, 1.0, mode="align", use_altitude=use_altitude)
+                run(sparse, output, positions, 2154, 1.0, mode="align", use_altitude=use_altitude,
+                    align_method="consensus")
             report[use_altitude] = json.loads((output / "georef_stats.json").read_text())
         self.assertEqual(report[True]["inlier_count"], 24)
         self.assertEqual(report[False]["inlier_count"], 30)
@@ -185,13 +186,31 @@ class GeorefPositionsTest(unittest.TestCase):
         write_sparse(sparse, local)
         output = self.root / "georef"
         with contextlib.redirect_stdout(io.StringIO()):
-            run(sparse, output, self.write_positions(target), 2154, 0.5, mode="align")
+            run(sparse, output, self.write_positions(target), 2154, 0.5, mode="align", align_method="consensus")
         report = json.loads((output / "georef_stats.json").read_text())
         self.assertEqual(report["inlier_count"], 30)
         self.assertEqual(report["distinct_position_count"], 31)
         self.assertEqual(len(report["duplicate_images"]), 59)
         self.assertLess(report["rmse_m"], 0.05)
         self.assertEqual(len(pycolmap.Reconstruction(str(output)).images), 30)
+
+    def test_offset_mode_anchors_on_majority_offset_despite_one_sided_drift(self):
+        angle = np.arange(60) / 8
+        local = np.stack([30 * np.cos(angle), 30 * np.sin(angle), 0.1 * angle], axis=1)
+        target = local + [1000, 2000, 50]
+        target[:15, :2] += [2.0, 0.0]
+        sparse = self.root / "sparse"
+        write_sparse(sparse, local)
+        errors = {}
+        for align_method in ("consensus", "offset-mode"):
+            output = self.root / f"georef_{align_method}"
+            with contextlib.redirect_stdout(io.StringIO()):
+                run(sparse, output, self.write_positions(target), 2154, 3.0, mode="align", align_method=align_method)
+            centers = np.array([pycolmap.Reconstruction(str(output)).images[i + 1].projection_center()
+                                for i in range(60)])
+            errors[align_method] = float(np.median(np.linalg.norm(centers[15:, :2] - target[15:, :2], axis=1)))
+        self.assertLess(errors["offset-mode"], 0.05)
+        self.assertGreater(errors["consensus"], 0.3)
 
     def test_check_accepts_sfm_on_positions_without_writing(self):
         sparse = self.root / "sparse"

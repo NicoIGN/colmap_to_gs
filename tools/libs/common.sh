@@ -220,6 +220,7 @@ load_config() {
   config_choice GEOREF_POSITIONS_MODE "$GEOREF_POSITIONS_MODE" 'check|fallback|align'
   config_choice GEOREF_POSITIONS_TIME_OFFSET "$GEOREF_POSITIONS_TIME_OFFSET" 'true|false'
   config_choice GEOREF_POSITIONS_USE_ALTITUDE "$GEOREF_POSITIONS_USE_ALTITUDE" 'true|false'
+  config_choice GEOREF_ALIGN_METHOD "$GEOREF_ALIGN_METHOD" 'offset-mode|consensus'
   config_choice GEOREF_VERTICAL_METHOD "$GEOREF_VERTICAL_METHOD" 'fit|tilt|manhattan-world|image-orientation'
   awk -v x="$GEOREF_POSITIONS_MAX_ERROR" 'BEGIN { exit !(x ~ /^[0-9]+([.][0-9]+)?$/ && x + 0 > 0) }' ||
     config_error "GEOREF_POSITIONS_MAX_ERROR='$GEOREF_POSITIONS_MAX_ERROR' doit être un nombre strictement positif (mètres)."
