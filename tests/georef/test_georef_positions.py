@@ -175,6 +175,21 @@ class GeorefPositionsTest(unittest.TestCase):
         self.assertGreater(errors["fit"], 3.0)
         self.assertLess(errors["tilt"], 0.1)
 
+    def test_stop_with_bad_gps_counts_once_in_consensus(self):
+        angle = np.arange(30) / 5
+        moving = np.stack([30 * np.cos(angle), 30 * np.sin(angle), 0.1 * angle], axis=1)
+        local = np.vstack([moving, np.tile(moving[-1], (60, 1))])
+        target = local + [1000, 2000, 50]
+        target[30:, :2] += [3.0, 0.0]
+        sparse = self.root / "sparse"
+        write_sparse(sparse, local)
+        output = self.root / "georef"
+        with contextlib.redirect_stdout(io.StringIO()):
+            run(sparse, output, self.write_positions(target), 2154, 0.5, mode="align")
+        report = json.loads((output / "georef_stats.json").read_text())
+        self.assertEqual(report["inlier_count"], 30)
+        self.assertLess(report["rmse_m"], 0.05)
+
     def test_check_accepts_sfm_on_positions_without_writing(self):
         sparse = self.root / "sparse"
         write_sparse(sparse, self.target)

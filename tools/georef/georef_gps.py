@@ -369,6 +369,8 @@ MAX_PAIR_SCALE_DEVIATION = 0.02
 MIN_INLIERS = 4
 MIN_INLIER_RATIO = 0.5
 RANSAC_ITERATIONS = 200
+# Rayon (m) sous lequel des positions GPS comptent pour une seule dans le recalage (véhicule à l'arrêt).
+STATIONARY_RADIUS = 0.25
 
 
 def method_gap(local, free_sim, vertical_sim):
@@ -382,6 +384,16 @@ def position_error(moved, target, use_altitude=True):
     """Erreur (m) par position ; sans altitude, seule la composante horizontale compte."""
     delta = moved - target
     return np.linalg.norm(delta if use_altitude else delta[:, :2], axis=1)
+
+
+def representatives(target, radius=STATIONARY_RADIUS):
+    """Indices d'une image par groupe de positions à moins de `radius` mètres : un arrêt de 200 images
+    ne pèse qu'une position dans le recalage et le consensus."""
+    kept = []
+    for index in range(len(target)):
+        if not kept or np.min(np.linalg.norm(target[kept] - target[index], axis=1)) > radius:
+            kept.append(index)
+    return np.array(kept)
 
 
 def ransac_inliers(local, target, fit, threshold, num_iterations, use_altitude=True):
@@ -649,7 +661,7 @@ def shift_positions(runs, target, offset):
     return shifted, inside
 
 
-def estimate_time_offset(names, local, target, fit, use_altitude=True):
+def estimate_time_offset(names, local, target, fit, use_altitude=True, sampled=None):
     """Décalage (images) entre GPS et images minimisant le RMS tronqué du recalage ; 0 si le gain est insuffisant.
 
     Renvoie (décalage, RMS sans décalage, RMS avec décalage).
@@ -658,6 +670,8 @@ def estimate_time_offset(names, local, target, fit, use_altitude=True):
 
     def cost(offset):
         shifted, inside = shift_positions(runs, target, offset)
+        if sampled is not None:
+            inside = inside & sampled
         try:
             sim = fit(local[inside], shifted[inside])
         except (ValueError, np.linalg.LinAlgError):
@@ -723,9 +737,11 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
             if singular[0] <= 0 or singular[1] < singular[0] * 1e-6:
                 raise ValueError("Trajectoire des positions ou du SfM quasi rectiligne : recalage ambigu.")
         fit = robust_sim3
+    sampled = np.zeros(len(names), dtype=bool)
+    sampled[representatives(target)] = True
     frame_offset = 0.0
     if time_offset:
-        frame_offset, rms_before, rms_after = estimate_time_offset(names, local, target, fit, use_altitude)
+        frame_offset, rms_before, rms_after = estimate_time_offset(names, local, target, fit, use_altitude, sampled)
         if frame_offset:
             target = shift_positions(frame_runs(names), target, frame_offset)[0]
             print(f"[GPS] Décalage temporel GPS/images : {frame_offset:+.1f} image(s) appliqué "
@@ -734,10 +750,14 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
             print("[GPS] Décalage temporel GPS/images : aucun (gain insuffisant ou séquences non numérotées).",
                   flush=True)
     num_iterations = min(5000, max(500, len(names) * 2))
-    consensus = ransac_inliers(local, target, fit, max_error, num_iterations, use_altitude)
-    if int(consensus.sum()) < max(MIN_INLIERS, MIN_INLIER_RATIO * len(names)):
-        raise ValueError(f"Recalage incohérent : {int(consensus.sum())} image(s) sous {max_error} m "
-                         f"sur {len(names)} (minimum {max(MIN_INLIERS, MIN_INLIER_RATIO * len(names)):.0f} requises).")
+    sample = np.flatnonzero(sampled)
+    sample_consensus = ransac_inliers(local[sample], target[sample], fit, max_error, num_iterations, use_altitude)
+    minimum = max(MIN_INLIERS, MIN_INLIER_RATIO * len(sample))
+    if int(sample_consensus.sum()) < minimum:
+        raise ValueError(f"Recalage incohérent : {int(sample_consensus.sum())} position(s) distincte(s) sous {max_error} m "
+                         f"sur {len(sample)} (minimum {minimum:.0f} requises).")
+    consensus = np.zeros(len(names), dtype=bool)
+    consensus[sample[sample_consensus]] = True
     sim = fit(local[consensus], target[consensus])
     report_check = {}
     if alignment == "sim3":
