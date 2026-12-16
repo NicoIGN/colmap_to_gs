@@ -51,6 +51,7 @@ Il contient `fiona` (requis par `tools/georef/georef_colmap_from_gpx.py`) mais p
 Paquets utilisés par les tests et le pipeline :
 - Tests images/Spirula : `pillow numpy opencv-python-headless tqdm scipy plyfile`
 - Lidar / panoramax : `pyproj laspy lazrs` (`tools/lidar/requirements.txt`, `tools/panoramax/requirements.txt`)
+- Tests `tests/lidar/*` et `test_lidar_colmap_is_partition_source_and_cleanup_is_after_merge` (`tests/libs/test_pipeline.py`) : `laspy` et `lazrs` sont requis (absents du venv gsplat) ; sans eux, échec `No module named 'laspy'`, ce n'est pas un bug du code : `pip install laspy lazrs`.
 - HLOC / COLMAP : `pycolmap>=4.2` (`tools/lidar/requirements-colmap.txt`)
 
 Sans `numpy`, `scipy`, `plyfile`, `cv2`, `PIL`, `tqdm`, `pyproj` : les suites et scripts échouent avec `ModuleNotFoundError`, ce ne sont pas des bugs du code. Vérifier d'abord : `python -c "import numpy, scipy, plyfile, tqdm, cv2, PIL"`.
@@ -108,7 +109,7 @@ Sans `numpy`, `scipy`, `plyfile`, `cv2`, `PIL`, `tqdm`, `pyproj` : les suites et
 Depuis la racine du dépôt, venv activé. Avant de lancer les suites, vérifier les imports :
 
 ```bash
-python -c "import numpy, scipy, plyfile, tqdm, cv2, PIL, pyproj" && echo "imports OK"
+python -c "import numpy, scipy, plyfile, tqdm, cv2, PIL, pyproj, laspy" && echo "imports OK"
 ```
 
 Tous les tests sont dans `tests/`, en miroir de `tools/` : `tests/<domaine>/test_X.py` teste `tools/<domaine>/X.py` (voir `tests/README.md`).
@@ -116,7 +117,7 @@ Tous les tests sont dans `tests/`, en miroir de `tools/` : `tests/<domaine>/test
 ```bash
 PYTHON_BIN=python tests/run_all.sh                 # tout, séquentiel
 PYTHON_BIN=python tests/run_all.sh --phase masks   # une phase (tests/masks)
-PYTHONPATH=. python -m unittest tests.libs.test_pipeline   # ciblé, environ 5 min (ajouter -k <nom> pour filtrer)
+PYTHONPATH=. python -m unittest tests.libs.test_pipeline   # ciblé, environ 25 min en entier (ajouter -k <nom> pour filtrer)
 python -m unittest discover -s tests/panoramax -p 'test_*.py'   # panoramax
 python -m unittest discover -s tests/masks -p 'test_*.py'       # masques
 ```
