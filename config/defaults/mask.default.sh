@@ -16,7 +16,7 @@ TRAIN_MASKS_BACKEND="spirula" # spirula|segmentation ; défaut local : spirula. 
 TRAIN_MASKS_SPIRULA_MODEL=""
 # Actif uniquement si TRAIN_MASKS=on. Prompts SAM en anglais, deux groupes :
 # IGNORE : pixels exclus de la perte (ex. person,car). EMPTY : appris comme espace vide (ex. sky,clouds).
-# Un label ne peut pas être dans les deux groupes. Spirula : masques ternaires (1 garder, 0 vide, 2 ignorer).
+# Un label ne peut pas être dans les deux groupes. Spirula : masques 0/128/255 (255 garder, 128 vide, 0 ignorer).
 TRAIN_MASKS_IGNORE_LABELS=""
 TRAIN_MASKS_EMPTY_LABELS="sky"
 # Nécessite TRAIN_MASKS=on. Vide : désactivé. 0 ou 255 : les pixels de bord de chaque image

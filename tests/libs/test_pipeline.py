@@ -40,10 +40,11 @@ class ImagesPipelineTest(unittest.TestCase):
         self.assertIn("--masks", sfm)
         train = next(command for command in commands if command[:2] == ["spirula", "train"])
         self.assertEqual(train[train.index("--load-masks") + 1], "1")
-        self.assertEqual(train[train.index("--mask-encoding") + 1], "ternary")
+        self.assertEqual(train[train.index("--mask-mode") + 1], "segment_and_ignore")
+        self.assertNotIn("--mask-encoding", train)
         with Image.open(self.output / "train_masks_ternary/root.jpg.png") as mask:
-            self.assertEqual(mask.getpixel((0, 0)), 2)
-            self.assertEqual(mask.getpixel((1, 0)), 1)
+            self.assertEqual(mask.getpixel((0, 0)), 0)
+            self.assertEqual(mask.getpixel((1, 0)), 255)
 
     def test_bbox_requires_georeferencing_and_valid_bounds(self):
         original = self.config.read_text()
@@ -187,8 +188,7 @@ if name == "generate_masks.py":
         target = output / (relative + ".png")
         target.parent.mkdir(parents=True, exist_ok=True)
         with Image.open(source / relative) as image:
-            # Single-pass Spirula output with feature labels is ternary (0 empty, 1 keep, 2 ignore).
-            Image.new("L", image.size, 1 if "--feature-labels" in args else 255).save(target)
+            Image.new("L", image.size, 255).save(target)
     (output / "masks.json").write_text(json.dumps({
         "status": "complete", "settings": {"labels": get("--labels")}, "images": names}))
 elif name == "georef_colmap_from_gpx.py":
@@ -240,9 +240,6 @@ from pathlib import Path
 import sys
 args = sys.argv[1:]
 def get(flag): return args[args.index(flag) + 1]
-if args[:2] == ["train", "--help-all"]:
-    print("  --mask-encoding  [grayscale] {grayscale|ternary}")
-    sys.exit(0)
 with open(os.environ["TEST_EVENTS"], "a") as log:
     log.write(json.dumps(["spirula", *args]) + "\n")
 if args[0] == "sfm":
@@ -328,7 +325,8 @@ else:
     output = Path(get("--output-dir-prefix"))
     data = Path(get("--data"))
     if os.environ["TRAIN_MASKS"] == "on" or os.environ.get("IMAGE_MASK"):
-        assert get("--mask-encoding") == "ternary"
+        assert get("--mask-mode") == "segment_and_ignore"
+        assert "--mask-encoding" not in args
         expected = "train_masks_ternary"
         assert (data / "masks").resolve() == (Path(os.environ["OUTPUT_DIR"]) / expected).resolve()
     else:

@@ -167,7 +167,7 @@ class NativeMasksTest(unittest.TestCase):
                 self.assertFalse((self.output / "a.jpg.png").exists())
                 del self.env[flag]
 
-    def test_pipeline_ternary_convention_and_image_mask_priority(self):
+    def test_pipeline_three_class_convention_and_image_mask_priority(self):
         source = self.binary.read_text().replace(
             "        mask.paste(0, (0, 0, 4, image.height))\n",
             "        mask.paste(0, (0, 0, 4, image.height))\n"
@@ -202,7 +202,7 @@ class NativeMasksTest(unittest.TestCase):
                 pixels = np.asarray(mask)
                 self.assertEqual(mask.mode, "L")
                 np.testing.assert_array_equal(
-                    pixels, np.tile([2] * 4 + [0] * 2 + [2] * 2 + [1] * 4 + [2] * 4, (8, 1)),
+                    pixels, np.tile([0] * 4 + [128] * 2 + [0] * 2 + [255] * 4 + [0] * 4, (8, 1)),
                 )
 
     def test_explicit_license_is_forwarded_without_changing_cache(self):

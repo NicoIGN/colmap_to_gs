@@ -53,9 +53,7 @@ class InstallTest(unittest.TestCase):
             "cmake() {\n"
             '  echo "$*" >> "$BUILD_LOG"\n'
             "  mkdir -p build\n"
-            "  printf '#!/bin/sh\\nif [ \"$2\" = \"--help-all\" ] && "
-            "[ \"${MISSING_MASK_HELP:-0}\" != 1 ]; then echo --mask-encoding; "
-            "else echo test-version; fi\\n' > build/spirula\n"
+            "  printf '#!/bin/sh\\necho test-version\\n' > build/spirula\n"
             "  chmod +x build/spirula\n"
             "}\n"
             'echo ""\n'
@@ -93,7 +91,7 @@ class InstallTest(unittest.TestCase):
             env=dict(self.env, **env), capture_output=True, text=True, timeout=60,
         )
 
-    def install_test_mask_patch(self):
+    def install_fixture_patch(self):
         (self.origin / "config.txt").write_text("original\n")
         self.git("add", "config.txt", cwd=self.origin)
         self.git("commit", "-qm", "add config", cwd=self.origin)
@@ -104,19 +102,13 @@ class InstallTest(unittest.TestCase):
         shutil.copytree(SCRIPT.parent / "patch" / "build-target", directory / "patch" / "build-target")
         patch_dir = directory / "patch" / "fixture"
         patch_dir.mkdir()
-        (patch_dir / "0004-ternary-train-masks.patch").write_text(
+        (patch_dir / "0001-fixture.patch").write_text(
             "diff --git a/config.txt b/config.txt\n"
             "--- a/config.txt\n"
             "+++ b/config.txt\n"
             "@@ -1 +1 @@\n"
             "-original\n"
             "+patched\n"
-            "diff --git a/src/data/tests/ternary_region_mask_test.cpp b/src/data/tests/ternary_region_mask_test.cpp\n"
-            "new file mode 100644\n"
-            "--- /dev/null\n"
-            "+++ b/src/data/tests/ternary_region_mask_test.cpp\n"
-            "@@ -0,0 +1 @@\n"
-            "+new test\n"
         )
 
     def builds(self):
@@ -195,44 +187,24 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("--target spirula", self.build_log.read_text())
 
-    def test_mask_patch_keeps_existing_untracked_roi_test(self):
-        self.install_test_mask_patch()
-        old_test = self.source / "src/data/tests/ternary_region_mask_test.cpp"
-        old_test.parent.mkdir(parents=True)
-        old_test.write_text("user test, older version\n")
+    def test_patch_is_applied_on_fresh_install_and_update(self):
+        self.install_fixture_patch()
         result = self.run_installer()
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertIn("Test ROI non suivi déjà présent", result.stdout)
-        self.assertEqual(old_test.read_text(), "user test, older version\n")
         self.assertEqual((self.source / "config.txt").read_text(), "patched\n")
-        self.assertEqual(self.builds(), 1)
-
-    def test_mask_patch_adds_test_on_fresh_install_and_updates(self):
-        self.install_test_mask_patch()
-        result = self.run_installer()
-        self.assertEqual(result.returncode, 0, result.stdout)
-        test = self.source / "src/data/tests/ternary_region_mask_test.cpp"
-        self.assertEqual(test.read_text(), "new test\n")
         result = self.run_installer("--update")
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertEqual(test.read_text(), "new test\n")
         self.assertEqual((self.source / "config.txt").read_text(), "patched\n")
 
-    def test_inapplicable_mask_patch_stops_install(self):
-        self.install_test_mask_patch()
+    def test_inapplicable_patch_stops_install(self):
+        self.install_fixture_patch()
         (self.origin / "config.txt").write_text("different\n")
         self.git("add", "config.txt", cwd=self.origin)
         self.git("commit", "-qm", "incompatible config", cwd=self.origin)
         result = self.run_installer()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Correctif de masques ternaires non applicable", result.stdout)
+        self.assertIn("Correctif non applicable", result.stdout)
         self.assertEqual(self.builds(), 0)
-
-    def test_mask_patch_requires_built_binary_to_expose_option(self):
-        self.install_test_mask_patch()
-        result = self.run_installer(MISSING_MASK_HELP="1")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Le binaire compilé ne contient pas --mask-encoding", result.stdout)
 
 
 if __name__ == "__main__":

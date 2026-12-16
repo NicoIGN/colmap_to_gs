@@ -19,8 +19,7 @@ Pour commencer :
 - Config : `config/defaults/*.default.sh` (défauts, chargés en premier) puis `config.sh` utilisateur (a le dernier mot).
 - Avant d'ajouter un paramètre, vérifier si les paramètres existants permettent déjà de satisfaire le besoin ; privilégier leur réutilisation et éviter les réglages redondants.
 - L'installateur Spirula corrige le script de build amont pour compiler uniquement la cible `spirula` ; une version amont incompatible interrompt l'installation plutôt que de compiler tous les tests.
-- Masques Spirula : fichiers ternaires `0 vide, 1 garder, 2 ignorer`, distincts des codes internes `0 ignore, 1 keep, 2 segment`. Le correctif `0004-ternary-train-masks.patch` conserve les classes dans la ROI et impose vide à l'extérieur, y compris aux pixels précédemment ignorés ; recompiler Spirula après mise à jour des correctifs.
-- À la réinstallation Spirula, `0004` conserve un ancien test ROI non suivi s'il existe ; le correctif fonctionnel et la présence de `--mask-encoding` dans le binaire sont obligatoires.
+- Masques Spirula (v2026.12.15) : convention native `0 ignorer, 128 vide, 255 garder` (`train_masks_ternary/`, `masks.json` encoding `gray_0_128_255`) ; plus de `0004` ni `--mask-encoding`. Correctifs restants : `0003` (OpenMP) et `build-target`. Limite ROI : `write_region_masks` amont binarise, donc vide devient garder dans la ROI et ignorer hors ROI ; correctif optionnel désactivé `0004-roi-keep-mask-classes.patch.disabled`.
 - Branche de travail : `review_copilot`. Pousser les changements terminés sur la branche (pas de merge direct).
 - Avant de continuer, toujours mettre le projet à jour avec `git pull` sur la branche (`review_copilot`).
 - Chemins du projet : `$GIT_ROOT/...` ; données et résultats : `$DATA_ROOT/...`. Ne pas utiliser de chemin absolu dans les réponses.

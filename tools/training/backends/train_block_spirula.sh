@@ -271,11 +271,6 @@ case "$warp_spherical" in
   *) die "TRAIN_SP_WARP_SPHERICAL doit être vide, true ou false." ;;
 esac
 if [[ -n "$masks_dir" ]]; then
-  help_all="$("$spirula_bin" train --help-all 2>&1 || true)"
-  [[ "$help_all" == *"--mask-encoding"* ]] ||
-    die "Spirula ne prend pas --mask-encoding : installer le correctif install/spirula/patch."
-fi
-if [[ -n "$masks_dir" ]]; then
   [[ -d "$masks_dir" ]] || die "Masques introuvables : $masks_dir"
   masks_dir="$(canonical_path "$masks_dir")"
 fi
@@ -562,8 +557,8 @@ print(json.dumps(json.load(open(sys.argv[1], encoding="utf-8"))["settings"], sor
   masks_encoding="$("$python_bin" -c 'import json, sys
 print(json.load(open(sys.argv[1], encoding="utf-8"))["settings"].get("encoding", "grayscale"))' \
     "$masks_dir/masks.json")" || die "masks.json illisible : $masks_dir/masks.json"
-  [[ "$masks_encoding" == ternary ]] ||
-    die "Masques en encodage $masks_encoding (dans $masks_dir) : Spirula attend des masques ternaires, régénérer avec masks.py."
+  [[ "$masks_encoding" == gray_0_128_255 ]] ||
+    die "Masques en encodage $masks_encoding (dans $masks_dir) : Spirula attend des masques 0/128/255 (ignorer, vide, garder), régénérer avec masks.py."
   masks_signature="$(printf 'masks=%s\nsettings=%s' "$masks_dir" "$masks_settings")"
 fi
 
@@ -758,7 +753,7 @@ done
 [[ -z "$sp_bilagrid_type" ]] || cmd+=(--bilagrid-type "$sp_bilagrid_type")
 
 if [[ -n "$masks_dir" ]]; then
-  cmd+=(--mask-dir masks --load-masks 1 --mask-mode segment_and_ignore --mask-encoding ternary)
+  cmd+=(--mask-dir masks --load-masks 1 --mask-mode segment_and_ignore)
 else
   cmd+=(--load-masks 0)
 fi

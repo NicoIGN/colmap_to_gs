@@ -315,13 +315,13 @@ class TernaryTrainMasksTests(unittest.TestCase):
 
     def test_image_mask_and_sam_empty_and_ignore(self):
         self.assertEqual(self.write(self.sam, self.ignore_sam, True),
-                         [[1, 1, 1, 2], [0, 2, 1, 1]])
+                         [[255, 255, 255, 0], [128, 0, 255, 255]])
 
     def test_image_mask_overrides_sam_empty(self):
         mask_array, settings = prepare_masks.load_image_mask(self.fixed)
         prepare_masks.write_ternary_train_masks(self.images, self.sam, None, mask_array, settings,
                                                 {"ignore": [], "empty": ["sky"]}, None)
-        self.assertEqual(self.codes(self.root / "train_masks_ternary"), [[1, 1, 1, 2], [0, 1, 1, 1]])
+        self.assertEqual(self.codes(self.root / "train_masks_ternary"), [[255, 255, 255, 0], [128, 255, 255, 255]])
 
     def test_ternary_masks_are_reused_when_image_mask_moves(self):
         self.write(self.sam, self.ignore_sam, True)
@@ -338,36 +338,36 @@ class TernaryTrainMasksTests(unittest.TestCase):
         Image.fromarray(np.array([[0, 128, 0, 128], [128, 0, 128, 128]], np.uint8)).save(self.images / "photo.png")
         # The image is 4x2, so every pixel is on the border: value 0 is ignored, the rest kept.
         self.assertEqual(self.write(None, None, False, edge=0),
-                         [[2, 1, 2, 1], [1, 2, 1, 1]])
+                         [[0, 255, 0, 255], [255, 0, 255, 255]])
 
     def test_external_ternary_dir_is_base_and_image_mask_overrides(self):
         import numpy as np
         ext = self.root / "ext"
         ext.mkdir()
-        Image.fromarray(np.array([[0, 1, 2, 1], [1, 0, 1, 1]], np.uint8)).save(ext / "photo.png.png")
+        Image.fromarray(np.array([[128, 255, 0, 255], [255, 128, 255, 255]], np.uint8)).save(ext / "photo.png.png")
         mask_array, settings = prepare_masks.load_image_mask(self.fixed)
         prepare_masks.write_ternary_train_masks(self.images, None, None, mask_array, settings,
                                                 {"ignore": [], "empty": []}, None, ext)
-        self.assertEqual(self.codes(self.root / "train_masks_ternary"), [[0, 1, 2, 2], [1, 0, 1, 1]])
+        self.assertEqual(self.codes(self.root / "train_masks_ternary"), [[128, 255, 0, 0], [255, 128, 255, 255]])
 
-    def test_external_dir_rejects_grayscale_values(self):
+    def test_external_dir_rejects_legacy_0_1_2_values(self):
         import numpy as np
         ext = self.root / "ext"
         ext.mkdir()
-        Image.fromarray(np.array([[0, 255, 0, 255], [255, 0, 255, 255]], np.uint8)).save(ext / "photo.png.png")
-        with self.assertRaisesRegex(ValueError, "au-delà de 2"):
+        Image.fromarray(np.array([[0, 1, 2, 1], [1, 0, 1, 1]], np.uint8)).save(ext / "photo.png.png")
+        with self.assertRaisesRegex(ValueError, "hors 0, 128, 255"):
             prepare_masks.write_ternary_train_masks(self.images, None, None, None, None,
                                                     {"ignore": [], "empty": []}, None, ext)
 
     def test_training_without_sam_writes_image_mask_codes_only(self):
         prepare_masks.prepare()
-        self.assertEqual(self.codes(self.root / "train_masks_ternary"), [[1, 1, 1, 2], [1, 1, 1, 1]])
+        self.assertEqual(self.codes(self.root / "train_masks_ternary"), [[255, 255, 255, 0], [255, 255, 255, 255]])
         self.assertFalse((self.root / "train_masks").exists())
         prepare_masks.check(self.root, prepare_masks.policies(), perspective=False)
 
 
 class SpirulaFeatureMaskTests(unittest.TestCase):
-    def test_single_pass_three_class_output_becomes_ternary(self):
+    def test_single_pass_three_class_output_keeps_spirula_convention(self):
         import numpy as np
         import generate_masks
         with tempfile.TemporaryDirectory() as temporary:
@@ -378,7 +378,7 @@ class SpirulaFeatureMaskTests(unittest.TestCase):
             # 0 = ignore (Spirula), 128 = feature/empty, 255 = keep.
             Image.fromarray(np.array([[0, 128, 255, 255], [255, 255, 128, 0]], np.uint8)).save(raw)
             codes, stats = generate_masks.spirula_keep(source, raw, 0.0, 1.0, True)
-            self.assertEqual(codes.tolist(), [[2, 0, 1, 1], [1, 1, 0, 2]])
+            self.assertEqual(codes.tolist(), [[0, 128, 255, 255], [255, 255, 128, 0]])
             self.assertEqual(stats["status"], "masked")
 
 

@@ -563,8 +563,8 @@ def spirula_keep(source, mask_path, dilate_fraction, max_masked_fraction, featur
     """Final keep mask for one Spirula frame, in the raw (non-rotated) orientation.
 
     Pure per-image work, so it can run in a worker process. With feature=True, Spirula
-    returned a three-class mask (0 ignore, 128 feature/empty, 255 keep) and the result
-    is ternary (0 empty, 1 keep, 2 ignore); only the ignore class is dilated.
+    returned a three-class mask (0 ignore, 128 feature/empty, 255 keep), kept in that
+    convention; only the ignore class is dilated.
     """
     from PIL import Image
     with Image.open(source) as image, Image.open(mask_path) as mask:
@@ -574,16 +574,16 @@ def spirula_keep(source, mask_path, dilate_fraction, max_masked_fraction, featur
         frame = image.convert("RGB") if is_equirectangular(source) else None
     if feature:
         ignore = keep_mask(raw < 64, 0.5, radius) == 0
-        codes = np.ones(raw.shape, np.uint8)
-        codes[(raw >= 64) & (raw < 192)] = 0
-        codes[ignore] = 2
-        masked_fraction = float(np.count_nonzero(codes != 1)) / codes.size
+        codes = np.full(raw.shape, 255, np.uint8)
+        codes[(raw >= 64) & (raw < 192)] = 128
+        codes[ignore] = 0
+        masked_fraction = float(np.count_nonzero(codes != 255)) / codes.size
         status = "masked"
         if masked_fraction > max_masked_fraction:
-            codes[:] = 1
+            codes[:] = 255
             status = "overmasked_kept"
         if frame is not None:
-            codes[black_border_mask(frame)] = 2
+            codes[black_border_mask(frame)] = 0
         return codes, {"masked_fraction": round(masked_fraction, 6), "status": status,
                        "exif_orientation": orientation}
     probability = raw < 128
@@ -707,6 +707,8 @@ def run(args, segmenter=None):
     }
     if isinstance(segmenter, SpirulaSegmenter):
         settings.update(segmenter.settings)
+        if settings["feature_labels"]:
+            settings["feature_encoding"] = "gray_0_128_255"
     if image_mask_settings is not None:
         settings["image_mask"] = image_mask_settings
     previous = {}
@@ -870,7 +872,7 @@ def main(argv=None):
                         help="Labels à masquer, séparés par des virgules (défaut : sky)")
     parser.add_argument("--feature-labels", default="",
                         help="Spirula seulement : labels rendus vides (0) en une seule passe avec --labels "
-                             "(ignore, 2) ; sortie ternaire 0/1/2")
+                             "(ignorés, 0) ; sortie à trois classes 0 ignorer / 128 vide / 255 garder")
     parser.add_argument("--confidence", type=float, default=None,
                         help="Seuil de score supplémentaire (défaut automatique : segmentation=0, spirula=0.5)")
     parser.add_argument("--dilate-fraction", type=float, default=0.0,

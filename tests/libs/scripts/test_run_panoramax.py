@@ -58,10 +58,11 @@ class BlockPipelineTest(unittest.TestCase):
             self.assertIn("--masks", sfm)
             train = next(command for command in commands if command[:2] == ["spirula", "train"])
             self.assertEqual(train[train.index("--load-masks") + 1], "1")
-            self.assertEqual(train[train.index("--mask-encoding") + 1], "ternary")
+            self.assertEqual(train[train.index("--mask-mode") + 1], "segment_and_ignore")
+            self.assertNotIn("--mask-encoding", train)
             with Image.open(data / "train_masks_ternary/img.jpg.png") as result_mask:
-                self.assertEqual(result_mask.getpixel((7, 7)), 2)
-                self.assertEqual(result_mask.getpixel((0, 0)), 1)
+                self.assertEqual(result_mask.getpixel((7, 7)), 0)
+                self.assertEqual(result_mask.getpixel((0, 0)), 255)
             Image.new("L", (4096, 2160), 255).save(fixed)
             result = execute("--block", "0")
             self.assertNotEqual(result.returncode, 0)
@@ -306,7 +307,6 @@ class BlockPipelineTest(unittest.TestCase):
                 f"#!{sys.executable}\n"
                 "import json, os, shutil, sys\n"
                 "args = sys.argv[1:]\n"
-                "if args[:2] == ['train', '--help-all']: print('  --mask-encoding  [grayscale] {grayscale|ternary}'); sys.exit(0)\n"
                 "with open(os.environ['COMMAND_LOG'], 'a') as f: f.write(json.dumps(['spirula'] + args) + '\\n')\n"
                 "if args[0] == 'sfm':\n"
                 "  status = int(os.environ.get('TEST_SFM_STATUS', '0'))\n"
@@ -582,7 +582,7 @@ class BlockPipelineTest(unittest.TestCase):
             self.assertEqual(masks[masks.index("--dilate-fraction") + 1], "0")
             train = next(cmd for cmd in commands if cmd[:2] == ["spirula", "train"])
             self.assertEqual(train[train.index("--mask-dir") + 1], "masks")
-            self.assertEqual(train[train.index("--mask-encoding") + 1], "ternary")
+            self.assertEqual(train[train.index("--mask-mode") + 1], "segment_and_ignore")
             block = data / "gs" / "block_000"
             self.assertEqual((block / "masks").resolve(), (data / "train_masks_ternary").resolve())
 
@@ -672,9 +672,9 @@ class BlockPipelineTest(unittest.TestCase):
             source_mask.save(external / "img.jpg.png")
             train_external = root / "train_external"
             train_external.mkdir()
-            ternary = Image.new("L", (4096, 2160), 1)
-            ternary.putpixel((0, 0), 0)
-            ternary.save(train_external / "img.jpg.png")
+            three_class = Image.new("L", (4096, 2160), 255)
+            three_class.putpixel((0, 0), 128)
+            three_class.save(train_external / "img.jpg.png")
             fixed = root / "fixed.png"
             mask = Image.new("L", (4096, 2160), 255)
             mask.putpixel((1, 0), 0)
@@ -690,9 +690,9 @@ class BlockPipelineTest(unittest.TestCase):
             self.assertEqual(sum(cmd[0] == "masks" for cmd in commands), 0)
             self.assertIn("copiés et signés (sans génération)", result.stdout + result.stderr)
             with Image.open(data / "train_masks_ternary/img.jpg.png") as combined:
-                self.assertEqual(combined.getpixel((0, 0)), 0)
-                self.assertEqual(combined.getpixel((1, 0)), 2)
-                self.assertEqual(combined.getpixel((2, 0)), 1)
+                self.assertEqual(combined.getpixel((0, 0)), 128)
+                self.assertEqual(combined.getpixel((1, 0)), 0)
+                self.assertEqual(combined.getpixel((2, 0)), 255)
             with Image.open(external / "img.jpg.png") as original:
                 self.assertEqual(original.getpixel((1, 0)), 255)
 
@@ -715,7 +715,7 @@ class BlockPipelineTest(unittest.TestCase):
             self.assertEqual(masks[masks.index("--spirula-device") + 1], "0")
             self.assertIn("--accept-spirula-license", masks)
             train = next(cmd for cmd in commands if cmd[:2] == ["spirula", "train"])
-            self.assertEqual(train[train.index("--mask-encoding") + 1], "ternary")
+            self.assertEqual(train[train.index("--mask-mode") + 1], "segment_and_ignore")
             model.unlink()
             failed = execute("--prepare-only")
             self.assertNotEqual(failed.returncode, 0)
@@ -742,7 +742,6 @@ class BlockPipelineTest(unittest.TestCase):
                 f"#!{sys.executable}\n"
                 "import json, os, sys\n"
                 "args = sys.argv[1:]\n"
-                "if args[:2] == ['train', '--help-all']: print('  --mask-encoding  [grayscale] {grayscale|ternary}'); sys.exit(0)\n"
                 "with open(os.environ['COMMAND_LOG'], 'a') as f: "
                 "f.write(json.dumps(['spirula'] + args) + '\\n')\n"
                 "if args[0] == 'train':\n"
