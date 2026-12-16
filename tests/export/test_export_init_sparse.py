@@ -8,7 +8,7 @@ REPO = Path(__file__).resolve().parents[2]
 
 
 class ExportInitSparseTest(unittest.TestCase):
-    def run_helper(self, blocks_count, final_name, tag=""):
+    def run_helper(self, blocks_count, final_name, tag="", gauge_text=None):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         root = Path(temporary.name)
@@ -19,9 +19,12 @@ class ExportInitSparseTest(unittest.TestCase):
             for name in ("cameras", "images", "points3D"):
                 (block / f"{name}.bin").write_bytes(f"{name}-{index}".encode())
         final = root / final_name
+        gauge = root / "gauge.txt"
+        if gauge_text is not None:
+            gauge.write_text(gauge_text)
         script = (
             f'source "{REPO}/tools/export/export.sh"; SPLIT_NUM_BLOCKS={blocks_count}; '
-            f'export_init_sparse "{blocks}" "{final}" "{tag}"'
+            f'export_init_sparse "{blocks}" "{final}" "{tag}" "{gauge if gauge_text is not None else ""}"'
         )
         subprocess.run(["bash", "-c", script], check=True)
         return root / "colmap"
@@ -39,6 +42,16 @@ class ExportInitSparseTest(unittest.TestCase):
         colmap = self.run_helper(2, "Paris.splat")
         self.assertEqual((colmap / "Paris" / "block_001" / "points3D.bin").read_text(), "points3D-1")
         self.assertFalse((colmap / "Paris" / "cameras.bin").exists())
+
+
+    def test_gauge_is_copied_into_each_model_and_block_folder(self):
+        colmap = self.run_helper(2, "Paris.splat", "_model_1", gauge_text="origin_lat 48.85\n")
+        for block in ("block_000", "block_001"):
+            self.assertEqual((colmap / "Paris_model_1" / block / "gauge.txt").read_text(), "origin_lat 48.85\n")
+
+    def test_gauge_is_copied_next_to_single_model_sparse(self):
+        colmap = self.run_helper(1, "Paris.splat", "_model_2", gauge_text="origin_lat 48.85\n")
+        self.assertEqual((colmap / "Paris_model_2" / "gauge.txt").read_text(), "origin_lat 48.85\n")
 
 
 class ExportGaugeTest(unittest.TestCase):

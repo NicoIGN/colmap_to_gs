@@ -36,9 +36,10 @@ finalize_splat() {
 # Args: gs_root block_count final_splat pipeline stats_path
 # Copie le sparse COLMAP consommé par l'entraînement (blocs) dans <dossier du splat>/colmap, avant nettoyage.
 # Nom : <stem du splat>[<tag>]_cameras.bin (un bloc), ou <stem>[<tag>]_block_NNN_cameras.bin (plusieurs blocs).
-# Args: blocks_dir final_splat [tag]
+# Si gauge_txt est fourni, il est copié dans chaque dossier de modèle/bloc exporté.
+# Args: blocks_dir final_splat [tag] [gauge_txt]
 export_init_sparse() {
-  local blocks="$1" final="$2" tag="${3:-}" root stem dir id dest bin
+  local blocks="$1" final="$2" tag="${3:-}" gauge="${4:-}" root stem dir id dest bin
   [[ -d "$blocks" ]] || return 0
   stem="$(basename -- "$final" .splat)"
   root="$(dirname -- "$final")/colmap/$stem$tag"
@@ -51,6 +52,7 @@ export_init_sparse() {
     for bin in cameras.bin images.bin points3D.bin; do
       cp -f -- "$dir$bin" "$dest/$bin" || return 1
     done
+    [[ -z "$gauge" || ! -f "$gauge" ]] || cp -f -- "$gauge" "$dest/gauge.txt" || return 1
   done
 }
 
@@ -85,7 +87,7 @@ finish_block_splats() {
   merge_pipeline_splats "$final" "$MERGE_STRENGTH" "${inputs[@]}"
   pipeline_report_phase "référence géographique et nettoyage LiDAR"
   finalize_splat "$final" "$pipeline" "$stats"
-  export_init_sparse "$(dirname -- "$gs_root")/blocks" "$final"
+  export_init_sparse "$(dirname -- "$gs_root")/blocks" "$final" "" "$(dirname -- "$gs_root")/georef/0/gauge.txt"
   export_inputs_marker "$(dirname -- "$gs_root")/inputs.json" "$final"
   export_gauge "$(dirname -- "$gs_root")/georef/0/gauge.txt" "$final"
   touch -- "$OUTPUT_DIR/.merge_done"
