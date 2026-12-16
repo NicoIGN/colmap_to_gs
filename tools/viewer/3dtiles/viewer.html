@@ -16,6 +16,8 @@
     .layer { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
     .layer span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .empty { opacity: .7; }
+    #optionsPanel { position: absolute; bottom: 40px; left: 12px; width: 300px; padding: 12px;
+      background: #222e; color: white; font: 14px sans-serif; border-radius: 6px; }
     #drop { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
       background: #0008; color: white; font: 20px sans-serif; border: 3px dashed #fff8; pointer-events: none; }
   </style>
@@ -26,7 +28,18 @@
     <div id="status">Chargement de CesiumJS…</div>
     <button id="center" disabled>Recentrer</button>
     <label><input id="bounds" type="checkbox"> Limites des tuiles</label>
-    <details open style="margin-top:8px">
+    <label class="row">Fond
+      <select id="basemap">
+        <option value="osm" selected>Plan OpenStreetMap</option>
+        <option value="ign-plan">Plan IGN</option>
+        <option value="ign-ortho">Orthophoto IGN</option>
+        <option value="esri">Image satellite (Esri)</option>
+        <option value="none">Aucun fond</option>
+      </select>
+    </label>
+  </div>
+  <div id="optionsPanel">
+    <details open>
       <summary>Couches vecteur</summary>
       <div id="layers" class="layers"></div>
     </details>
@@ -95,6 +108,31 @@
           tileset.debugShowBoundingVolume = event.target.checked;
         });
         const drop = document.getElementById("drop");
+        const IGN_WMTS = (layer, format) => new Cesium.WebMapTileServiceImageryProvider({
+          url: "https://data.geopf.fr/wmts",
+          layer,
+          style: "normal",
+          format,
+          tileMatrixSetID: "PM",
+          tileMatrixLabels: Array.from({ length: 20 }, (_, level) => String(level)),
+          maximumLevel: 19,
+          credit: "© IGN",
+        });
+        const BASEMAPS = {
+          osm: () => new Cesium.OpenStreetMapImageryProvider({ url: "https://tile.openstreetmap.org/" }),
+          "ign-plan": () => IGN_WMTS("GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2", "image/png"),
+          "ign-ortho": () => IGN_WMTS("ORTHOIMAGERY.ORTHOPHOTOS", "image/jpeg"),
+          esri: () => new Cesium.UrlTemplateImageryProvider({
+            url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+            maximumLevel: 19,
+            credit: "Esri, Maxar, Earthstar Geographics",
+          }),
+        };
+        document.getElementById("basemap").addEventListener("change", (event) => {
+          viewer.imageryLayers.removeAll();
+          const make = BASEMAPS[event.target.value];
+          if (make) viewer.imageryLayers.addImageryProvider(make());
+        });
         const layersList = document.getElementById("layers");
         const colorInput = document.getElementById("vectorColor");
         const sizeInput = document.getElementById("pointSize");
