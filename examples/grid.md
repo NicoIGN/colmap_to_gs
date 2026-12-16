@@ -99,6 +99,22 @@ Règles de découpage :
 Parallélisme : `NUM_GPUS` workers. Le worker `w` utilise `CUDA_VISIBLE_DEVICES=w` et traite les dalles
 d'indice `i` avec `i % NUM_GPUS = w`. Chaque dalle tourne sur un GPU et `NUM_CPUS` CPU.
 
+### Raccorder les dalles (post-traitement)
+
+Hors pipeline : après le GRID, `adjust_tile_seams.py` compare les poses des images communes à deux dalles
+(marge de calcul) et corrige chaque dalle par moindres carrés robustes (Huber), avec un rappel faible vers sa
+position géoréférencée d'origine :
+
+```bash
+python "$GIT_ROOT/tools/georef/adjust_tile_seams.py" \
+  --splats "$GRID_OUTPUT_DIR/splats" --colmap "$GRID_OUTPUT_DIR/colmap" \
+  --output "$GRID_OUTPUT_DIR/splats_raccordes" --crs EPSG:2154
+```
+
+`--model translation` (défaut) applique une translation par dalle ; `similarity` ajoute un lacet et une échelle
+autour du centre de la dalle. Sortie : splats corrigés avec leur `.metadata.json` (bloc `seam_adjustment`) et
+`seam_report.json` (écarts XY/Z avant et après, par paire de dalles).
+
 ### Terminer l'export sans relancer l'entraînement (images)
 
 Après un échec de fusion ou de découpe, conserver la configuration et les workspaces,
