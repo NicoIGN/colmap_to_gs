@@ -270,7 +270,7 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
 - `tiles_grid_crs.geojson` contient les mêmes emprises dans `GEOREF_CRS`
   (Lambert-93 / EPSG:2154 par défaut).
 - Chaque dalle exportée possède dans `GRID_OUTPUT_DIR/splats/` un rapport
-  `<dalle>.pipeline_report.json` avec les durées du pipeline et de ses sous-modèles, ainsi que, par bloc entraîné (`statistics.training`), les dernières métriques de convergence du `train.log` (`rgb_loss`, `ssim`, `psnr`, `pca_*`, `num_added`) et le nombre d'itérations.
+  `<dalle>.pipeline_report.json` avec les durées du pipeline et de ses sous-modèles, ainsi que, par bloc entraîné (`statistics.training`), les dernières métriques de convergence du `train.log` (`rgb_loss`, `ssim`, `psnr`, `pca_*`, `num_added`), le nombre de splats et les itérations (`iterations` / `total_iterations`).
   Voir [les rapports de durée](../tools/libs/python/PIPELINE_REPORT.md).
 
 **Slurm**
