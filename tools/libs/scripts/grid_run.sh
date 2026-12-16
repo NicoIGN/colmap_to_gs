@@ -39,7 +39,7 @@ grid_validate_config() {
 # grid_run REPO_ROOT SOURCE CONFIG [--plan-only] [--merge-only] [--redo] [--slurm]
 # SOURCE : panoramax | images.
 grid_run() {
-  local repo_root="$1" grid_source="$2" config plan_only=false redo=false slurm=false tile=""
+  local repo_root="$1" grid_source="$2" config plan_only=false redo=false slurm=false tile="" tile_ids=()
   local merge_only=false phase=""
   shift 2
   [[ $# -ge 1 ]] || die "CONFIG requis avec --grid."
@@ -54,7 +54,7 @@ grid_run() {
         phase="$2"; shift ;;
       --slurm) slurm=true ;;
       --tile) [[ $# -ge 2 && "$2" =~ ^tile_[0-9]{3}_[0-9]{3}$ ]] || die "--tile : identifiant de dalle attendu (ex. tile_009_008)."
-        tile="$2"; shift ;;
+        tile="$2"; tile_ids+=("$2"); shift ;;
       *) die "Option inconnue avec --grid : $1" ;;
     esac
     shift
@@ -121,12 +121,15 @@ grid_run() {
   fi
 
   if [[ -n "$tile" ]]; then
-    printf '%s\n' "${tile_lines[@]}" | cut -f1 | grep -qx "$tile" || die "--tile : dalle $tile absente du manifest."
-    NUM_GPUS=1
+    local requested
+    for requested in "${tile_ids[@]}"; do
+      printf '%s\n' "${tile_lines[@]}" | cut -f1 | grep -qx "$requested" || die "--tile : dalle $requested absente du manifest."
+    done
+    (( ${#tile_ids[@]} > 1 )) || NUM_GPUS=1
   fi
 
   if [[ "$slurm" == true ]]; then
-    grid_submit "$repo_root" "$grid_source" "$config" "$log_dir" "$redo" "${#tile_lines[@]}" "$manifest" "$work_dir" "$merge_only" "$tile" "$phase"
+    grid_submit "$repo_root" "$grid_source" "$config" "$log_dir" "$redo" "${#tile_lines[@]}" "$manifest" "$work_dir" "$merge_only" "${tile_ids[*]}" "$phase"
     return 0
   fi
 
@@ -224,7 +227,7 @@ EOF
       for index in "${!tile_lines[@]}"; do
         (( index % NUM_GPUS == worker )) || continue
         IFS=$'\t' read -r id x0 y0 x1 y1 cx0 cy0 cx1 cy1 <<< "${tile_lines[$index]}"
-        [[ -z "$tile" || "$id" == "$tile" ]] || continue
+        [[ -z "$tile" || " ${tile_ids[*]} " == *" $id "* ]] || continue
         mkdir -p "$work_dir/$id"
         echo "[START] $id (GPU $worker) : log $work_dir/$id/tile.log" | tee -a "$log_dir/grid.log"
         if grid_run_tile "$id" "$x0" "$y0" "$x1" "$y1" "$cx0" "$cy0" "$cx1" "$cy1" > "$work_dir/$id/tile.log" 2>&1; then
@@ -264,8 +267,15 @@ grid_submit() {
   [[ "$merge_only" != true ]] || cmd+=" --merge-only"
   [[ -z "$only_phase" ]] || printf -v cmd '%s --phase %q' "$cmd" "$only_phase"
   if [[ -n "$only_tile" ]]; then
-    printf -v cmd '%s --tile %q' "$cmd" "$only_tile"
-    tiles=1
+    local selected=($only_tile)
+    tiles=${#selected[@]}
+    if (( tiles == 1 )); then
+      printf -v cmd '%s --tile %q' "$cmd" "${selected[0]}"
+    else
+      local id_list
+      printf -v id_list '%s\\n' "${selected[@]}"
+      printf -v cmd '%s --tile "$(printf %%b %q | sed -n "$((SLURM_ARRAY_TASK_ID + 1))p")"' "$cmd" "$id_list"
+    fi
   else
     cmd+=' --tile "$(python3 '"$(printf %q "$repo_root/tools/grid/grid_tiles.py")"' tiles --manifest '"$(printf %q "$manifest")"' | sed -n "$((SLURM_ARRAY_TASK_ID + 1))p" | cut -f1)"'
   fi
