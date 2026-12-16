@@ -7,6 +7,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import re
 import struct
 import sys
 import tempfile
@@ -16,6 +17,31 @@ import uuid
 
 def timestamp(value):
     return datetime.fromtimestamp(value, timezone.utc).isoformat(timespec="milliseconds")
+
+
+METRIC = re.compile(r"\b([A-Za-z_][\w]*)=(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)(?![\w.])")
+STEP = re.compile(r"\b(?:step|iter(?:ation)?s?)\b\s*[=:]?\s*(\d+)", re.IGNORECASE)
+
+
+def training_metrics(log, done=None):
+    """Dernières métriques de convergence (ligne `rgb_loss=...`) et nombre d'itérations d'un train.log."""
+    last = None
+    with log.open(errors="replace") as stream:
+        for line in stream:
+            for part in line.replace("\r", "\n").split("\n"):
+                if "rgb_loss=" in part:
+                    last = part
+    if last is None:
+        return None
+    result = {key: float(value) for key, value in METRIC.findall(last)}
+    step = STEP.search(last)
+    if step:
+        result["iterations"] = int(step.group(1))
+    elif done is not None and done.is_file():
+        match = re.search(r"^iterations=(\d+)$", done.read_text(), re.MULTILINE)
+        if match:
+            result["iterations"] = int(match.group(1))
+    return result
 
 
 def counters(workspace):
@@ -62,6 +88,16 @@ def counters(workspace):
             if len(header) == 8:
                 stats.setdefault("sparse_points", {})[str(model.relative_to(workspace))] = (
                     struct.unpack("<Q", header)[0])
+    logs = [path for pattern in ("gs/*/train.log", "gs-nerfstudio/*/train.log",
+                                 "logs/artifacts*/gs/*/train.log", "logs/artifacts*/gs-nerfstudio/*/train.log")
+            for path in sorted(workspace.glob(pattern))]
+    for log in reversed(logs):
+        try:
+            metrics = training_metrics(log, log.with_name(".train_done"))
+        except OSError:
+            continue
+        if metrics:
+            stats.setdefault("training", {})[log.parent.name] = metrics
     georef_stats = workspace/"georef/0/georef_stats.json"
     if georef_stats.is_file():
         data = json.loads(georef_stats.read_text())
