@@ -20,7 +20,8 @@ def timestamp(value):
 
 
 METRIC = re.compile(r"\b([A-Za-z_][\w]*)=(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)(?![\w.])")
-STEP = re.compile(r"\b(?:step|iter(?:ation)?s?)\b\s*[=:]?\s*(\d+)", re.IGNORECASE)
+STEP = re.compile(r"\b(?:étape|step)\s+(\d+)\s*/\s*(\d+)", re.IGNORECASE)
+SPLATS = re.compile(r"\bsplats\s+(\d+)\b")
 
 
 def training_metrics(log, done=None):
@@ -35,8 +36,12 @@ def training_metrics(log, done=None):
         return None
     result = {key: float(value) for key, value in METRIC.findall(last)}
     step = STEP.search(last)
+    splats = SPLATS.search(last)
+    if splats:
+        result["splats"] = int(splats.group(1))
     if step:
         result["iterations"] = int(step.group(1))
+        result["total_iterations"] = int(step.group(2))
     elif done is not None and done.is_file():
         match = re.search(r"^iterations=(\d+)$", done.read_text(), re.MULTILINE)
         if match:
