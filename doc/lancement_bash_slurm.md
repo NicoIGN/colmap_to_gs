@@ -32,7 +32,7 @@ Deux options sont indépendantes et se combinent :
   machine courante ; avec elle, il est soumis à Slurm.
 - `--grid` découpe la zone en dalles et lance un pipeline par dalle. Sans
   `--slurm`, les dalles sont traitées sur la machine courante ; avec `--slurm`,
-  elles forment un tableau de jobs Slurm.
+  elles forment un tableau de jobs Slurm. Voir [tools/grid/README.md](../tools/grid/README.md).
 
 **Le lanceur Slurm se lance avec Bash, pas avec `sbatch`** :
 le lanceur soumet lui-même un job de préparation, un tableau de jobs (un par

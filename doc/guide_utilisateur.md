@@ -34,7 +34,7 @@ Pour un pipeline images, seuls `SFM_IMAGES_DIR` (dossier des photos, chemin abso
 Options des lanceurs :
 
 - `--slurm` : soumet le calcul à Slurm, depuis le nœud de connexion. Sans `--slurm`, le calcul tourne sur la machine courante.
-- `--grid` : pour les pipelines images et Panoramax, découpe une zone géoréférencée en dalles traitées indépendamment (voir les variables `GRID_*` dans [la section 3](#3-préparer-les-données-et-lancer-un-calcul)).
+- `--grid` : pour les pipelines images et Panoramax, découpe une zone géoréférencée en dalles traitées indépendamment (voir [tools/grid/README.md](../tools/grid/README.md)).
 - `--wait` : avec `--slurm`, attend la fin du calcul. Sans lui, un retour réussi confirme seulement la soumission.
 - `--prepare-only` : avec `--slurm`, arrête après la préparation des données.
 - `--redo` : hors grille, refait un entraînement de bloc ou la fusion en local ; voir [reprise et phases](#reprise-et-phases).
@@ -129,19 +129,8 @@ Pour Panoramax hors grille, les phases locales utilisent des arguments
 positionnels, par exemple `CONFIG train-block 0 --redo` ou `CONFIG merge --redo`.
 Les lanceurs Slurm ne prennent pas ces options de phase.
 
-En grille **images**, l'équivalent d'une fin d'export sans entraînement est :
-
-```bash
-bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-grid.sh" --grid --merge-only
-```
-
-`--merge-only` refait uniquement la fusion, les métadonnées et le clip des dalles
-non encore exportées, à partir de splats existants ; il ne réexporte pas les
-checkpoints ni ne recalcule les masques ou le SfM. Une dalle déjà présente dans
-`splats/` est ignorée ; un splat de modèle manquant provoque une erreur. Cette
-option accepte `--slurm`, mais pas `--redo`, et n'existe pas pour Panoramax.
-Il n'existe pas d'option `--export-only` dans les lanceurs. Voir
-[l'exemple grille](../examples/grid.md#terminer-lexport-sans-relancer-lentraînement-images).
+En grille **images**, `--grid --merge-only` termine l'export sans relancer l'entraînement
+(voir [tools/grid/README.md](../tools/grid/README.md#terminer-lexport-sans-relancer-lentraînement-images)).
 `--redo` seul en mode grille ne fonctionne pas actuellement : la phase `all`
 de chaque dalle le refuse.
 
@@ -255,22 +244,9 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
 - `EXPORT_SPLAT_NAME` : nom du fichier `.splat` exporté.
 
 **Grid** (`--grid`)
-- `GRID_BBOX` : emprise globale obligatoire `xmin,ymin,xmax,ymax` dans le CRS `GEOREF_CRS` (ex. `"651000,6864000,652000,6865000"`). En mode Panoramax, l'emprise de chaque dalle est calculée automatiquement.
-- `BBOX` est interdit en mode grille, même vide : seule `GRID_BBOX` définit l'emprise.
-- `GEOREF_CRS` : CRS de `GRID_BBOX` et des dalles, en mètres (défaut `EPSG:2154`).
-- Les paramètres `PANORAMAX_*` sont réservés au pipeline Panoramax et sont refusés dans une configuration images, avec ou sans grille.
-- `GRID_TILE_SIZE` : taille nominale d'une dalle, en mètres (ex. `"200"`), avant extension.
-- `GRID_OVERLAP` : extension de chaque dalle vers chacune de ses voisines, en mètres (défaut `0`). Deux voisines partagent donc deux fois cette valeur ; l'export reste limité à `GRID_BBOX`.
-- `GRID_MARGIN` : marge de calcul autour de chaque dalle ; seul le résultat dans la dalle est exporté (défaut `0`).
-- `GRID_POSITIONS` : positions WGS84 externes, mode images, optionnel, lignes `nom_image lat lon [alt]`. Prioritaires sur les GPS EXIF ; sans fichier, chaque image doit avoir un GPS EXIF.
-- `GRID_OUTPUT_DIR` : sortie du mode GRID ; vide = `$OUTPUT_DIR/grid`.
-- `tiles.geojson` contient les emprises en longitude/latitude WGS84 (EPSG:4326),
-  avec leur CRS déclaré ; `epsg_native` indique le CRS d'origine `GEOREF_CRS`.
-- `tiles_grid_crs.geojson` contient les mêmes emprises dans `GEOREF_CRS`
-  (Lambert-93 / EPSG:2154 par défaut).
-- Chaque dalle exportée possède dans `GRID_OUTPUT_DIR/splats/` un rapport
-  `<dalle>.pipeline_report.json` avec les durées du pipeline et de ses sous-modèles, ainsi que, par bloc entraîné (`statistics.training`), les dernières métriques de convergence du `train.log` (`rgb_loss`, `ssim`, `psnr`, `pca_*`, `num_added`), le nombre de splats et les itérations (`iterations` / `total_iterations`).
-  Voir [les rapports de durée](../tools/libs/python/PIPELINE_REPORT.md).
+- Le mode grille découpe une zone géoréférencée en dalles calculées indépendamment (images ou Panoramax), chacune clippée à son emprise. Seule `GRID_BBOX` (dans `GEOREF_CRS`) définit l'emprise ; `BBOX` est interdit.
+- Variables : `GRID_BBOX` (obligatoire), `GRID_TILE_SIZE`, `GRID_OVERLAP`, `GRID_MARGIN`, `GRID_POSITIONS` (images), `GRID_OUTPUT_DIR`.
+- Détails (contraintes, sorties, parallélisme, raccord des dalles, `--merge-only`) : [tools/grid/README.md](../tools/grid/README.md).
 
 **Slurm**
 - `SLURM_PARTITION` : partition du cluster.
