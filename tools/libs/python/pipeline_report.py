@@ -5,6 +5,7 @@ import argparse
 from datetime import datetime, timezone
 import fcntl
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -35,6 +36,7 @@ def training_metrics(log, done=None):
     if last is None:
         return None
     result = {key: float(value) for key, value in METRIC.findall(last)}
+    result = {key: value for key, value in result.items() if math.isfinite(value)}
     step = STEP.search(last)
     splats = SPLATS.search(last)
     if splats:
@@ -99,7 +101,7 @@ def counters(workspace):
     for log in reversed(logs):
         try:
             metrics = training_metrics(log, log.with_name(".train_done"))
-        except OSError:
+        except (OSError, ValueError):
             continue
         if metrics:
             stats.setdefault("training", {})[log.parent.name] = metrics

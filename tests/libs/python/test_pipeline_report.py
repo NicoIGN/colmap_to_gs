@@ -84,6 +84,18 @@ class PipelineReportTests(unittest.TestCase):
                 "pca_tangent": 0.3633, "pca_normal": 0.09317, "num_added": 0.0, "splats": 4000000, "iterations": 19201,
                 "total_iterations": 20000})
 
+    def test_unreadable_training_log_is_ignored(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            block = workspace / "gs/block_000"
+            block.mkdir(parents=True)
+            (block / "train.log").write_bytes(b"\xff\xfe rgb_loss=1e999 \x00")
+            (workspace / "gs/block_001").mkdir()
+            run_id = update(workspace, "start", name="test")
+            update(workspace, "finish", run_id=run_id)
+            statistics = json.loads((workspace / "pipeline_report.json").read_text())["runs"][0]["statistics"]
+            self.assertNotIn("training", statistics)
+
     def test_interrupted_partition_manifest_is_reported_without_blocking_recovery(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
