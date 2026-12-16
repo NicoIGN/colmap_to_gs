@@ -894,8 +894,10 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
     if mode == "align" or fallback_applied:
         sim_model = (sim[0], sim[1], sim[2] + sim[0] * sim[1] @ offset)
         model.transform(pycolmap.Sim3d(sim_model[0], pycolmap.Rotation3d(sim_model[1]), sim_model[2]))
+        # offset-mode : le SfM est quasi rigide et le GPS peut dériver ; les images écartées du GPS restent dans le modèle.
+        removed = duplicates if align_method == "offset-mode" else outliers + duplicates
         discarded = [image for image in model.images.values()
-                     if image.has_pose and match_position(image.name, positions) in outliers + duplicates]
+                     if image.has_pose and match_position(image.name, positions) in removed]
         for image in discarded:
             model.deregister_frame(image.frame_id)
     elif output is not None and sparse_origin == "registered-mean":
@@ -930,7 +932,8 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
         for line in duplicate_blocks(names, owner):
             print(f"[GPS]   {line}", flush=True)
     if outliers:
-        print(f"[GPS][ALERTE] {len(outliers)} image(s) au-delà de {max_error} m, exclues du contrôle : "
+        outcome = "conservées dans le modèle (dérive GPS tolérée)" if align_method == "offset-mode" else "exclues du contrôle"
+        print(f"[GPS][ALERTE] {len(outliers)} image(s) au-delà de {max_error} m, {outcome} : "
               f"{', '.join(outliers[:5])}{' ...' if len(outliers) > 5 else ''}", flush=True)
     if report_check["scale_check"]["alert"] and (mode == "align" or fallback_applied):
         print(f"[GPS] Échelle SfM/positions : médiane des paires {report_check['scale_check']['median']:.4f} ; "
