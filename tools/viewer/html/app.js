@@ -2252,6 +2252,7 @@ async function initialize() {
         app,
         setStatus,
         getFlipUp: () => $("flipUp").checked,
+        getMaxPoints: () => Number($("lidarMaxPoints").value),
         getGeoref: () => sceneTools?.getGeoref() ?? null,
         adoptFrame: (frame) => sceneTools?.adoptFrame(frame) ?? null,
         registerGroup: (group) => layerManager.addGroup(group),
