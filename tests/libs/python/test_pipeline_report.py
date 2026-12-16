@@ -67,6 +67,22 @@ class PipelineReportTests(unittest.TestCase):
                 merge_grid_reports(tile, output)
             self.assertEqual(output.read_text(), before)
 
+    def test_training_convergence_metrics_are_reported_per_block(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            block = workspace / "logs/artifacts/gs/block_000"
+            block.mkdir(parents=True)
+            (block / "train.log").write_text(
+                "step 100 rgb_loss=0.5  ssim=0.1\n"
+                "step 50000 rgb_loss=0.02756  ssim=0.9393  psnr=26.79  pca_lambda1=0.0066  "
+                "pca_tangent=0.3633  pca_normal=0.09317  num_added=0\nEntraînement terminé\n")
+            run_id = update(workspace, "start", name="test")
+            update(workspace, "finish", run_id=run_id)
+            training = json.loads((workspace / "pipeline_report.json").read_text())["runs"][0]["statistics"]["training"]
+            self.assertEqual(training["block_000"], {
+                "rgb_loss": 0.02756, "ssim": 0.9393, "psnr": 26.79, "pca_lambda1": 0.0066,
+                "pca_tangent": 0.3633, "pca_normal": 0.09317, "num_added": 0.0, "iterations": 50000})
+
     def test_interrupted_partition_manifest_is_reported_without_blocking_recovery(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
