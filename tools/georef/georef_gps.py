@@ -386,14 +386,59 @@ def position_error(moved, target, use_altitude=True):
     return np.linalg.norm(delta if use_altitude else delta[:, :2], axis=1)
 
 
-def representatives(target, radius=STATIONARY_RADIUS):
-    """Indices d'une image par groupe de positions à moins de `radius` mètres : un arrêt de 200 images
-    ne pèse qu'une position dans le recalage et le consensus."""
-    kept = []
-    for index in range(len(target)):
-        if not kept or np.min(np.linalg.norm(target[kept] - target[index], axis=1)) > radius:
-            kept.append(index)
-    return np.array(kept)
+def stationary_owners(names, target, radius=STATIONARY_RADIUS):
+    """Pour chaque image, l'indice de l'image conservée dont elle est un doublon (elle-même sinon).
+
+    Dans l'ordre des noms (numéros de frame), une image est un doublon si elle et la précédente sont à moins
+    de `radius` mètres de la première image du bloc : un arrêt de 200 images ne pèse qu'une position dans
+    le recalage. Un retour au même endroit plus tard dans la séquence n'est pas un arrêt.
+    """
+    order = sorted(range(len(names)), key=lambda i: [int(part) if part.isdigit() else part
+                                                      for part in re.split(r"(\d+)", names[i])])
+    owner = np.arange(len(names))
+    anchor = previous = None
+    for index in order:
+        within = anchor is not None and np.linalg.norm(target[index] - target[anchor]) <= radius
+        if within and np.linalg.norm(target[previous] - target[anchor]) <= radius:
+            owner[index] = anchor
+        else:
+            anchor = index
+        previous = index
+    return owner
+
+
+def frame_ranges(numbers):
+    """« 12–20, 25 » pour des numéros de frame."""
+    parts, start = [], None
+    for number in sorted(numbers):
+        if start is not None and number == previous + 1:
+            previous = number
+            continue
+        if start is not None:
+            parts.append(f"{start}–{previous}" if previous != start else str(start))
+        start = previous = number
+    if start is not None:
+        parts.append(f"{start}–{previous}" if previous != start else str(start))
+    return ", ".join(parts)
+
+
+def duplicate_blocks(names, owner, limit=10, minimum=5):
+    """Lignes décrivant les arrêts (blocs d'au moins `minimum` doublons) puis les doublons isolés."""
+    lines, isolated = [], 0
+    for kept in sorted(set(owner[owner != np.arange(len(names))])):
+        members = np.flatnonzero((owner == kept) & (np.arange(len(names)) != kept))
+        if len(members) < minimum:
+            isolated += len(members)
+            continue
+        numbers = [re.findall(r"\d+", Path(names[i]).stem) for i in members]
+        label = (f"images {frame_ranges(int(n[-1]) for n in numbers)}" if all(numbers) else f"{len(members)} image(s)")
+        lines.append(f"arrêt : {label} ({len(members)}), conservée : {names[kept]}")
+    if len(lines) > limit:
+        lines = lines[:limit] + [f"... et {len(lines) - limit} autre(s) arrêt(s)"]
+    if isolated:
+        lines.append(f"{isolated} doublon(s) isolé(s) (moins de {minimum} images consécutives à l'arrêt, "
+                     f"déplacement lent)")
+    return lines
 
 
 def ransac_inliers(local, target, fit, threshold, num_iterations, use_altitude=True):
@@ -737,8 +782,8 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
             if singular[0] <= 0 or singular[1] < singular[0] * 1e-6:
                 raise ValueError("Trajectoire des positions ou du SfM quasi rectiligne : recalage ambigu.")
         fit = robust_sim3
-    sampled = np.zeros(len(names), dtype=bool)
-    sampled[representatives(target)] = True
+    owner = stationary_owners(names, target)
+    sampled = owner == np.arange(len(names))
     frame_offset = 0.0
     if time_offset:
         frame_offset, rms_before, rms_after = estimate_time_offset(names, local, target, fit, use_altitude, sampled)
@@ -769,8 +814,9 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
     scale_check["alert"] = bool(abs(scale_check["median"] - 1.0) > MAX_PAIR_SCALE_DEVIATION)
     report_check["scale_check"] = scale_check
     residuals = position_error(apply_sim(local, sim), target, use_altitude)
-    inliers = residuals <= max_error
-    outliers = [name for name, ok in zip(names, inliers) if not ok]
+    inliers = sampled & (residuals <= max_error)
+    outliers = [name for name, ok, own in zip(names, inliers, sampled) if own and not ok]
+    duplicates = [name for name, own in zip(names, sampled) if not own]
     rmse = float(np.sqrt(np.mean(residuals[inliers] ** 2)))
     maximum = float(residuals[inliers].max())
     # Déplacement médian des caméras par le recalage : la translation seule dépend de l'origine ENU
@@ -786,7 +832,7 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
         sim_model = (sim[0], sim[1], sim[2] + sim[0] * sim[1] @ offset)
         model.transform(pycolmap.Sim3d(sim_model[0], pycolmap.Rotation3d(sim_model[1]), sim_model[2]))
         discarded = [image for image in model.images.values()
-                     if image.has_pose and match_position(image.name, positions) in outliers]
+                     if image.has_pose and match_position(image.name, positions) in outliers + duplicates]
         for image in discarded:
             model.deregister_frame(image.frame_id)
     elif output is not None and sparse_origin == "registered-mean":
@@ -804,13 +850,21 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
            "altitude_georeferenced": True}
     report = {"status": "georeferenced", "mode": mode, "fallback_applied": fallback_applied,
               "metric_frame": metric_frame, "alignment": alignment,
-              "position_count": len(names), "inlier_count": int(inliers.sum()), "outlier_images": outliers,
+              "position_count": len(names), "distinct_position_count": int(sampled.sum()),
+              "inlier_count": int(inliers.sum()), "outlier_images": outliers, "duplicate_images": duplicates,
               "rmse_m": rmse, "max_error_m": maximum, "shift_m": shift, "vertical_method": vertical_method,
               "time_offset_frames": frame_offset, "use_altitude": use_altitude,
               "output_reference": ref, **report_check}
     (output / "georef_stats.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
-    print(f"[GPS] Recalage positions ({alignment}) : {int(inliers.sum())}/{len(names)} inliers, "
+    print(f"[GPS] Recalage positions ({alignment}) : {int(inliers.sum())}/{int(sampled.sum())} inliers, "
           f"RMS {rmse:.2f} m ; repère ENU local.", flush=True)
+    if duplicates:
+        removed = mode == "align" or fallback_applied
+        print(f"[GPS] Véhicule à l'arrêt : {len(duplicates)} image(s) {'retirée(s)' if removed else 'ignorée(s)'} "
+              f"(GPS à moins de {STATIONARY_RADIUS * 100:.0f} cm d'une image conservée, doublon) ; "
+              f"hors des seuils de cohérence du SfM.", flush=True)
+        for line in duplicate_blocks(names, owner):
+            print(f"[GPS]   {line}", flush=True)
     if outliers:
         print(f"[GPS][ALERTE] {len(outliers)} image(s) au-delà de {max_error} m, exclues du contrôle : "
               f"{', '.join(outliers[:5])}{' ...' if len(outliers) > 5 else ''}", flush=True)
