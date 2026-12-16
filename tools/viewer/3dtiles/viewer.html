@@ -31,6 +31,7 @@
     window.CESIUM_BASE_URL = "https://cdn.jsdelivr.net/npm/cesium@1.147.0/Build/Cesium/";
   </script>
   <script src="https://cdn.jsdelivr.net/npm/cesium@1.147.0/Build/Cesium/Cesium.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/proj4@2.12.1/dist/proj4.js"></script>
   <script>
     (async () => {
       const status = document.getElementById("status");
@@ -85,8 +86,44 @@
           clearGeojson.disabled = count === 0;
           geojsonInfo.textContent = count ? `${count} GeoJSON` : "Glisser-déposer un .geojson";
         };
+        const KNOWN_CRS = {
+          2154: "+proj=lcc +lat_1=49 +lat_2=44 +lat_0=46.5 +lon_0=3 +x_0=700000 +y_0=6600000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs",
+        };
+        // Cesium ne lit que le WGS84 : les autres CRS EPSG du membre "crs" sont reprojetés.
+        const toWgs84 = async (data) => {
+          const name = data.crs?.properties?.name ?? "";
+          const match = /EPSG(?::{1,2}|\/\d+\/)(\d+)\s*$/i.exec(name);
+          const code = match ? Number(match[1]) : 4326;
+          if (!match && name && !/CRS84/i.test(name)) throw new Error(`CRS non reconnu : ${name}`);
+          delete data.crs;
+          if (code === 4326 || /CRS84/i.test(name)) return data;
+          if (!window.proj4) throw new Error("proj4 indisponible (CDN injoignable).");
+          let definition = KNOWN_CRS[code] ?? (proj4.defs(`EPSG:${code}`) ? `EPSG:${code}` : null);
+          if (!definition) {
+            const response = await fetch(`https://epsg.io/${code}.proj4`);
+            if (!response.ok) throw new Error(`EPSG:${code} inconnu`);
+            definition = (await response.text()).trim();
+          }
+          const convert = proj4(definition, "EPSG:4326");
+          const mapCoords = (coords) => {
+            if (typeof coords[0] === "number") {
+              const [lon, lat] = convert.forward([coords[0], coords[1]]);
+              return coords.length > 2 ? [lon, lat, coords[2]] : [lon, lat];
+            }
+            return coords.map(mapCoords);
+          };
+          const mapGeometry = (geometry) => {
+            if (!geometry) return;
+            if (geometry.type === "GeometryCollection") geometry.geometries.forEach(mapGeometry);
+            else geometry.coordinates = mapCoords(geometry.coordinates);
+          };
+          if (data.type === "FeatureCollection") data.features.forEach((f) => mapGeometry(f.geometry));
+          else if (data.type === "Feature") mapGeometry(data.geometry);
+          else mapGeometry(data);
+          return data;
+        };
         const loadGeojson = async (file) => {
-          const data = JSON.parse(await file.text());
+          const data = await toWgs84(JSON.parse(await file.text()));
           const source = await Cesium.GeoJsonDataSource.load(data, {
             stroke: Cesium.Color.CYAN,
             fill: Cesium.Color.CYAN.withAlpha(0.3),
