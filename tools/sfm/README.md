@@ -168,7 +168,7 @@ Le mode est figé dans `.georef_mode` : changer de mode exige un nouvel `OUTPUT_
 (`sparse/0`, `sparse/1`, …) et signaler un résultat « partiel » (code 3). Le wrapper
 `spirula/sfm_spirula.sh` accepte alors ce résultat si `sparse/0` contient `images.bin` et
 `points3D.bin` non vides. Ensuite `scripts/launch_images_to_3dgs.sh` (`select_models_for_blocks`)
-retient les modèles éligibles : au moins `SFM_PARTIAL_MIN_IMAGES` images (30 par défaut)
+retient les modèles éligibles : au moins `SFM_PARTIAL_MIN_IMAGES` images (10 par défaut)
 et une fraction d'au moins `SFM_PARTIAL_MIN_FRACTION` des images sélectionnées (0.05 par défaut,
 dans ]0 ; 1]). Le manifeste est `sfm/representative_models.json`.
 
