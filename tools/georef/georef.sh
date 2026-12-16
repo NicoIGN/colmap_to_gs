@@ -46,7 +46,7 @@ georef_check_mode() {
 
 # Signature des paramètres du géoréférencement : tout changement exige de recalculer georef/0.
 georef_signature() {
-  echo "mode=$georef_mode positions_mode=${GEOREF_POSITIONS_MODE:-} vertical=${GEOREF_VERTICAL_METHOD:-fit} max_shift=${GEOREF_POSITIONS_MAX_SHIFT:-} max_error=${GEOREF_POSITIONS_MAX_ERROR:-} time_offset=${GEOREF_POSITIONS_TIME_OFFSET:-} use_altitude=${GEOREF_POSITIONS_USE_ALTITUDE:-} crs=${GEOREF_CRS:-}"
+  echo "mode=$georef_mode positions_mode=${GEOREF_POSITIONS_MODE:-} vertical=${GEOREF_VERTICAL_METHOD:-fit} max_shift=${GEOREF_POSITIONS_MAX_SHIFT:-} max_error=${GEOREF_POSITIONS_MAX_ERROR:-} time_offset=${GEOREF_POSITIONS_TIME_OFFSET:-} use_altitude=${GEOREF_POSITIONS_USE_ALTITUDE:-} align_method=${GEOREF_ALIGN_METHOD:-} crs=${GEOREF_CRS:-}"
 }
 
 # Reprise : georef/0 n'est réutilisé que si $OUTPUT_DIR/.georef_done contient la signature courante
@@ -91,7 +91,7 @@ georef_run() {
         --positions "$SFM_SP_POSITIONS" --crs "$GEOREF_CRS" --mode "$GEOREF_POSITIONS_MODE" \
         --max-error "$GEOREF_POSITIONS_MAX_ERROR" --max-shift "$GEOREF_POSITIONS_MAX_SHIFT" --sparse-origin "$(georef_sparse_origin)" \
         --vertical-method "$GEOREF_VERTICAL_METHOD" --colmap-bin "$SFM_COLMAP_BIN" --images "$OUTPUT_DIR/images" \
-        --time-offset "$GEOREF_POSITIONS_TIME_OFFSET" --use-altitude "$GEOREF_POSITIONS_USE_ALTITUDE"
+        --time-offset "$GEOREF_POSITIONS_TIME_OFFSET" --use-altitude "$GEOREF_POSITIONS_USE_ALTITUDE" --align-method "$GEOREF_ALIGN_METHOD"
       "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$output"
       ;;
   esac
@@ -117,12 +117,12 @@ georef_check() {
           --positions "$SFM_SP_POSITIONS" --crs "$GEOREF_CRS" --mode check \
           --max-error "$GEOREF_POSITIONS_MAX_ERROR" --max-shift "$GEOREF_POSITIONS_MAX_SHIFT" --sparse-origin "$(georef_sparse_origin)" \
           --vertical-method "$GEOREF_VERTICAL_METHOD" --colmap-bin "$SFM_COLMAP_BIN" --images "$OUTPUT_DIR/images" \
-          --time-offset "$GEOREF_POSITIONS_TIME_OFFSET" --use-altitude "$GEOREF_POSITIONS_USE_ALTITUDE"
+          --time-offset "$GEOREF_POSITIONS_TIME_OFFSET" --use-altitude "$GEOREF_POSITIONS_USE_ALTITUDE" --align-method "$GEOREF_ALIGN_METHOD"
       else
         "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" --sparse "$OUTPUT_DIR/georef/0" \
           --positions "$SFM_SP_POSITIONS" --crs "$GEOREF_CRS" --mode check \
           --max-error "$GEOREF_POSITIONS_MAX_ERROR" --max-shift "$GEOREF_POSITIONS_MAX_SHIFT" --sparse-origin positions \
-          --time-offset "$GEOREF_POSITIONS_TIME_OFFSET" --use-altitude "$GEOREF_POSITIONS_USE_ALTITUDE"
+          --time-offset "$GEOREF_POSITIONS_TIME_OFFSET" --use-altitude "$GEOREF_POSITIONS_USE_ALTITUDE" --align-method "$GEOREF_ALIGN_METHOD"
       fi
       ;;
   esac

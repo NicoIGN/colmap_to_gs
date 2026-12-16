@@ -250,6 +250,9 @@ GEOREF_POSITIONS_MAX_ERROR="0.5"
 GEOREF_POSITIONS_TIME_OFFSET="true"
 # true (défaut) : l'erreur 3D (altitude comprise) départage les inliers ; false : horizontale seulement.
 GEOREF_POSITIONS_USE_ALTITUDE="true"
+# offset-mode (défaut) : translation = mode des écarts GPS - SfM, rotation/échelle sur un consensus large (3 m) ;
+# consensus : translation = moyenne des inliers sous GEOREF_POSITIONS_MAX_ERROR.
+GEOREF_ALIGN_METHOD="offset-mode"
 ```
 
 Si `GEOREF_GPX_FILE` est absent ou vide et que `SFM_SP_POSITIONS` existe,
