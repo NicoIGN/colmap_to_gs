@@ -154,7 +154,8 @@
             }
             if (entity.polyline) entity.polyline.material = color;
             if (entity.polygon) {
-              entity.polygon.material = color.withAlpha(0.3);
+              entity.polygon.material = color; // opaque : dessiné avant les splats, qui passent donc par-dessus
+              entity.polygon.perPositionHeight = true;
               entity.polygon.outlineColor = color;
             }
           }
