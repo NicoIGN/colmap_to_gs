@@ -1012,7 +1012,6 @@ export function createColmapLayer({
   getRootPlacement,
 }) {
   const sceneColmapInfo = document.getElementById("sceneColmapInfo");
-  const input = document.getElementById("colmapFolderInput");
   const pointSize = document.getElementById("colmapPointSize");
   const cameraSize = document.getElementById("colmapCameraSize");
   const panoramaModeRow = document.getElementById("colmapPanoramaModeRow");
@@ -2136,28 +2135,6 @@ export function createColmapLayer({
       setStatus(`Import COLMAP impossible : ${error?.message || error}`, true);
     }
   }
-
-    if (!input) {
-      throw new Error("[COLMAP] #colmapFolderInput introuvable.");
-    }
-
-    listen(input, "change", async () => {
-      const files = Array.from(input.files ?? []);
-
-      console.log("[COLMAP] Sélection reçue", {
-        disposed,
-        count: files.length,
-      });
-
-      try {
-        await loadFromFileList(files);
-      } catch (error) {
-        console.error("[COLMAP] Erreur du gestionnaire :", error);
-        setStatus(`Import COLMAP impossible : ${error.message}`, true);
-      } finally {
-        input.value = "";
-      }
-    });
 
   listen(pointSize, "input", refreshPointSizes);
   listen(cameraSize, "input", refreshPointSizes);

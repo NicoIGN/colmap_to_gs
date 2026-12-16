@@ -577,16 +577,6 @@
 
     <div id="panelBody" class="panel-body">
       <!-- Scène Gaussian Splats -->
-      <label class="file-button">
-        Ouvrir un fichier…
-        <input
-          class="visually-hidden"
-          type="file"
-          id="fileInput"
-          accept=".sog,.ply,.splat,.ksplat"
-        />
-      </label>
-
       <div class="section">
         <button type="button" id="fit" class="wide primary">
           ⛶ Cadrer toute la scène · R
@@ -672,21 +662,7 @@
 
       <!-- Import COLMAP sparse binaire -->
       <details id="colmapSection" open>
-        <summary>COLMAP sparse · points et caméras<span class="info" tabindex="0" data-tip="Sélectionner le dossier contenant cameras.bin, images.bin et points3D.bin, par exemple sparse/0. Les modèles trouvés dans les sous-dossiers sont tous ajoutés et peuvent être masqués séparément. Le modèle doit utiliser le même repère que les splats : importer le modèle transformé par le géoréférencement, pas le modèle d’origine.">ⓘ</span></summary>
-
-        <div class="section">
-            <label class="file-button">
-              Importer un dossier COLMAP…
-              <input
-                class="visually-hidden"
-                type="file"
-                id="colmapFolderInput"
-                webkitdirectory
-                multiple
-              />
-            </label>
-        </div>
-
+        <summary>COLMAP sparse · points et caméras<span class="info" tabindex="0" data-tip="Glisser-déposer le dossier contenant cameras.bin, images.bin et points3D.bin, par exemple sparse/0. Les modèles trouvés dans les sous-dossiers sont tous ajoutés et peuvent être masqués séparément. Le modèle doit utiliser le même repère que les splats : importer le modèle transformé par le géoréférencement, pas le modèle d’origine.">ⓘ</span></summary>
 
       </details>
 
