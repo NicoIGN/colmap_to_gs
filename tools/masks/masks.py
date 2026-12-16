@@ -547,7 +547,9 @@ def read_ternary_codes(path, height, width):
     with Image.open(path) as mask:
         if mask.size != (width, height):
             raise ValueError(f"Masque ternaire aux dimensions incompatibles avec l'image : {path}")
-        codes = np.asarray(mask.convert("L")).copy()
+        if mask.mode != "L":
+            raise ValueError(f"Masque ternaire invalide (PNG monochrome requis) : {path}")
+        codes = np.asarray(mask).copy()
     if not np.isin(codes, (IGNORE, EMPTY, KEEP)).all():
         raise ValueError(
             f"Masque à trois classes : valeurs hors 0, 128, 255 (0 ignorer, 128 vide, 255 garder ; "

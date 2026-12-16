@@ -148,9 +148,11 @@ import shutil, struct, sys
 args = sys.argv[1:]
 name = Path(args[0]).name if args else ""
 known = {"generate_masks.py", "colmap_split_blocks.py", "gpx_to_positions.py", "georef_gps.py", "export_ply.py",
-         "merge_splats.py", "filter_sparse_density.py"}
+         "merge_splats.py", "filter_sparse_density.py", "hloc_reconstruct.py"}
 def get(flag): return args[args.index(flag) + 1]
-if name not in known or (name == "georef_gps.py" and "gpx_positions" not in " ".join(args)):
+if name == "georef_gps.py" and "gpx_positions" not in " ".join(args):
+    os.execv(sys.executable, [sys.executable, *args])
+if name not in known:
     os.execv(sys.executable, [sys.executable, *args])
 with open(os.environ["TEST_EVENTS"], "a") as log:
     log.write(json.dumps([name, *args[1:]]) + "\n")
@@ -1228,7 +1230,8 @@ if "--wait" in args:
                     'SPIRULA_DEVICE="NVIDIA A40"')
         self.assert_ok(self.run_pipeline("--phase", "prepare"))
         generated = [cmd for cmd in self.commands() if cmd[0] == "generate_masks.py"]
-        self.assertEqual(len(generated), 1)
+        outputs = sorted(Path(cmd[cmd.index("--output") + 1]).name for cmd in generated)
+        self.assertEqual(outputs, ["feature_masks", "train_masks_empty"])
         self.assertTrue((self.output / "train_masks_ternary/masks.json").exists())
 
     def test_external_mask_changes_identify_file_and_metadata_or_content(self):
@@ -1283,14 +1286,15 @@ if "--wait" in args:
                     f'TRAIN_MASKS_PYTHON="{self.bin / "python"}"\nTRAIN_MASKS_DEVICE=cpu')
         self.assert_ok(self.run_pipeline("--phase", "prepare"))
         generated = [cmd for cmd in self.commands() if cmd[0] == "generate_masks.py"]
-        self.assertEqual(len(generated), 1)
-        self.assertIn("segmentation", generated[0])
+        outputs = sorted(Path(cmd[cmd.index("--output") + 1]).name for cmd in generated)
+        self.assertEqual(outputs, ["feature_masks", "train_masks_empty"])
+        self.assertTrue(all("segmentation" in cmd for cmd in generated))
 
     def test_legacy_unprefixed_config_is_rejected_before_submission(self):
         self.append('MASKS_LABELS="sky"')
         result = self.run_pipeline(slurm=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("SFM_MASKS_LABELS / TRAIN_MASKS_IGNORE_LABELS", result.stderr)
+        self.assertIn("SFM_MASKS_LABELS / TRAIN_MASKS_LABELS", result.stderr)
         self.assertFalse(self.jobs.exists())
 
     def test_invalid_prefixed_policy_is_rejected_before_submission(self):
