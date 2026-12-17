@@ -128,6 +128,16 @@ def resolve_spirula_device(binary, requested):
     return requested
 
 
+def spirula_accepts_license(binary):
+    """Les versions récentes de Spirula n'ont plus --accept-license : ne le transmettre que s'il est documenté."""
+    try:
+        result = subprocess.run([binary, "sam", "track", "--help"], capture_output=True,
+                                text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return "--accept-license" in result.stdout + "\n" + result.stderr
+
+
 def parse_labels(text):
     labels = []
     for item in text.split(","):
@@ -219,7 +229,7 @@ def load_image_mask(path):
     with Image.open(io.BytesIO(data)) as image:
         if ("A" in image.getbands() or "transparency" in image.info) and \
                 image.convert("RGBA").getchannel("A").getextrema() != (255, 255):
-            raise ValueError(f"IMAGE_MASK ne doit pas contenir de transparence : {path}")
+            raise ValueError(f"MASKS_IMAGE ne doit pas contenir de transparence : {path}")
         pixels = np.asarray(image.convert("RGB") if image.mode in ("P", "PA", "LA", "RGBA") else image)
         if pixels.ndim == 3:
             pixels = np.any(pixels[..., :3] != 0, axis=2)
@@ -234,7 +244,7 @@ def validate_image_mask(images_dir, images, mask):
         with Image.open(images_dir / name) as image:
             if image.size != expected:
                 raise ValueError(
-                    f"IMAGE_MASK : dimensions {expected} incompatibles avec "
+                    f"MASKS_IMAGE : dimensions {expected} incompatibles avec "
                     f"{name} ({image.size}), dans l'orientation brute."
                 )
 
@@ -265,6 +275,7 @@ class SpirulaSegmenter:
             raise ValueError(f"Spirula introuvable : {args.spirula_bin}")
         self.binary = str(Path(binary).resolve())
         self.device = resolve_spirula_device(self.binary, args.spirula_device)
+        self.forward_license = bool(args.accept_spirula_license) and spirula_accepts_license(self.binary)
         stat = Path(self.binary).stat()
         self.settings = {"backend": "spirula", "binary": self.binary,
                          "binary_fingerprint": f"{stat.st_size}:{stat.st_mtime_ns}",
@@ -286,7 +297,7 @@ class SpirulaSegmenter:
              "--device", self.device]
         if getattr(self.args, "feature_labels", ""):
             command += ["--feature-text", "; ".join(parse_labels(self.args.feature_labels))]
-        if self.args.accept_spirula_license:
+        if self.forward_license:
             command += ["--accept-license", "sam3=yes"]
         return command
 
@@ -319,8 +330,10 @@ class SpirulaSegmenter:
                 progress(start + local, len(names), self.args, "Préparation des images")
             shards.append((start, masks, self.command(frames, masks)))
             shard_names.append(local_names)
-        if self.args.accept_spirula_license:
+        if self.forward_license:
             print("[masques] Acceptation explicite de la licence SAM 3 transmise à Spirula.", flush=True)
+        elif self.args.accept_spirula_license:
+            print("[masques] Ce Spirula ne propose plus --accept-license : option non transmise.", flush=True)
         print(f"[masques] Calcul SAM : {len(shards)} processus Spirula en parallèle "
               f"(jobs={self.jobs}).", flush=True)
         progress(0, len(names), self.args, "Calcul SAM")
@@ -563,8 +576,8 @@ def spirula_keep(source, mask_path, dilate_fraction, max_masked_fraction, featur
     """Final keep mask for one Spirula frame, in the raw (non-rotated) orientation.
 
     Pure per-image work, so it can run in a worker process. With feature=True, Spirula
-    returned a three-class mask (0 ignore, 128 feature/empty, 255 keep) and the result
-    is ternary (0 empty, 1 keep, 2 ignore); only the ignore class is dilated.
+    returned a three-class mask (0 ignore, 128 feature/empty, 255 keep), kept in that
+    convention; only the ignore class is dilated.
     """
     from PIL import Image
     with Image.open(source) as image, Image.open(mask_path) as mask:
@@ -574,16 +587,16 @@ def spirula_keep(source, mask_path, dilate_fraction, max_masked_fraction, featur
         frame = image.convert("RGB") if is_equirectangular(source) else None
     if feature:
         ignore = keep_mask(raw < 64, 0.5, radius) == 0
-        codes = np.ones(raw.shape, np.uint8)
-        codes[(raw >= 64) & (raw < 192)] = 0
-        codes[ignore] = 2
-        masked_fraction = float(np.count_nonzero(codes != 1)) / codes.size
+        codes = np.full(raw.shape, 255, np.uint8)
+        codes[(raw >= 64) & (raw < 192)] = 128
+        codes[ignore] = 0
+        masked_fraction = float(np.count_nonzero(codes != 255)) / codes.size
         status = "masked"
         if masked_fraction > max_masked_fraction:
-            codes[:] = 1
+            codes[:] = 255
             status = "overmasked_kept"
         if frame is not None:
-            codes[black_border_mask(frame)] = 2
+            codes[black_border_mask(frame)] = 0
         return codes, {"masked_fraction": round(masked_fraction, 6), "status": status,
                        "exif_orientation": orientation}
     probability = raw < 128
@@ -707,6 +720,8 @@ def run(args, segmenter=None):
     }
     if isinstance(segmenter, SpirulaSegmenter):
         settings.update(segmenter.settings)
+        if settings["feature_labels"]:
+            settings["feature_encoding"] = "gray_0_128_255"
     if image_mask_settings is not None:
         settings["image_mask"] = image_mask_settings
     previous = {}
@@ -870,7 +885,7 @@ def main(argv=None):
                         help="Labels à masquer, séparés par des virgules (défaut : sky)")
     parser.add_argument("--feature-labels", default="",
                         help="Spirula seulement : labels rendus vides (0) en une seule passe avec --labels "
-                             "(ignore, 2) ; sortie ternaire 0/1/2")
+                             "(ignorés, 0) ; sortie à trois classes 0 ignorer / 128 vide / 255 garder")
     parser.add_argument("--confidence", type=float, default=None,
                         help="Seuil de score supplémentaire (défaut automatique : segmentation=0, spirula=0.5)")
     parser.add_argument("--dilate-fraction", type=float, default=0.0,

@@ -109,6 +109,26 @@ class SfmRecoveryTest(unittest.TestCase):
             self.assertIn("--sensor-pair-radius 30", result.stdout)
             self.assertNotIn("--prepare", result.stdout)
 
+    def test_gps_pair_filter_works_on_images_without_preparation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "images").mkdir()
+            (root / "images" / "a.jpg").touch()
+            (root / "metadata").mkdir()
+            spirula = root / "spirula"
+            spirula.write_text("#!/bin/sh\n")
+            spirula.chmod(0o755)
+            result = subprocess.run(
+                ["bash", str(SCRIPT), "--no-prepare", "--spirula-bin", str(spirula),
+                 "--dataset", str(root / "images"), "--output-dir", str(root / "sfm"),
+                 "--max-distance", "30", "--pairs", "auto", "--metadata-dir", str(root / "metadata"), "--dry-run"],
+                env=dict(os.environ, PYTHON_BIN=sys.executable),
+                capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("sfm_filter_matches_gps.py", result.stdout)
+            self.assertIn(f"sfm extract {root / 'images'}", result.stdout)
+
 
 class MetricPositionsFormatTest(unittest.TestCase):
     """Sortie de gps_to_metric_positions.py : `image X Y Z` par ligne, 4 champs, noms uniques."""

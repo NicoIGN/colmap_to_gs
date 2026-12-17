@@ -14,6 +14,7 @@ import json
 import re
 from collections import defaultdict
 from pathlib import Path
+from statistics import mean, median
 
 TILE_ID = re.compile(r"tile_\d{3}_\d{3}")
 STAGES = ("Prétraitement", "Masques (SAM3 ou autre)", "SfM",
@@ -121,6 +122,37 @@ def load_runs(reports):
             runs.setdefault(run["id"], run)
     return list(runs.values())
 
+
+def tile_total_times(reports):
+    """Calcule le temps total de chaque dalle, sans double comptage des runs."""
+    tile_runs = defaultdict(dict)
+
+    for report, data in reports:
+        tile = data.get("tile")
+
+        # Fallback : récupérer l'identifiant depuis le chemin du rapport.
+        if not tile:
+            match = TILE_ID.search(str(report))
+            if match:
+                tile = match.group(0)
+
+        if not tile:
+            continue
+
+        for run in data.get("runs", []):
+            if run.get("parent_id"):
+                continue
+
+            duration = run.get("duration_seconds")
+            if duration is None:
+                continue
+
+            tile_runs[tile].setdefault(run["id"], duration)
+
+    return {
+        tile: sum(runs.values())
+        for tile, runs in sorted(tile_runs.items())
+    }
 
 def count_images(reports):
     """Compte les images sans double comptage.
@@ -262,6 +294,24 @@ def main():
     print(f"Runs : {len(runs)} (racines terminées : {len(roots)}, échecs : {failed}, en cours : {running})")
     print(f"Images : {images if images else 'inconnu (utiliser --num-images)'}")
     print(f"Temps total (runs racines) : {fmt(total)} ({total:.0f} s)")
+
+    # Temps total par dalle
+    tile_times = tile_total_times(reports)
+
+    if tile_times:
+        durations = list(tile_times.values())
+
+        print()
+        print(f"Temps total par dalle ({len(tile_times)} dalles) :")
+        #print(f"{'Dalle':<20}{'Temps total':>15}")
+        #for tile, duration in sorted(tile_times.items()):
+        #    print(f"{tile:<20}{fmt(duration):>15}")
+
+        print()
+        print(f"Temps de la dalle la plus longue  : {fmt(max(durations))} ({max(durations):.1f} s)")
+        print(f"Temps moyen par dalle   : {fmt(mean(durations))} ({mean(durations):.1f} s)")
+        print(f"Temps médian par dalle  : {fmt(median(durations))} ({median(durations):.1f} s)")
+
     if images:
         print(f"Temps moyen par image : {fmt(total / images)} ({total / images:.1f} s)")
     print()

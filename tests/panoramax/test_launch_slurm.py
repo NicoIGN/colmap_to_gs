@@ -25,7 +25,7 @@ class SlurmLaunchTest(unittest.TestCase):
         shutil.copytree(SOURCE.parents[1] / "config" / "defaults", self.pipeline_dir.parents[1] / "config" / "defaults")
         shared_scripts = self.pipeline_dir.parents[1] / "tools/libs/scripts"
         shared_scripts.mkdir(parents=True)
-        for name in ("shell_helpers.sh", "pipeline_config.sh", "pipeline_lidar.sh", "pipeline_report.sh", "pipeline_slurm.sh"):
+        for name in ("shell_helpers.sh", "pipeline_config.sh", "pipeline_report.sh", "pipeline_slurm.sh"):
             shutil.copyfile(SOURCE.parents[1] / "tools/libs/scripts" / name, shared_scripts / name)
         self.output = self.root / "output with spaces,comma"
         self.config = self.root / "dataset config.sh"
@@ -158,11 +158,12 @@ if "--wait" in args:
         prepare, blocks, merge = self.jobs()
         for args in (prepare, blocks, merge):
             for flag in (
-                "--partition=jean-zellou", "--cpus-per-task=16", "--mem=64G",
+                "--cpus-per-task=16", "--mem=64G",
                 "--time=48:00:00", "--nodes=1", "--ntasks=1", "--export=ALL", "--parsable",
             ):
                 self.assertIn(flag, args)
             self.assertNotIn("--wait", args)
+            self.assertFalse(any(a.startswith("--partition") for a in args), args)
             self.assertEqual(args[-2], str(self.config))
             self.assertEqual(args[-3], str(self.pipeline_dir.parents[1]))
         self.assertEqual(prepare[-1], "prepare")
@@ -210,7 +211,7 @@ if "--wait" in args:
             self.assertIn(flag, blocks)
         for name in ("prepare-none", "train-block-0", "train-block-1", "merge-none"):
             lines = (self.output / f"{name}.txt").read_text().splitlines()
-            self.assertEqual(lines[:5], [str(self.config), str(self.root), "6", "yes", "gsplat"])
+            self.assertEqual(lines[:5], [str(self.config), str(self.root.resolve()), "6", "yes", "gsplat"])
             self.assertFalse(Path(lines[5]).exists())
         self.assertIn("Pipeline terminé avec succès", result.stdout)
         for index in range(2):
@@ -223,14 +224,6 @@ if "--wait" in args:
         result = self.launch("--wait")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("--array=0-1%1", self.jobs()[1])
-
-    def test_cleangs_merge_allocates_gpu(self):
-        with self.config.open("a") as stream:
-            stream.write('POSTPROCESS_CLEANER=cleangs\nCLEANGS_MODEL="/local/model"\n')
-        result = self.launch("--wait")
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("--gres=gpu:1", self.jobs()[2])
-        self.assertIn("GPU 0", (self.output / "logs/panoramax-merge-12347.out").read_text())
 
     def test_prepare_failure_prevents_all_training_and_merge(self):
         self.env["TEST_FAIL_STAGE"] = "prepare"

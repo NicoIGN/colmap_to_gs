@@ -95,9 +95,9 @@ async function readRecords(laz, buffer, header, visit, onProgress) {
   }
 }
 
-// Sous-échantillonnage régulier : au plus MAX_DISPLAY_POINTS points conservés.
-async function decodePoints(laz, buffer, header, onProgress) {
-  const stride = Math.max(1, Math.ceil(header.pointCount / MAX_DISPLAY_POINTS));
+// Sous-échantillonnage régulier : au plus maxPoints points conservés (0 : tous).
+async function decodePoints(laz, buffer, header, onProgress, maxPoints = MAX_DISPLAY_POINTS) {
+  const stride = maxPoints > 0 ? Math.max(1, Math.ceil(header.pointCount / maxPoints)) : 1;
   const capacity = Math.ceil(header.pointCount / stride);
   const abs = new Float64Array(capacity * 3);
   const classes = new Uint8Array(capacity);
@@ -233,7 +233,7 @@ export function worldPositions(source, placement) {
   return out;
 }
 
-export function createLidarLayer({ app, setStatus, getFlipUp, getGeoref, adoptFrame, registerGroup, onBoundsChanged }) {
+export function createLidarLayer({ app, setStatus, getFlipUp, getMaxPoints, getGeoref, adoptFrame, registerGroup, onBoundsChanged }) {
   let disposed = false;
   let nextId = 1;
   const layers = new Map();
@@ -311,7 +311,7 @@ export function createLidarLayer({ app, setStatus, getFlipUp, getGeoref, adoptFr
     const laz = await loadLazPerf();
     const decoded = await decodePoints(laz, buffer, header, (fraction) => {
       if (!disposed) setStatus(`Décodage de ${file.name} : ${Math.round(fraction * 100)} %`);
-    });
+    }, getMaxPoints?.());
     if (disposed) return;
 
     const source = buildSource(file.name, header, decoded);
@@ -339,6 +339,7 @@ export function createLidarLayer({ app, setStatus, getFlipUp, getGeoref, adoptFr
       id,
       name: `${file.name} · ${source.count.toLocaleString("fr-FR")} points`,
       visible: true,
+      flat: true,
       children: [{
         name: "Points",
         setVisible(visible) {

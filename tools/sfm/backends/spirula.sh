@@ -6,7 +6,7 @@ repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 camera_split="$repo_root/tools/sfm/spirula/camera_split.py"
 
 refine_camera_split() {
-  [[ "${SFM_CAMERA_SPLIT:-false}" == true ]] || return 0
+  [[ "${SFM_CAMERA_SPLIT:?}" == true ]] || return 0
   local split_args=(--output "$OUTPUT_DIR" --min-images "$SFM_CAMERA_SPLIT_MIN_IMAGES")
   local mask_args=() split_status=0
   [[ -z "${SFM_BACKEND_MASK_DIR:-}" ]] || mask_args=(--masks "$SFM_BACKEND_MASK_DIR")
@@ -33,13 +33,12 @@ case "${SFM_BACKEND_STEP:-reconstruct}" in
   *) echo "Étape inconnue : $SFM_BACKEND_STEP" >&2; exit 2 ;;
 esac
 prepare_args=(--no-prepare)
-[[ "${SFM_PREPARE_IMAGES:-false}" != true ]] || prepare_args=(--prepare)
-[[ "${SFM_SP_PRESET:-}" != panoramax ]] || prepare_args=()
+[[ "${SFM_PREPARE_IMAGES:?}" != true ]] || prepare_args=(--prepare)
 exposure_args=()
 [[ -z "$SFM_SP_IMAGE_EXPOSURE" ]] ||
   exposure_args=(--image-exposure "$SFM_SP_IMAGE_EXPOSURE")
 metric_gps=none
-# Sans inputs.json (Panoramax), Spirula choisit le mode GPS lui-même.
+# Sans inputs.json, Spirula choisit le mode GPS lui-même.
 [[ -f "$OUTPUT_DIR/inputs.json" ]] || metric_gps=auto
 sensor_args=(--no-sensor-pairs)
 if [[ "$metric_gps" == auto ]]; then sensor_args=(); fi
@@ -50,8 +49,10 @@ if [[ -n "${SFM_SP_PAIR_MAX_DISTANCE:-}" ]]; then
   pair_args=(--max-distance "$SFM_SP_PAIR_MAX_DISTANCE"
     --metadata-dir "${SFM_SP_METADATA_DIR:?SFM_SP_METADATA_DIR requis avec SFM_SP_PAIR_MAX_DISTANCE}")
 fi
+focal_args=()
+[[ -z "${SFM_SP_FOCAL:-}" ]] || focal_args=(--focal "$SFM_SP_FOCAL")
 positions_args=()
-if [[ -n "$SFM_SP_POSITIONS" && "${SFM_SP_POSITIONS_MODE:-prior}" == gauge ]]; then
+if [[ -n "$SFM_SP_POSITIONS" && "${SFM_SP_POSITIONS_MODE:?}" == gauge ]]; then
   positions_args=(--metric-positions "$SFM_SP_POSITIONS")
   echo "[COLMAP] Spirula, positions métriques : $SFM_SP_POSITIONS (GPS EXIF ignoré)."
 elif [[ -z "$GEOREF_GPX_FILE" && -f "$OUTPUT_DIR/inputs.json" ]]; then
@@ -68,12 +69,12 @@ reuse_matches="${SFM_SP_REUSE_MATCHES:-$reuse_matches}"
 reuse_features_args=()
 [[ -z "${SFM_SP_REUSE_FEATURES:-}" ]] || reuse_features_args=(--reuse-features "$SFM_SP_REUSE_FEATURES")
 source_dir="${SFM_RECONSTRUCT_SOURCE:-$SFM_BACKEND_IMAGES}"
-if [[ -n "$SFM_SP_POSITIONS" && "${SFM_SP_POSITIONS_MODE:-prior}" == prior ]]; then
+if [[ -n "$SFM_SP_POSITIONS" && "${SFM_SP_POSITIONS_MODE:?}" == prior ]]; then
   # Sidecars à côté des images lues par Spirula ; ils remplacent --metric-positions pour le BA.
   "$PYTHON_BIN" "$repo_root/tools/sfm/spirula/positions_to_xmp.py" \
     --positions "$SFM_SP_POSITIONS" --images-dir "$source_dir" ||
     die "Sidecars XMP impossibles depuis $SFM_SP_POSITIONS."
-  metric_gps="${SFM_SP_POSITIONS_GPS:-horizontal}"
+  metric_gps="${SFM_SP_POSITIONS_GPS:?}"
   sensor_args=(--no-sensor-pairs)
   echo "[COLMAP] Spirula, positions GPS en sidecars XMP (--metric-gps $metric_gps) : $SFM_SP_POSITIONS."
 fi
@@ -92,13 +93,13 @@ bash "$repo_root/tools/sfm/spirula/sfm_spirula.sh" \
   --pairs "$SFM_SP_PAIRS" --quality "$SFM_SP_QUALITY" \
   --features "$SFM_SP_FEATURES" --matcher "$SFM_SP_MATCHER" \
   --max-image-size "$SFM_MAX_IMAGE_SIZE" --aliked-max-features "$SFM_ALIKED_MAX_FEATURES" \
-  --prefilter-neighbors "${SFM_SP_PREFILTER_NEIGHBORS:-16}" \
+  --prefilter-neighbors "${SFM_SP_PREFILTER_NEIGHBORS:?}" \
   --max-error "$SFM_MAX_ERROR" --min-inliers "$SFM_MIN_INLIERS" \
   --min-tri-angle "$SFM_MIN_TRI_ANGLE" --ba-loss "$SFM_SP_BA_LOSS" \
   --ba-loss-param "$SFM_SP_BA_LOSS_PARAM" --reuse-matches "$reuse_matches" \
   ${reuse_features_args[@]+"${reuse_features_args[@]}"} \
   --camera-mode "$SFM_BACKEND_CAMERA_MODE" ${camera_model_args[@]+"${camera_model_args[@]}"} \
   --metric-gps "$metric_gps" ${sensor_args[@]+"${sensor_args[@]}"} \
-  ${positions_args[@]+"${positions_args[@]}"} ${pair_args[@]+"${pair_args[@]}"} \
+  ${positions_args[@]+"${positions_args[@]}"} ${focal_args[@]+"${focal_args[@]}"} ${pair_args[@]+"${pair_args[@]}"} \
   --threads "$NUM_CPUS" ${mask_args[@]+"${mask_args[@]}"} \
   ${exposure_args[@]+"${exposure_args[@]}"}

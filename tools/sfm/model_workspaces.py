@@ -8,8 +8,13 @@ import argparse
 import os
 from pathlib import Path
 
-SHARED_ENTRIES = ("images", "inputs.json", "feature_masks", "train_masks")
-
+SHARED_ENTRIES = (
+    "images",
+    "inputs.json",
+    "feature_masks",
+    "train_masks",
+    "train_masks_ternary",
+)
 
 def create_workspace(parent: Path, config: Path, index: int) -> Path:
     source = parent / "sfm" / "sparse" / str(index)

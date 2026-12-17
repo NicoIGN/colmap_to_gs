@@ -31,6 +31,7 @@ class InstallTest(unittest.TestCase):
         self.build_log = self.root / "build.log"
         self.origin = self.root / "origin"
         self.source = self.root / "spirula"
+        self.script = SCRIPT
         self.model = self.root / "models" / "sam3-q4_0.ggml"
         (self.root / "conda").mkdir()
 
@@ -86,8 +87,28 @@ class InstallTest(unittest.TestCase):
 
     def run_installer(self, *args, **env):
         return subprocess.run(
-            ["bash", str(SCRIPT), *args], cwd=self.root,
+            ["bash", str(self.script), *args], cwd=self.root,
             env=dict(self.env, **env), capture_output=True, text=True, timeout=60,
+        )
+
+    def install_fixture_patch(self):
+        (self.origin / "config.txt").write_text("original\n")
+        self.git("add", "config.txt", cwd=self.origin)
+        self.git("commit", "-qm", "add config", cwd=self.origin)
+        directory = self.root / "project" / "install" / "spirula"
+        directory.mkdir(parents=True)
+        self.script = directory / "install_spirula.sh"
+        shutil.copyfile(SCRIPT, self.script)
+        shutil.copytree(SCRIPT.parent / "patch" / "build-target", directory / "patch" / "build-target")
+        patch_dir = directory / "patch" / "fixture"
+        patch_dir.mkdir()
+        (patch_dir / "0001-fixture.patch").write_text(
+            "diff --git a/config.txt b/config.txt\n"
+            "--- a/config.txt\n"
+            "+++ b/config.txt\n"
+            "@@ -1 +1 @@\n"
+            "-original\n"
+            "+patched\n"
         )
 
     def builds(self):
@@ -165,6 +186,25 @@ class InstallTest(unittest.TestCase):
         result = self.run_installer()
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("--target spirula", self.build_log.read_text())
+
+    def test_patch_is_applied_on_fresh_install_and_update(self):
+        self.install_fixture_patch()
+        result = self.run_installer()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual((self.source / "config.txt").read_text(), "patched\n")
+        result = self.run_installer("--update")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual((self.source / "config.txt").read_text(), "patched\n")
+
+    def test_inapplicable_patch_stops_install(self):
+        self.install_fixture_patch()
+        (self.origin / "config.txt").write_text("different\n")
+        self.git("add", "config.txt", cwd=self.origin)
+        self.git("commit", "-qm", "incompatible config", cwd=self.origin)
+        result = self.run_installer()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Correctif non applicable", result.stdout)
+        self.assertEqual(self.builds(), 0)
 
 
 if __name__ == "__main__":

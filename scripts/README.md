@@ -24,7 +24,7 @@ Préparation    prepare_video_frames.py    prepare_images.py          download.p
                │                          │                          prepare_equirect_views.py
                │                          │                          │
                ├──────────────────────────┘                          ▼
-               ▼                                                     run_panoramax.sh
+               ▼                                                     images_to_3dgs.sh (via panoramax_to_3dgs.sh)
 Pilotes        run_standard_images.sh                                │
                │                                                     │
                ├─────────────────────────────────────────────────────┘
@@ -33,15 +33,14 @@ Pilotes        run_standard_images.sh                                │
                │                                                     
                ▼                
 SfM            sfm_run.sh 
-               │  lance le backend choisi par COLMAP_METHOD
+               │  lance le backend choisi par SFM_METHOD
                │
-               │  backends/$COLMAP_METHOD.sh
+               │  backends/$SFM_METHOD.sh
                │    │
                │    ├─ spirula.sh      → spirula/sfm_spirula.sh
                │    ├─ colmap.sh       → colmap/reconstruct.py
                │    ├─ nerfstudio.sh   → colmap/reconstruct.py (nerfstudio)
-               │    ├─ hloc.sh         → colmap/hloc_reconstruct.py
-               │    └─ orientations.sh → colmap/orientations_to_colmap.py (importe des orientations existantes)
+               │    └─ hloc.sh         → colmap/hloc_reconstruct.py
                │
                ▼
 Découpage      colmap_split_blocks.py
@@ -246,7 +245,7 @@ des fichiers de configuration du projet. Il ne lit pas les valeurs d'un
 fichier utilisateur. Lui passer un paramètre ou une phase :
 
 ```bash
-bash "$GIT_ROOT/scripts/helper.sh" COLMAP_METHOD HLOC_CAMERA_MODEL
+bash "$GIT_ROOT/scripts/helper.sh" SFM_METHOD HLOC_CAMERA_MODEL
 bash "$GIT_ROOT/scripts/helper.sh" --phase slurm
 ```
 

@@ -383,13 +383,19 @@
         <output id="cityFacadeOpacityValue" for="cityFacadeOpacity">100 %</output>
       </label>
 
+      <label class="slider stacked" for="splatOpacity">
+        <span>Opacité des splats</span>
+        <input type="range" id="splatOpacity" min="0" max="100" step="5" value="100" />
+        <output id="splatOpacityValue" for="splatOpacity">100 %</output>
+      </label>
+
       <label class="check">
         <input type="checkbox" id="splatPoints" />
         Splats en points 3D
       </label>
 
       <label class="check">
-        <input type="checkbox" id="splatOcclusion" checked />
+        <input type="checkbox" id="splatOcclusion" />
         Splats masquent les volumes 3D
       </label>
 
@@ -399,13 +405,26 @@
       </label>
 
       <label class="check" data-cityjson-option hidden>
-        <input type="checkbox" id="facadeNearSplats" />
+        <input type="checkbox" id="facadeNearSplats" checked />
         Masquer façades près des splats (1 m)
       </label>
 
       <label class="check">
         <input type="checkbox" id="flipUp" />
         Axe Y vers le bas — COLMAP
+      </label>
+
+      <label class="hint inline-hint" for="lidarMaxPoints">
+        Points LiDAR max (au prochain chargement)
+        <select id="lidarMaxPoints">
+          <option value="500000">0,5 M</option>
+          <option value="1000000">1 M</option>
+          <option value="2000000" selected>2 M</option>
+          <option value="5000000">5 M</option>
+          <option value="10000000">10 M</option>
+          <option value="20000000">20 M</option>
+          <option value="0">Tous (sans sous-échantillonnage)</option>
+        </select>
       </label>
 
       <label class="slider" for="colmapPointSize">
@@ -564,16 +583,6 @@
 
     <div id="panelBody" class="panel-body">
       <!-- Scène Gaussian Splats -->
-      <label class="file-button">
-        Ouvrir un fichier…
-        <input
-          class="visually-hidden"
-          type="file"
-          id="fileInput"
-          accept=".sog,.ply,.splat,.ksplat"
-        />
-      </label>
-
       <div class="section">
         <button type="button" id="fit" class="wide primary">
           ⛶ Cadrer toute la scène · R
@@ -659,37 +668,14 @@
 
       <!-- Import COLMAP sparse binaire -->
       <details id="colmapSection" open>
-        <summary>COLMAP sparse · points et caméras<span class="info" tabindex="0" data-tip="Sélectionner le dossier contenant cameras.bin, images.bin et points3D.bin, par exemple sparse/0. Les modèles trouvés dans les sous-dossiers sont tous ajoutés et peuvent être masqués séparément. Le modèle doit utiliser le même repère que les splats : importer le modèle transformé par le géoréférencement, pas le modèle d’origine.">ⓘ</span></summary>
-
-        <div class="section">
-            <label class="file-button">
-              Importer un dossier COLMAP…
-              <input
-                class="visually-hidden"
-                type="file"
-                id="colmapFolderInput"
-                webkitdirectory
-                multiple
-              />
-            </label>
-        </div>
-
+        <summary>COLMAP sparse · points et caméras<span class="info" tabindex="0" data-tip="Glisser-déposer le dossier contenant cameras.bin, images.bin et points3D.bin, par exemple sparse/0. Les modèles trouvés dans les sous-dossiers sont tous ajoutés et peuvent être masqués séparément. Le modèle doit utiliser le même repère que les splats : importer le modèle transformé par le géoréférencement, pas le modèle d’origine.">ⓘ</span></summary>
 
       </details>
 
       <!-- GPS -->
       <details id="gpsSection">
-        <summary>Trajectoire GPS</summary>
-
-        <label class="file-button">
-          Importer un GPX…
-          <input
-            class="visually-hidden"
-            type="file"
-            id="gpxInput"
-            accept=".gpx"
-          />
-        </label>
+        <summary>Trajectoire</summary>
+        <div class="subsection">GPS</div>
 
         <label class="check">
           <input type="checkbox" id="gpsFollowEnabled" disabled />
@@ -698,7 +684,7 @@
 
         <label class="check">
           <input type="checkbox" id="gpsAutoEnabled" disabled />
-          Auto : début → fin
+          Début → fin GPS
         </label>
 
         <label class="check">
@@ -730,11 +716,18 @@
           />
           <output id="gpsAutoSpeedValue" for="gpsAutoSpeed">1.0</output>
         </label>
+
+        <div class="subsection">Auto</div>
+        <label class="check">
+          <input type="checkbox" id="autoOrbitEnabled" />
+          Tourner autour de la scène
+          <span class="info" tabindex="0" data-tip="Rotation continue autour de l’axe principal, centrée sur la vue courante, un tour en 30 secondes.">ⓘ</span>
+        </label>
       </details>
 
       <!-- GIF -->
       <details id="gifSection" open>
-        <summary>Capture GIF animée<span class="info" tabindex="0" data-tip="Seule la vue 3D est enregistrée. Une image est ajoutée après chaque arrêt de la caméra pendant 600 ms. Export en boucle, limité à 640 × 480 px et 60 images, proportions conservées.">ⓘ</span></summary>
+        <summary>Capture GIF animée<span class="info" tabindex="0" data-tip="Seule la vue 3D est enregistrée. Une image est ajoutée après chaque arrêt de la caméra pendant 600 ms. En mode Auto de la trajectoire GPS, la durée des images suit la vitesse réelle de la caméra (le menu est ignoré). Export en boucle, limité à 1280 × 720 px, proportions conservées. La capture dure jusqu’à « Terminer et exporter » (limite : mémoire).">ⓘ</span></summary>
 
         <div class="section row">
           <label for="gifDelay" class="hint inline-hint">

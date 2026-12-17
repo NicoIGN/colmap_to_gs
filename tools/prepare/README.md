@@ -25,7 +25,7 @@ python3 tools/prepare/prepare_video_frames.py --help
 | `prepare_video_frames.py` | Extraction d'un nombre fixe d'images nettes et réparties sur la durée, depuis une ou plusieurs vidéos (dépendances : `opencv-python-headless`, `numpy`, `tqdm`) |
 | `prepare_image_info.py` | Inspection d'une image et de ses informations GPS |
 
-Les outils COLMAP (`images_to_colmap.py`, `georef_colmap_from_gpx.py`,
+Les outils COLMAP (`images_to_colmap.py`,
 `colmap_split_blocks.py`, `filter_sparse_density.py`, `diagnose_colmap_models.py`)
 ont été déplacés dans [`tools/sfm`](../sfm/README.md).
 
@@ -71,8 +71,7 @@ Pour installer Spirula, consulter [son README](../../install/spirula/README.md).
 Depuis n'importe quel dossier, avec l'environnement Python du projet activé :
 
 ```bash
-DIR=/chemin/vers/panoramax SPLIT_NUM_BLOCKS=4 \
-  bash /chemin/vers/colmap_to_gs/tools/libs/scripts/run_panoramax.sh
+bash $GIT_ROOT/scripts/local/panoramax_to_3dgs.sh config.sh
 ```
 
 - **SfM :** réutilise `DIR/sfm` s'il est complet et si les seuils géométriques

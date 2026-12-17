@@ -12,7 +12,7 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
 SPIRULA_URL="https://github.com/harry7557558/spirula-studio.git"
 # Version figée de Spirula : tag (ou branche) du dépôt amont, extrait par l'installateur.
-SPIRULA_GIT_TAG="${SPIRULA_GIT_TAG:-v2026.11.27}"
+SPIRULA_GIT_TAG="${SPIRULA_GIT_TAG:-v2026.12.15}"
 REPO_DIR="${SPIRULA_REPO_DIR:-$(dirname "${PROJECT_ROOT}")/spirula-studio}"
 
 SAM3_MODEL_URL="https://huggingface.co/PABannier/sam3.cpp/resolve/main/sam3-q4_0.ggml"
@@ -411,7 +411,7 @@ fi
 # Correctifs locaux (install/spirula/patch/*.patch)
 # ===============================================================
 
-# Un dossier par version : patch/<SPIRULA_GIT_TAG> (ex. v2026.11.27, master) ; sinon patch/other_git_tag.
+# Un dossier par version : patch/<SPIRULA_GIT_TAG> (ex. v2026.12.15, master) ; sinon patch/other_git_tag.
 PATCH_ROOT="${SCRIPT_DIR}/patch"
 if [[ -d "${PATCH_ROOT}/${SPIRULA_GIT_TAG}" ]]; then
     PATCH_DIR="${PATCH_ROOT}/${SPIRULA_GIT_TAG}"
@@ -670,6 +670,12 @@ fi
 
 log "Modèle SAM3 OK : ${SAM3_MODEL_PATH}"
 log "Taille : $(du -h "${SAM3_MODEL_PATH}" | awk '{print $1}')"
+
+# ===============================================================
+# Poids des modèles de géométrie (MoGe-2, Metric3D...)
+# ===============================================================
+
+SPIRULA_BIN="${SPIRULA_BIN}" SPIRULA_MODELS_DIR="${MODEL_DIR}" bash "${SCRIPT_DIR}/install_weights.sh"
 
 # ===============================================================
 # Variables d'environnement

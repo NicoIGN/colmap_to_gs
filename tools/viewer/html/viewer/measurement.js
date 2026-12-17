@@ -257,10 +257,121 @@ export function createMeasurementSystem({
 
     return result;
   }
+  
+  
+  
+  function findTriangleIntersection(
+    seed,
+    centers,
+    matrix,
+    clientX,
+    clientY
+  ) {
+    // 1. Construire le rayon perspectif correspondant au clic.
+    const rect = canvas.getBoundingClientRect();
+
+    if (rect.width <= 0 || rect.height <= 0) {
+      return seed.clone();
+    }
+
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      1 - ((clientY - rect.top) / rect.height) * 2
+    );
+
+    camera.updateMatrixWorld(true);
+    raycaster.setFromCamera(ndc, camera);
+
+    // 2. Rechercher les trois centres les plus proches
+    // de la graine, dans les coordonnées monde.
+    const nearest = [];
+
+    for (let i = 0; i + 2 < centers.length; i += 3) {
+      localPoint.set(
+        centers[i],
+        centers[i + 1],
+        centers[i + 2]
+      );
+
+      if (
+        !Number.isFinite(localPoint.x) ||
+        !Number.isFinite(localPoint.y) ||
+        !Number.isFinite(localPoint.z)
+      ) {
+        continue;
+      }
+
+      const candidate = localPoint.clone().applyMatrix4(matrix);
+      const distanceSq = candidate.distanceToSquared(seed);
+
+      const entry = { point: candidate, distanceSq };
+
+      const index = nearest.findIndex(
+        item => distanceSq < item.distanceSq
+      );
+
+      if (index === -1) {
+        if (nearest.length < 3) {
+          nearest.push(entry);
+        }
+      } else {
+        nearest.splice(index, 0, entry);
+
+        if (nearest.length > 3) {
+          nearest.pop();
+        }
+      }
+      
+      /*nearest.push({
+        point: candidate,
+        distanceSq
+      });
+
+      // Garder uniquement les trois meilleurs candidats.
+      nearest.sort((a, b) => a.distanceSq - b.distanceSq);
+
+      if (nearest.length > 3) {
+        nearest.pop();
+      }*/
+    }
+
+    // 3. Vérifier que nous avons trois points.
+    if (nearest.length < 3) {
+      return seed.clone();
+    }
+
+    const a = nearest[0].point;
+    const b = nearest[1].point;
+    const c = nearest[2].point;
+
+    // 4. Vérifier que le triangle n'est pas dégénéré.
+    const normal = new THREE.Vector3()
+      .subVectors(b, a)
+      .cross(new THREE.Vector3().subVectors(c, a));
+
+    if (normal.lengthSq() < 1e-16) {
+      return seed.clone();
+    }
+
+    // 5. Intersection exacte entre le rayon et le triangle.
+    const intersection = raycaster.ray.intersectTriangle(
+      a,
+      b,
+      c,
+      false,
+      new THREE.Vector3()
+    );
+
+    // 6. Si le rayon ne traverse pas le triangle,
+    // conserver la graine comme solution de secours.
+    return intersection || seed.clone();
+  }
+
+  
 
   // Barycentre non pondéré de TOUS les centres dans la sphère.
   // Le calcul se fait dans les coordonnées monde affichées.
-  function findBarycenter(seed, centers, matrix) {
+  function backup_findBarycenter(seed, centers, matrix) {
     const radius = Math.max(
       getSceneRadius() * neighborhoodRadiusRatio,
       1e-9
@@ -550,7 +661,17 @@ export function createMeasurementSystem({
 
       let barycenter;
       if (seed) {
-        barycenter = findBarycenter(seed, centers, matrix);
+        barycenter = backup_findBarycenter(seed, centers, matrix);
+        if (seed) {
+          barycenter = findTriangleIntersection(
+            seed,
+            centers,
+            matrix,
+            event.clientX,
+            event.clientY
+          );
+        }
+        
       } else {
         const vertex = getVertexAt?.(event.clientX, event.clientY);
         if (!vertex) {

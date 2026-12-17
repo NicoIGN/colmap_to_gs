@@ -34,7 +34,7 @@ Pour un pipeline images, seuls `SFM_IMAGES_DIR` (dossier des photos, chemin abso
 Options des lanceurs :
 
 - `--slurm` : soumet le calcul à Slurm, depuis le nœud de connexion. Sans `--slurm`, le calcul tourne sur la machine courante.
-- `--grid` : pour les pipelines images et Panoramax, découpe une zone géoréférencée en dalles traitées indépendamment (voir les variables `GRID_*` dans [la section 3](#3-préparer-les-données-et-lancer-un-calcul)).
+- `--grid` : pour les pipelines images et Panoramax, découpe une zone géoréférencée en dalles traitées indépendamment (voir [tools/grid/README.md](../tools/grid/README.md)).
 - `--wait` : avec `--slurm`, attend la fin du calcul. Sans lui, un retour réussi confirme seulement la soumission.
 - `--prepare-only` : avec `--slurm`, arrête après la préparation des données.
 - `--redo` : hors grille, refait un entraînement de bloc ou la fusion en local ; voir [reprise et phases](#reprise-et-phases).
@@ -96,7 +96,16 @@ sont vérifiés ; les étapes déjà terminées peuvent être réutilisées. Un
 changement incompatible d'images ou de paramètres SfM nécessite un nouveau
 workspace. Ne pas supprimer `inputs.json` pour contourner ce contrôle.
 
-Hors grille, les phases images suivantes se lancent **en local** :
+Un calcul images enchaîne ces phases, dans cet ordre (`--phase all`, défaut) :
+
+1. `prepare` : sélection des images, masques, SfM (puis densification MVS si
+   activée), géoréférencement, filtrage de densité du sparse, découpage en blocs.
+   Il écrit `.prepare_done`.
+2. `train-block` : entraînement et export de chaque bloc (`gs/block_NNN/`).
+3. `merge` : fusion des splats de blocs, filtrage, écriture du splat final et de
+   ses métadonnées (`EXPORT_SPLAT_NAME`).
+
+Hors grille, ces phases se lancent **en local**, une à une :
 
 ```bash
 bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --phase prepare
@@ -104,46 +113,67 @@ bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" 
 bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --phase merge
 ```
 
-`prepare` prépare les images et masques, le SfM et les blocs ; `train-block`
-entraîne et exporte le bloc indiqué (sans `--block`, tous les blocs) ; `merge`
-fusionne les splats de blocs déjà exportés et écrit le résultat final, sans
-réentraîner ni refaire leur export. Tous les blocs doivent être terminés.
+- `--phase prepare` : exécute l'étape 1 seule.
+- `--phase train-block --block N` : entraîne et exporte le bloc `N` ; `--block` est
+  obligatoire avec cette phase et refusé avec les autres. Pour entraîner tous les
+  blocs, utiliser `--phase all`.
+- `--phase merge` : fusionne les splats de blocs déjà exportés et écrit le résultat
+  final, sans réentraîner ni refaire leur export. Tous les blocs doivent être terminés.
 
-Pour forcer une phase :
+Phases annexes, sans `--redo` : `georef` (refait le seul géoréférencement sur le
+SfM existant), `mask-setup`, `mask-sfm` et `mask-train` (masques).
+
+#### Refaire une phase (`--redo`)
 
 ```bash
+# 1. Réentraîner le bloc 0
 bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --phase train-block --block 0 --redo
+# 2. Refaire la fusion (obligatoire ensuite : l'étape 1 a supprimé le splat final)
 bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --phase merge --redo
 ```
 
-`--redo` sur `train-block` supprime les sorties et marqueurs du bloc concerné et
-les sorties de fusion, puis réentraîne le bloc. Il faut ensuite relancer
-`--phase merge` une fois tous les blocs prêts. Sur `merge`, il vérifie d'abord les
-exports des blocs, puis remplace les sorties de fusion ; il ne réentraîne pas.
-Le SfM est conservé. `--redo` est refusé pour `prepare` et `all`. Dans un
-workspace images multi-modèles, les blocs sont dans `models/N` : les phases
-de bloc au niveau parent n'agissent pas sur ces sous-modèles ; la fusion parent
-peut être relancée avec `--phase merge`.
+- `--phase train-block --block N --redo` : supprime les sorties et marqueurs du
+  bloc `N` (réentraînement forcé, comme `TRAIN_CLEAN=true`) et les sorties de
+  fusion (splat final, `.unfiltered.splat`, `.filter.json`, `.metadata.json`,
+  `.merge_done`), puis réentraîne et réexporte le bloc `N`. Les autres blocs et le
+  SfM sont conservés. Il faut ensuite lancer `--phase merge` une fois tous les blocs prêts.
+- `--phase merge --redo` : vérifie d'abord que chaque bloc a son splat brut et son
+  export terminé, supprime les sorties de fusion, puis refait seulement la
+  fusion. Aucun bloc n'est réentraîné.
+- `--phase all --redo` ou `--phase prepare --redo` : supprime SfM,
+  géoréférencement, découpage, blocs, entraînements et splat final, puis les
+  recalcule. Les images sélectionnées, `inputs.json` et les masques sont conservés.
+- Les autres phases (`georef`, `mask-*`) refusent `--redo`. Avec Panoramax, seuls
+  `train-block` et `merge` l'acceptent.
+- Dans un workspace images multi-modèles, les blocs sont dans `models/N` : les
+  phases de bloc au niveau parent n'agissent pas sur ces sous-modèles ; la fusion
+  parent peut être relancée avec `--phase merge`.
+
+#### Refaire une dalle en grille
+
+Les dalles déjà présentes dans `GRID_OUTPUT_DIR/splats/` sont ignorées. Pour en
+refaire une en grille **images**, relancer avec son identifiant (visible dans
+`grid/tiles.geojson` et `grid.log`) :
+
+```bash
+bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-grid.sh" --grid --tile tile_009_008 --redo
+```
+
+- `--tile ID` (répétable) limite le calcul aux dalles indiquées ; les autres ne sont pas touchées.
+- `--redo` ignore le « déjà exporté » de la dalle et relance son pipeline complet
+  (équivalent de `--phase all --redo`) : SfM, blocs et entraînement de la dalle
+  sont supprimés puis recalculés, masques conservés. Le splat de la dalle est
+  ensuite reclippé et remplace l'ancien dans `splats/`.
+- Sans `--tile`, `--redo` refait toutes les dalles.
 
 Pour Panoramax hors grille, les phases locales utilisent des arguments
 positionnels, par exemple `CONFIG train-block 0 --redo` ou `CONFIG merge --redo`.
 Les lanceurs Slurm ne prennent pas ces options de phase.
 
-En grille **images**, l'équivalent d'une fin d'export sans entraînement est :
-
-```bash
-bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-grid.sh" --grid --merge-only
-```
-
-`--merge-only` refait uniquement la fusion, les métadonnées et le clip des dalles
-non encore exportées, à partir de splats existants ; il ne réexporte pas les
-checkpoints ni ne recalcule les masques ou le SfM. Une dalle déjà présente dans
-`splats/` est ignorée ; un splat de modèle manquant provoque une erreur. Cette
-option accepte `--slurm`, mais pas `--redo`, et n'existe pas pour Panoramax.
-Il n'existe pas d'option `--export-only` dans les lanceurs. Voir
-[l'exemple grille](../examples/grid.md#terminer-lexport-sans-relancer-lentraînement-images).
-`--redo` seul en mode grille ne fonctionne pas actuellement : la phase `all`
-de chaque dalle le refuse.
+En grille **images**, `--grid --merge-only` termine l'export sans relancer l'entraînement
+(voir [tools/grid/README.md](../tools/grid/README.md#terminer-lexport-sans-relancer-lentraînement-images)).
+En grille Panoramax, `--redo` est refusé par la phase `all` de chaque dalle : il
+n'existe pas de relance forcée d'une dalle.
 
 Ces reprises exigent les intermédiaires nécessaires. Après un nettoyage réussi
 avec `PIPELINE_CLEANUP_ON_SUCCESS="true"`, ils peuvent avoir été supprimés.
@@ -159,7 +189,7 @@ aux deux moteurs.
 
 #### Paramètres utiles par phase
 
-Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
+Définition et valeurs par défaut des paramètres : `bash scripts/helper.sh <PARAMÈTRE>`.
 
 **Commun**
 - `SFM_IMAGES_DIR` : dossier source des photos (`--images` peut le remplacer).
@@ -183,19 +213,20 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
 - `PANORAMAX_REPLACE_REQUEST` : `true` archive une requête différente puis retélécharge ; `false` arrête le lancement.
 
 **SfM**
-- `COLMAP_METHOD` : producteur du modèle (`spirula`, `colmap`, `hloc`, `nerfstudio`, `orientations`).
+- `SFM_METHOD` : producteur du modèle (`spirula`, `colmap`, `hloc`, `nerfstudio`).
 - `SFM_MAX_IMAGE_SIZE` : résolution maximale des images pour le SfM (`4096` par défaut). La réduire diminue fortement la mémoire GPU.
 - `SFM_ALIKED_MAX_FEATURES` : nombre maximal de points par image (`8192` par défaut).
 - `SFM_SP_QUALITY` : préréglage Spirula, de `low` à `extreme` (`high` par défaut).
 - `SFM_CAMERA_MODE` : partage des intrinsèques, `folder` (défaut), `single` ou `image`.
-- `SFM_CAMERA_MODEL` : force le modèle de caméra (sinon détecté : `equirectangular` pour le 360°, `opencv` sinon).
+- `SFM_CAMERA_MODEL` : force le modèle de caméra (sinon détecté : `equirectangular` pour le 360°, `opencv` sinon). Spirula accepte `opencv`, `pinhole`, `simple-pinhole`, `radial`, `full-opencv`, `opencv-fisheye`, `thin-prism-fisheye` et `equirectangular` ; nerfstudio seulement `opencv`, `pinhole`, `simple_pinhole` et `opencv_fisheye`.
 - `SFM_CAMERA_SPLIT` : `true` relance le SfM avec une caméra par modèle si Spirula en détecte plusieurs.
 - `SFM_SP_PAIR_MAX_DISTANCE` : distance GPS maximale entre paires d'images, en mètres (vide = désactivé).
 - `SFM_SP_POSITIONS` : fichier de positions en mètres, qui remplace les GPS EXIF pour le SfM et sert ensuite de source au géoréférencement (mode `positions`, quel que soit le backend).
-- `GEOREF_GPX_FILE` : trace GPX pour géoréférencer le modèle (prioritaire sur les positions et les GPS EXIF).
+- `GEOREF_GPX_FILE` : trace GPX sans position par image (prioritaire sur les positions et les GPS EXIF). Après le SfM, elle est convertie en fichier de positions par image (`image X Y Z`) puis suit le même recalage que `SFM_SP_POSITIONS`. Différences et fonctionnement : [tools/libs/README.md](../tools/libs/README.md#recalage-sur-une-trajectoire-gps).
 - `GEOREF_CRS` : CRS commun, défini avec `BBOX` ci-dessus (`EPSG:2154` par défaut). Il exprime aussi l'origine projetée du rapport.
 
 **Masques**
+- `SFM_COLMAP_DIR` : vide (défaut) ; dossier d'un modèle COLMAP existant (`cameras.bin`, `images.bin`, `points3D.bin`, `gauge.txt` facultatif, par ex. `<splats>/colmap/<nom>/`). **Saute tout le SfM** (calcul, masques SfM, MVS) et le géoréférencement si `gauge.txt` est métrique ; sinon le géoréférencement `GEOREF_*` est exécuté. Les masques d'entraînement, le découpage, l'entraînement et l'export suivent la configuration. Les images doivent être celles du calcul d'origine. Changer le modèle exige un nouvel `OUTPUT_DIR`. Refusé en `--grid`, Panoramax, vidéos et avec `SFM_MVS_DENSIFY=true`.
 - `SFM_MASKS` et `TRAIN_MASKS` : `on` ou `off`, pour le SfM et l'entraînement.
 - `TRAIN_MASKS_BACKEND` : `spirula` ou `segmentation` (modèle local).
 - `TRAIN_MASKS_SPIRULA_MODEL` : chemin du modèle SAM Spirula (`.ggml`).
@@ -203,8 +234,9 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
 - `TRAIN_MASKS_EMPTY_LABELS` : labels SAM appris comme espace vide (`sky` par défaut).
 - `TRAIN_MASKS_IGNORE_LABELS` : labels SAM exclus de la perte (vide par défaut, ex. `person,car`). Un label ne peut pas être dans les deux listes.
 - `SFM_MASKS_EDGE_VALUE` / `TRAIN_MASKS_EDGE_VALUE` : vide (défaut) ; `0` ou `255` exclut les pixels de bord de chaque image ayant cette valeur de gris, du SfM ou de l'entraînement. Indépendants, s'appliquent à tous les backends.
-- Avec Spirula, les masques d'entraînement sont ternaires (`train_masks_ternary/` : 1 garder, 0 vide, 2 ignorer). Priorité : `IMAGE_MASK` et bords exclus, puis labels ignore, puis labels empty. `TRAIN_MASKS_MODE` et `TRAIN_MASK_ENCODING` n'existent plus. Ce format exige le correctif `install/spirula/patch`.
-- `TRAIN_MASKS_DIR` : dossier de masques PNG déjà calculés, réutilisé sans modèle ni GPU. Avec Spirula, il contient des masques ternaires (0 vide, 1 garder, 2 ignorer) ; `IMAGE_MASK` et `AUTODETECT_EDGE_MASK_VALUE` restent appliqués par-dessus, et les labels SAM ne sont pas recalculés.
+- Avec Spirula, les masques d'entraînement suivent la convention native 0/128/255 (`train_masks_ternary/` : 255 garder, 128 vide, 0 ignorer). Priorité : `MASKS_IMAGE` et bords exclus, puis labels ignore, puis labels empty. `TRAIN_MASKS_MODE` et `TRAIN_MASK_ENCODING` n'existent plus.
+- Avec une ROI Spirula (`TRAIN_SP_ROI_SPARSE_DILATE`), Spirula amont binarise le masque : le vide devient garder dans la ROI et ignorer hors ROI ; la classe ignorer est conservée. Le correctif optionnel `install/spirula/patch/v2026.12.15/0004-roi-keep-mask-classes.patch.disabled` (à renommer en `.patch`, puis `--update`) conserve les classes.
+- `TRAIN_MASKS_DIR` : dossier de masques PNG déjà calculés, réutilisé sans modèle ni GPU. Avec Spirula, il contient des masques 0/128/255 (0 ignorer, 128 vide, 255 garder) ; `MASKS_IMAGE` et `AUTODETECT_EDGE_MASK_VALUE` restent appliqués par-dessus, et les labels SAM ne sont pas recalculés.
 
 **Découpage**
 - `SPLIT_NUM_BLOCKS` : nombre de blocs **par modèle COLMAP** (`1` = un bloc par modèle). Plusieurs modèles représentatifs peuvent donc produire plusieurs entraînements avant fusion.
@@ -219,7 +251,7 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
   `min(TRAIN_SP_CAP_MAX, nombre d'images du bloc × TRAIN_SP_SPLATS_PER_IMAGE)`,
   y compris en mode images, grille et Panoramax.
 - `TRAIN_SP_FLOATER_SUPPRESSION` : suppression des flottants, `off`, `mild` ou `strong`.
-- `TRAIN_SP_CONTROLLED_GROWTH` : `true` (défaut) estime le facteur de croissance à partir du plafond ; `false` laisse la croissance native de Spirula. Un `TRAIN_SP_GROWTH_FACTOR` explicite reste prioritaire.
+- `TRAIN_SP_CONTROLLED_GROWTH` : `true` estime le facteur de croissance à partir du plafond ; `false` (défaut) laisse la croissance native de Spirula. Un `TRAIN_SP_GROWTH_FACTOR` explicite reste prioritaire.
 - `TRAIN_SP_MAX_RESOLUTION` : plus grand côté (px) des images d'entraînement après le diviseur. Vide ou `0` (défaut) : pas de limite.
 - `TRAIN_SP_GEOMETRY` : `true` génère les cartes `depths/` et `normals/` avec `spirula geometry` avant l'entraînement (`false` par défaut). Détails dans [tools/training/README.md](../tools/training/README.md#cartes-de-profondeur-et-de-normales).
 - `TRAIN_SP_GEOMETRY_MODEL` : modèle de géométrie, `moge2-vitb` par défaut (`moge2-vits`, `moge2-vitl`, `metric3d-vit-small`, `metric3d-vit-large`, `marigold-v2`). `marigold-v2` exige `install/spirula/install_marigold.sh`.
@@ -235,42 +267,27 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
 - `PIPELINE_CLEANUP_ON_SUCCESS` : `true` supprime les intermédiaires connus après export
   réussi (`false` par défaut) : SfM, blocs, checkpoints, copies d'images et masques générés.
   Les résultats finaux et leurs références, les logs et rapports, les entrées originales,
-  les téléchargements Panoramax/LiDAR et les ressources partagées (notamment `*_MASKS_DIR`)
+  les téléchargements Panoramax et les ressources partagées (notamment `*_MASKS_DIR`)
   sont conservés. Les liens symboliques ne sont jamais suivis lors d'une suppression.
   Les logs des intermédiaires sont archivés sous `logs/artifacts*`. En grille, le nettoyage
   intervient après la découpe réussie de chaque dalle ; les dalles en échec restent reprenables.
   Après nettoyage, les intermédiaires supprimés ne permettent plus de reprendre ou de refaire
   la fusion : utiliser cette option seulement si les résultats finaux suffisent.
-- `POSTPROCESS_CLEANER` : `contextual` (filtres géométriques, défaut) ou `cleangs` (nettoyage du ciel par vues multiples, CUDA requis).
-- `POSTPROCESS_FILTER_MODE` : `diagnostic` (exporte les candidats rejetés sans les retirer), `apply` (les retire, défaut) ou `off`.
+
+**Export**
+- `EXPORT_MERGE_STRENGTH` : multiplicateur de taille des voxels de fusion (`1.0` par défaut).
+- `EXPORT_SPLAT_NAME` : nom du fichier `.splat` exporté.
+- `EXPORT_FILTER_MODE` : `diagnostic` (exporte les candidats rejetés sans les retirer), `apply` (les retire, défaut) ou `off`.
   Si `SFM_FILTER_DENSITY=true` et qu'il n'y a qu'un bloc, l'export Spirula utilise
-  directement les points de `sparse_clean` pour la BBOX (sauf recalage LiDAR images,
-  où le bloc est dans un autre repère). Une BBOX ne garantit pas la proximité de
+  directement les points de `sparse_clean` pour la BBOX. Une BBOX ne garantit pas la proximité de
   chaque splat avec un point sparse.
   `sparse_clean/density_report.json` indique les bornes XYZ des points conservés
   dans `bbox_clean`. Après nettoyage, ce rapport est archivé dans `logs/artifacts/`.
 
-**Export**
-- `MERGE_STRENGTH` : multiplicateur de taille des voxels de fusion (`1.0` par défaut).
-- `EXPORT_SPLAT_NAME` : nom du fichier `.splat` exporté.
-
 **Grid** (`--grid`)
-- `GRID_BBOX` : emprise globale obligatoire `xmin,ymin,xmax,ymax` dans le CRS `GEOREF_CRS` (ex. `"651000,6864000,652000,6865000"`). En mode Panoramax, l'emprise de chaque dalle est calculée automatiquement.
-- `BBOX` est interdit en mode grille, même vide : seule `GRID_BBOX` définit l'emprise.
-- `GEOREF_CRS` : CRS de `GRID_BBOX` et des dalles, en mètres (défaut `EPSG:2154`).
-- Les paramètres `PANORAMAX_*` sont réservés au pipeline Panoramax et sont refusés dans une configuration images, avec ou sans grille.
-- `GRID_TILE_SIZE` : taille nominale d'une dalle, en mètres (ex. `"200"`), avant extension.
-- `GRID_OVERLAP` : extension de chaque dalle vers chacune de ses voisines, en mètres (défaut `0`). Deux voisines partagent donc deux fois cette valeur ; l'export reste limité à `GRID_BBOX`.
-- `GRID_MARGIN` : marge de calcul autour de chaque dalle ; seul le résultat dans la dalle est exporté (défaut `0`).
-- `GRID_POSITIONS` : positions WGS84 externes, mode images, optionnel, lignes `nom_image lat lon [alt]`. Prioritaires sur les GPS EXIF ; sans fichier, chaque image doit avoir un GPS EXIF.
-- `GRID_OUTPUT_DIR` : sortie du mode GRID ; vide = `$OUTPUT_DIR/grid`.
-- `tiles.geojson` contient les emprises en longitude/latitude WGS84 (EPSG:4326),
-  avec leur CRS déclaré ; `epsg_native` indique le CRS d'origine `GEOREF_CRS`.
-- `tiles_grid_crs.geojson` contient les mêmes emprises dans `GEOREF_CRS`
-  (Lambert-93 / EPSG:2154 par défaut).
-- Chaque dalle exportée possède dans `GRID_OUTPUT_DIR/splats/` un rapport
-  `<dalle>.pipeline_report.json` avec les durées du pipeline et de ses sous-modèles.
-  Voir [les rapports de durée](../tools/libs/python/PIPELINE_REPORT.md).
+- Le mode grille découpe une zone géoréférencée en dalles calculées indépendamment (images ou Panoramax), chacune clippée à son emprise. Seule `GRID_BBOX` (dans `GEOREF_CRS`) définit l'emprise ; `BBOX` est interdit.
+- Variables : `GRID_BBOX` (obligatoire), `GRID_TILE_SIZE`, `GRID_OVERLAP`, `GRID_MARGIN`, `GRID_POSITIONS` (images), `GRID_OUTPUT_DIR`.
+- Détails (contraintes, sorties, parallélisme, raccord des dalles, `--merge-only`) : [tools/grid/README.md](../tools/grid/README.md).
 
 **Slurm**
 - `SLURM_PARTITION` : partition du cluster.
@@ -286,17 +303,15 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
   [guide de lancement](lancement_bash_slurm.md).
 - **Préparation des données et sparse COLMAP** :
   [tools/prepare](../tools/prepare/README.md).
-- **Choix du producteur COLMAP et conversion orientations/LiDAR** :
+- **Choix du producteur COLMAP** :
   [tools/sfm](../tools/sfm/README.md).
 - **Conversion des poses caméra IGNF `.CON` et du LiDAR `.LAZ`** :
-  [tools/con_laz_to_orientations](../tools/con_laz_to_orientations/README.md).
+  [tools/legacy/con_laz_to_orientations](../tools/legacy/con_laz_to_orientations/README.md).
 - **Masques de segmentation** :
-  [tools/masks](../tools/masks/README.md), notamment `IMAGE_MASK` pour un
+  [tools/masks](../tools/masks/README.md), notamment `MASKS_IMAGE` pour un
   masque commun aux images, avec ou sans segmentation.
 - **Filtrage et fusion des splats** :
   [tools/export](../tools/export/README.md).
-- **Nettoyage multivues du ciel** :
-  [tools/libs/legacy/clean_gs](../tools/libs/legacy/clean_gs/README.md).
 - **Installation de Spirula** :
   [install/spirula](../install/spirula/README.md).
 - **Visualisation locale** :

@@ -32,7 +32,7 @@ Deux options sont indépendantes et se combinent :
   machine courante ; avec elle, il est soumis à Slurm.
 - `--grid` découpe la zone en dalles et lance un pipeline par dalle. Sans
   `--slurm`, les dalles sont traitées sur la machine courante ; avec `--slurm`,
-  elles forment un tableau de jobs Slurm.
+  elles forment un tableau de jobs Slurm. Voir [tools/grid/README.md](../tools/grid/README.md).
 
 **Le lanceur Slurm se lance avec Bash, pas avec `sbatch`** :
 le lanceur soumet lui-même un job de préparation, un tableau de jobs (un par
@@ -93,8 +93,8 @@ Ces paramètres se règlent dans le même fichier que les paramètres du pipelin
 Les ressources sont demandées **par job ou tâche**, pas pour tout le pipeline.
 La RAM est la mémoire du nœud, pas la mémoire vidéo du GPU (VRAM).
 
-- `SLURM_PARTITION` : partition du cluster ; défaut `jz` pour les images locales,
-  `jean-zellou` pour Panoramax. Adapter au site.
+- `SLURM_PARTITION` : partition du cluster ; vide par défaut (`--partition` omis : partition par
+  défaut du cluster). Adapter au site.
 - `NUM_CPUS` : CPU parallélisables (SfM, masques, `--cpus-per-task` sous Slurm) ; défaut `2`.
 - `SLURM_MEMORY` : RAM par tâche ; défaut `64G`.
 - `SLURM_TIME_LIMIT` : durée maximale de chaque job ; défaut `48:00:00`,
@@ -188,8 +188,7 @@ Pour refaire seulement le SfM sur Slurm, `--prepare-only` évite de soumettre
 les blocs et la fusion. Les dossiers de masques externes configurés sont
 réutilisés après validation, sans réserver de GPU pour leur génération.
 
-- Panoramax avec `POSTPROCESS_CLEANER=cleangs` : la fusion demande aussi un
-  GPU NVIDIA ; sinon la partition doit permettre la fusion sans GPU.
+- La fusion Panoramax ne demande pas de GPU : la partition doit le permettre.
 - Dépendances : une préparation en échec bloque l'entraînement ; un bloc
   en échec bloque la fusion. Les dépendances invalides entraînent l'annulation
   des jobs dépendants, sans attente indéfinie.

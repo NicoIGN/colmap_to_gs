@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(REPO / "tools" / "georef"))
+sys.path.insert(0, str(REPO / "tools" / "vector"))
 sys.path.insert(0, str(REPO / "tools" / "sfm" / "spirula"))
 
 from gps_to_metric_positions import read_header_crs, read_header_origin, to_local_enu  # noqa: E402

@@ -11,7 +11,6 @@ Exemple d’invocation :
 ```bash
 python3 tools/export/export_3dtiles.py \
   --input /chemin/vers/scene.splat \
-  --georef-summary /chemin/vers/georef_summary.json \
   --output-dir /chemin/vers/scene_tiles \
   --no-open-inspector
 ```
@@ -20,9 +19,7 @@ Le convertisseur externe [`3dgs-ply-3dtiles-converter`](https://github.com/razor
 
 ## 2. Entrées et sorties
 
-Cette première version vise les `.splat` produits par [`tools/export/export_ply.py`](../export/README.md) après le géoréférencement GPX de [`tools/georef/georef_colmap_from_gpx.py`](../georef/). Les positions doivent être en repère **local ENU (Est, Nord, Haut), en mètres**, et l'origine WGS84 `[latitude, longitude, hauteur]` doit provenir du `georef_summary.json` du même traitement.
-
-Le `georef_summary.json` de ce dépôt contient un tableau `models` et pointe vers un `georef_stats.json` par modèle. Le convertisseur lit l'origine ENU dans ce fichier de statistiques. Pour un résumé avec un seul modèle, celui-ci est sélectionné automatiquement ; s'il y en a plusieurs, indique le modèle avec `--model`.
+Cette première version vise les `.splat` produits par [`tools/export/export_ply.py`](../export/README.md) après le géoréférencement de [`tools/georef/georef_gps.py`](../georef/). Les positions doivent être en repère **local ENU (Est, Nord, Haut), en mètres**, et l'origine WGS84 `[latitude, longitude, hauteur]` doit provenir du `<nom-du-splat>.metadata.json` (ou `georef_stats.json`) du même traitement.
 
 Le script valide ces métadonnées et les passe au convertisseur 3D Tiles. Il refuse les fichiers sans rapport géographique compatible au lieu de deviner le placement. Les données altimétriques du dépôt sont les altitudes GPX brutes, sans correction de géoïde ; le placement vertical dans Cesium hérite de cette limite.
 
@@ -30,7 +27,7 @@ Le script valide ces métadonnées et les passe au convertisseur 3D Tiles. Il re
 
 `--input` peut désigner un dossier contenant des `.splat` et, pour chacun, un `<nom>.metadata.json` au même endroit (ex. `grid/splats/` en mode grille). Dans ce cas :
 
-- chaque `metadata.json` fournit son repère (`output_reference`) : `--georef-summary` et `--model` sont refusés ;
+- chaque `metadata.json` fournit son repère (`output_reference`) : `--georef` est refusé ;
 - toutes les dalles doivent partager la même origine géographique, sinon la conversion est refusée ;
 - les dalles se recouvrent (`GRID_OVERLAP`) : chaque splat n'est gardé que par une dalle, celle dont le centre projeté tombe dans sa part de la zone. Les frontières sont placées à mi-chemin de chaque recouvrement, à partir de `filter.bbox` de chaque `metadata.json`. Sans `filter.bbox` (aucune dalle découpée), aucun découpage n'est fait.
 
@@ -53,9 +50,12 @@ Le premier lancement du convertisseur peut ouvrir son inspecteur ; la commande c
 Options de `export_3dtiles.py` :
 
 - `--input PATH` : fichier `.splat`, ou dossier de dalles `.splat` + `metadata.json` (voir section 2).
-- `--georef-summary PATH` : `georef_summary.json` de `georef_colmap_from_gpx.py` (fichier seulement). Facultatif : sans lui, le convertisseur cherche `georef/georef_summary.json`, puis `georef_summary.json` dans le dossier du `.splat`.
-- `--model NAME` : modèle du résumé géographique (fichier seulement) ; facultatif avec un seul modèle, requis s'il y en a plusieurs.
+- `--georef PATH` : `<nom-du-splat>.metadata.json` ou `georef_stats.json` (fichier seulement). Facultatif : sans lui, le convertisseur lit `<nom-du-splat>.metadata.json` à côté du `.splat`.
 - `--converter COMMAND` : commande du convertisseur installé dans le `PATH` ; sans elle, l'exporteur utilise `PLY_3DTILES_CONVERTER_ROOT` (défaut `<colmap_to_gs>/../3dtiles`).
+- `--sampling-rate-per-level FLOAT` : taux de simplification des splats entre les niveaux de détail (LOD). Valeur par défaut : `0.5`.
+- `--leaf-limit INT` : nombre cible de splats par tuile terminale. Valeur par défaut : `1000000`.
+- `--max-depth INT` : profondeur maximale de l'arbre 3D Tiles. Valeur par défaut : `3`.
+- `--tile-refinement INT` : nombre cible de tuiles au premier niveau. Valeur par défaut : `4`.
 - `--overwrite` : autorise le remplacement du dossier de sortie.
 - `--no-open-inspector` : désactive l'ouverture de l'inspecteur après conversion.
 
@@ -66,18 +66,6 @@ Options de `export_3dtiles.py` :
 ```bash
 python3 tools/export/export_3dtiles.py \
   --input /chemin/vers/scene.splat \
-  --georef-summary /chemin/vers/georef_summary.json \
-  --output-dir /chemin/vers/scene_tiles \
-  --no-open-inspector
-```
-
-Pour un résumé contenant plusieurs modèles :
-
-```bash
-python3 tools/export/export_3dtiles.py \
-  --input /chemin/vers/scene.splat \
-  --georef-summary /chemin/vers/georef_summary.json \
-  --model "." \
   --output-dir /chemin/vers/scene_tiles \
   --no-open-inspector
 ```
@@ -90,6 +78,21 @@ python3 tools/export/export_3dtiles.py \
   --output-dir /chemin/vers/scene_tiles \
   --no-open-inspector
 ```
+
+Exemple avec des paramètres de subdivision personnalisés :
+
+```bash
+python3 tools/export/export_3dtiles.py \
+  --input /chemin/vers/grid/splats \
+  --output-dir /chemin/vers/scene_tiles \
+  --leaf-limit 1000000 \
+  --max-depth 5 \
+  --tile-refinement 8 \
+  --sampling-rate-per-level 0.5 \
+  --overwrite
+```
+
+Dans cet exemple, la conversion utilise une profondeur maximale de 5 niveaux, un objectif de 8 tuiles au premier niveau et une limite cible de 1 000 000 de splats par tuile terminale.
 
 Le résultat est `scene_tiles/tileset.json` et les contenus référencés sous `scene_tiles/tiles/`. Le répertoire de sortie doit ne pas exister ; `--overwrite` autorise explicitement le convertisseur à le remplacer.
 
@@ -113,7 +116,7 @@ Un lanceur local est fourni, sans dépendance Python externe ni jeton Cesium ion
 bash tools/viewer/3dtiles/view.sh /chemin/vers/scene_tiles/tileset.json
 ```
 
-Il ouvre une page CesiumJS centrée sur le tileset, avec un fond OpenStreetMap
+Il ouvre une page CesiumJS centrée sur le tileset (glisser-déposer de fichiers .geojson pour les superposer ; WGS84 ou CRS EPSG du membre "crs", reprojeté en WGS84), avec un fond OpenStreetMap
 et un bouton pour revenir à la scène. `--port 8080` permet de changer de port ;
 `--no-open` désactive l'ouverture automatique du navigateur. Le serveur écoute
 uniquement sur `127.0.0.1` et s'arrête avec `Ctrl+C`.

@@ -43,7 +43,7 @@ def load_reference(stats_path, epsg=2154):
     if "output_reference" not in stats and (stats_path.parent / "gauge.txt").is_file():
         stats = {
             "status": "georeferenced",
-            "coordinate_frame": "Spirula metric local ENU frame aligned from Panoramax EXIF GPS",
+            "coordinate_frame": "Spirula metric local ENU frame aligned from EXIF GPS",
             "output_reference": load_gauge_reference(stats_path.parent / "gauge.txt", epsg),
         }
     return stats
@@ -84,7 +84,7 @@ def build_metadata(splat, pipeline, stats, extent=None):
     if reference:
         frame = stats.get("coordinate_frame") or ("COLMAP GPS-aligned local ENU frame"
                                                   if stats.get("status", "georeferenced") == "georeferenced"
-                                                  else "COLMAP LiDAR-aligned local ENU frame")
+                                                  else "COLMAP local ENU frame")
     metadata = {
         "type": "FeatureCollection",
         "name": splat.stem,
@@ -125,7 +125,7 @@ def main():
                         help="georef_stats.json ; sinon gauge.txt du même dossier ; absents : pas de géoréférencement")
     args = parser.parse_args()
     from crs import epsg_code  # noqa: E402  (script : tools/libs/python est le dossier courant)
-    epsg = epsg_code(os.environ.get("GEOREF_CRS", "EPSG:2154"))
+    epsg = epsg_code(os.environ["GEOREF_CRS"])
     reference = load_reference(args.stats, epsg)
     extent = splat_extent(args.splat) if reference.get("output_reference") else None
     metadata = build_metadata(args.splat, args.pipeline, reference, extent)

@@ -24,7 +24,6 @@ PHASES = {
     "postprocess": "nettoyage des splats",
     "export": "fusion et export .splat",
     "slurm": "exécution Slurm et parallélisme",
-    "lidar": "LiDAR optionnel",
 }
 
 COMMON_KEYS = {
@@ -93,6 +92,9 @@ def load_params(path):
                 block = []
                 continue
             text = stripped.lstrip("#").strip()
+            if re.fullmatch(r"=+", text):
+                block = []  # le titre de section qui précède n'appartient pas au paramètre suivant
+                continue
             if text and not re.match(r"^(=+|-{3,}.*)$", text):
                 block.append(text)
             continue
@@ -132,11 +134,11 @@ def load_all():
 
 
 def phases_of(key):
-    if key == "IMAGE_MASK":
+    if key == "MASKS_IMAGE":
         return ["sfm", "masques", "train"]
     if key in COMMON_KEYS:
         return ["commun"]
-    if key == "COLMAP_METHOD" or key.startswith("HLOC_"):
+    if key == "SFM_METHOD" or key.startswith("HLOC_"):
         return ["sfm"]
     if key == "PANORAMAX_MULTI_CAM":
         return ["download", "sfm"]
@@ -152,19 +154,17 @@ def phases_of(key):
         return ["train"]
     if key.startswith("SPLIT_"):
         return ["split"]
-    if key in {"EXPORT_SPLAT_NAME", "MERGE_STRENGTH"}:
-        return ["export"]
-    if key.startswith(("POSTPROCESS_", "CLEANGS_")):
+    if key.startswith(("EXPORT_FILTER_", "EXPORT_SHAPE_", "EXPORT_CLEANER")):
         return ["postprocess"]
+    if key.startswith("EXPORT_"):
+        return ["export"]
     if key.startswith("SLURM_"):
         return ["slurm"]
-    if key.startswith("LIDAR_"):
-        return ["lidar"]
     return ["commun"]
 
 
 def backends_of(key):
-    if key == "COLMAP_METHOD":
+    if key == "SFM_METHOD":
         return ["tous"]
     if key.startswith("HLOC_"):
         return ["hloc"]
@@ -184,8 +184,6 @@ def backends_of(key):
         return ["spirula"]
     if key == "MASKS_ACCEPT_LICENSE":
         return ["spirula"]
-    if key.startswith("CLEANGS_") or key == "POSTPROCESS_CLEANER":
-        return ["cleangs"]
     return ["tous"]
 
 
@@ -220,7 +218,8 @@ def show_param(param):
     print(f"  Backends  : {', '.join(backends_of(param.key))}")
     print(f"  Défaut    : {param.default_text()}")
     print(f"  Condition : {condition or 'aucune (toujours actif)'}")
-    print(f"  Intervalle: {', '.join(intervals) if intervals else 'aucun intervalle explicite'}")
+    if intervals:
+        print(f"  Intervalle: {', '.join(intervals)}")
     print("  Rôle et valeurs :")
     for line in explanation.split(". "):
         print(f"    {line.rstrip('.')}.")
@@ -228,9 +227,13 @@ def show_param(param):
 
 def show_unknown(params, name):
     print(f"Paramètre inconnu : {name}")
-    matches = difflib.get_close_matches(name, params.keys(), n=5, cutoff=0.3)
-    contains = [k for k in params if name in k and k not in matches]
-    suggestions = matches + contains[:5]
+    upper = name.upper()
+    contains = [k for k in params if upper in k]
+    matches = difflib.get_close_matches(upper, params.keys(), n=5, cutoff=0.6)
+    if len(upper) >= 4 and contains:
+        suggestions = sorted(contains)
+    else:
+        suggestions = (contains + [k for k in matches if k not in contains])[:5]
     if suggestions:
         print("Paramètres les plus proches :")
         for key in suggestions:

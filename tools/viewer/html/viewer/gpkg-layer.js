@@ -133,6 +133,17 @@ const POINT_RADIUS_RATIO = 0.002 / 9;
 const POINT_RADIUS_DEFAULT = 0.25 / 9;
 // Valeur par défaut du curseur « Taille des points » ; les sphères grossissent ou rétrécissent proportionnellement.
 export const DEFAULT_POINT_SIZE = 2;
+// Vue géoréférencée (unités = mètres) : diamètre des sphères de 10 cm à 2 m selon le curseur (1 à 10).
+const GEOREF_DIAMETER_MIN = 0.1;
+const GEOREF_DIAMETER_MAX = 2;
+const SLIDER_MIN = 1;
+const SLIDER_MAX = 10;
+
+export function georefSphereRadius(pointSize) {
+  const slider = Math.min(SLIDER_MAX, Math.max(SLIDER_MIN, pointSize * 2));
+  const ratio = (slider - SLIDER_MIN) / (SLIDER_MAX - SLIDER_MIN);
+  return (GEOREF_DIAMETER_MIN + ratio * (GEOREF_DIAMETER_MAX - GEOREF_DIAMETER_MIN)) / 2;
+}
 
 // Emprise et positions relatives au centre, en float64 puis float32 (comme le LiDAR).
 function buildSource(name, epsg, polylines, points, pointAttributes = [], enu = false) {
@@ -297,7 +308,9 @@ export function createGpkgLayer({ app, setStatus, getFlipUp, getGeoref, adoptFra
     if (hasPoints) {
       positionSets.push(worldPositions({ rel: child.source.pointRel, count: child.source.pointCount }, placement));
       pivotAttributes.push(child.source.pointAttributes);
-      const radius = (child.source.radius * pointSize) / DEFAULT_POINT_SIZE;
+      const radius = placement.mode === "georef"
+        ? georefSphereRadius(pointSize)
+        : (child.source.radius * pointSize) / DEFAULT_POINT_SIZE;
       pointMesh = buildSphereMesh(app, child.source, placement, radius);
       meshes.push(pointMesh);
     }
@@ -427,6 +440,7 @@ export function createGpkgLayer({ app, setStatus, getFlipUp, getGeoref, adoptFra
       id,
       name: file.name,
       visible: true,
+      flat: true,
       getFocus: () => colmapBounds(
         layer.children.map((child) => child.bounds).filter(Boolean).flatMap((box) => [box.min, box.max]),
         Boolean(getFlipUp?.())

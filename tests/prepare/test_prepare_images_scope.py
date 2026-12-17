@@ -21,7 +21,7 @@ class PhaseScopedSignatureTest(unittest.TestCase):
         Image.new("RGB", (8, 8)).save(self.source / "one.jpg")
         self.env = dict(os.environ, SFM_IMAGES_DIR=str(self.source), OUTPUT_DIR=str(self.output),
                         SFM_IMAGES_RECURSIVE="false", SFM_MASKS="off", TRAIN_MASKS="off",
-                        COLMAP_METHOD="spirula", SFM_SP_PREFILTER_NEIGHBORS="16",
+                        SFM_METHOD="spirula", SFM_SP_PREFILTER_NEIGHBORS="16",
                         SFM_MIN_TRI_ANGLE="2", PIPELINE_RESUME="true", TRAIN_SP_GEOMETRY="false")
         self.assertEqual(self.run_script().returncode, 0)
         (self.output / ".prepare_done").touch()
@@ -45,6 +45,25 @@ class PhaseScopedSignatureTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("choisir un nouvel OUTPUT_DIR", result.stdout + result.stderr)
 
+    def test_redo_replaces_signature_with_warning(self):
+        result = self.run_script("--phase", "prepare", SFM_MIN_TRI_ANGLE="4", PIPELINE_REDO="true")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("[AVERTISSEMENT] --redo", result.stdout)
+        self.assertIn("SFM_MIN_TRI_ANGLE", result.stdout)
+        self.assertEqual(self.marker()["settings"]["SFM_MIN_TRI_ANGLE"], "4")
+        self.assertNotEqual(self.run_script("--check", "--phase", "prepare", SFM_MIN_TRI_ANGLE="6",
+                                            PIPELINE_REDO="true").returncode, 0)
+
+    def test_georef_check_needs_sfm_but_not_prepare_done(self):
+        (self.output / ".prepare_done").unlink()
+        result = self.run_script("--check", "--phase", "georef")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("SfM absent", result.stdout + result.stderr)
+        sparse = self.output / "sfm/sparse/0"
+        sparse.mkdir(parents=True)
+        (sparse / "images.bin").touch()
+        self.assertEqual(self.run_script("--check", "--phase", "georef").returncode, 0)
+
     def test_training_settings_are_recorded_without_blocking_checks(self):
         self.assertEqual(self.marker()["training"]["TRAIN_SP_GEOMETRY"], "false")
         self.assertNotIn("TRAIN_SP_GEOMETRY", self.marker()["settings"])
@@ -60,17 +79,29 @@ class PhaseScopedSignatureTest(unittest.TestCase):
         self.assertIn("choisir un nouvel OUTPUT_DIR", result.stdout + result.stderr)
 
     def test_mask_change_does_not_block_merge_check(self):
-        changed = {"IMAGE_MASK": str(self.source.parent / "mask.png")}
-        Image.new("L", (8, 8), 255).save(changed["IMAGE_MASK"])
+        changed = {"MASKS_IMAGE": str(self.source.parent / "mask.png")}
+        Image.new("L", (8, 8), 255).save(changed["MASKS_IMAGE"])
         self.assertNotEqual(self.run_script("--check", "--phase", "train", **changed).returncode, 0)
         result = self.run_script("--check", "--phase", "merge", **changed)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_moved_workspace_is_accepted_but_changed_content_is_not(self):
+        moved = self.output.parent / "moved"
+        moved.mkdir()
+        copy = moved / "one.jpg"
+        copy.write_bytes((self.source / "one.jpg").read_bytes())
+        result = self.run_script("--phase", "prepare", SFM_IMAGES_DIR=str(moved))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        Image.new("RGB", (8, 8), (255, 0, 0)).save(copy)
+        result = self.run_script("--phase", "prepare", SFM_IMAGES_DIR=str(moved))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("sha256", result.stdout + result.stderr)
 
     def test_inactive_backend_parameters_are_ignored(self):
         result = self.run_script("--phase", "prepare", SFM_NS_CAMERA_TYPE="fisheye")
         self.assertEqual(result.returncode, 0, result.stderr)
 
-        nerfstudio = {"COLMAP_METHOD": "nerfstudio", "SFM_COLMAP_MATCHING": "exhaustive",
+        nerfstudio = {"SFM_METHOD": "nerfstudio", "SFM_COLMAP_MATCHING": "exhaustive",
                       "SFM_COLMAP_USE_GPU": "false", "OUTPUT_DIR": str(self.output.parent / "ns")}
         self.assertEqual(self.run_script("--phase", "prepare", **nerfstudio).returncode, 0)
         (self.output.parent / "ns" / ".prepare_done").touch()

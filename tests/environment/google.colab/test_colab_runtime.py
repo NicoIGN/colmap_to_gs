@@ -160,11 +160,7 @@ class ColabRuntimeTests(unittest.TestCase):
         (output / "scene.splat").write_bytes(bytes(64))
         (output / "gs/block_000/checkpoint").write_bytes(b"not included")
         (output / "gs/block_000/intermediate.splat").write_bytes(b"not included")
-        (output / "georef/georef_summary.json").write_text("{}")
-        (output / "georef/source.gpx").write_text("<gpx/>")
-        (output / "scene.georef.json").write_text(json.dumps({
-            "georef_summary": "georef/georef_summary.json",
-            "source_gpx": "georef/source.gpx",
+        (output / "scene.metadata.json").write_text(json.dumps({
             "output_reference": {"type": "local_ENU"},
         }))
         drive = self.root / "drive"
@@ -173,19 +169,13 @@ class ColabRuntimeTests(unittest.TestCase):
             second = save_results_zip(output, drive, "scene.splat")
         self.assertNotEqual(first, second)
         with zipfile.ZipFile(first) as zipped:
-            self.assertEqual(set(zipped.namelist()), {
-                "scene.splat", "scene.georef.json",
-                "georef/georef_summary.json", "georef/source.gpx",
-            })
+            self.assertEqual(set(zipped.namelist()), {"scene.splat", "scene.metadata.json"})
             self.assertEqual(zipped.read("scene.splat"), bytes(64))
         with patch("colab_runtime.sha256", side_effect=["bad", "good"]):
             with self.assertRaisesRegex(OSError, "SHA256"):
                 save_results_zip(output, drive, "scene.splat")
         self.assertEqual(len(list(drive.glob("*.zip"))), 2)
         self.assertEqual(list(drive.glob("*.partial")), [])
-        (output / "georef/source.gpx").unlink()
-        with self.assertRaisesRegex(ValueError, "incomplet"):
-            save_results_zip(output, drive, "scene.splat")
 
     def test_results_zip_without_georeferencing_and_invalid_results(self):
         output = self.root / "run/output"
@@ -202,9 +192,6 @@ class ColabRuntimeTests(unittest.TestCase):
             save_results_zip(output, drive, "../scene.splat")
         (output / "georef").mkdir()
         with self.assertRaisesRegex(ValueError, "Géoréférencement final absent"):
-            save_results_zip(output, drive, "scene.splat")
-        (output / "scene.georef.json").write_text(json.dumps({"source_gpx": "../../outside"}))
-        with self.assertRaisesRegex(ValueError, "hors des résultats"):
             save_results_zip(output, drive, "scene.splat")
 
     def test_notebook_exports_colmap_before_training_and_only_final_results_afterwards(self):

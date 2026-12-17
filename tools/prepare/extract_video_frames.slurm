@@ -9,7 +9,7 @@ if [[ -n "${SLURM_ENV_SETUP:-}" ]]; then
   [[ -f "$SLURM_ENV_SETUP" ]] || { echo "[ERREUR] SLURM_ENV_SETUP absent" >&2; exit 1; }
   source "$SLURM_ENV_SETUP"
 fi
-export OMP_NUM_THREADS="${NUM_CPUS:-8}"
+export OMP_NUM_THREADS="${NUM_CPUS:?}"
 export PYTHONUNBUFFERED=1
 extract_args=(--video "$video" --out "$frames" --num-frames "$NUM_FRAMES")
 if ((width > 0)); then extract_args+=(--width "$width" --height "$height"); fi

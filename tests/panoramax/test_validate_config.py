@@ -29,21 +29,31 @@ def effective_panoramax_values():
 class ValidateConfigTest(unittest.TestCase):
     def test_missing_image_mask_is_rejected_before_launch(self):
         for script in ("../../scripts/local/panoramax_to_3dgs.sh", "launch.sh"):
-            result, root = self.execute(script, 'IMAGE_MASK="missing-image-mask.png"\n')
+            result, root = self.execute(script, 'MASKS_IMAGE="missing-image-mask.png"\n')
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("IMAGE_MASK", result.stderr)
+            self.assertIn("MASKS_IMAGE", result.stderr)
             self.assertFalse((root / "output").exists())
 
     def test_external_masks_and_image_mask_do_not_require_a_model(self):
-        extra = (f'IMAGE_MASK="{__file__}"\nSFM_MASKS=on\nTRAIN_MASKS=on\n'
+        extra = (f'MASKS_IMAGE="{__file__}"\nSFM_MASKS=on\nTRAIN_MASKS=on\n'
                  f'SFM_MASKS_DIR="{ROOT}"\nTRAIN_MASKS_DIR="{ROOT}"\n'
                  'SFM_MASKS_SPIRULA_MODEL=""\nTRAIN_MASKS_SPIRULA_MODEL=""\n'
                  'TRAIN_MASKS_BACKEND=spirula\n')
         result, _ = self.execute("validate_config.sh", extra, "slurm")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_spirula_camera_models_are_accepted_and_unknown_is_rejected(self):
+        base = ('SFM_MASKS=off\nTRAIN_MASKS=off\nTRAIN_BACKEND=spirula\n'
+                'SFM_METHOD=spirula\n')
+        for model in ("full-opencv", "opencv-fisheye", "thin-prism-fisheye"):
+            result, _ = self.execute("validate_config.sh", base + f'SFM_CAMERA_MODEL={model}\n', "slurm")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        result, _ = self.execute("validate_config.sh", base + 'SFM_CAMERA_MODEL=fisheye\n', "slurm")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("SFM_CAMERA_MODEL", result.stderr)
+
     def test_hloc_360_requires_projection_and_disallows_spirula_pair_filter(self):
-        extra = ('COLMAP_METHOD=hloc\nPANORAMAX_PICTURE_TYPE=360\n'
+        extra = ('SFM_METHOD=hloc\nPANORAMAX_PICTURE_TYPE=360\n'
                  'HLOC_CAMERA_MODEL=EQUIRECTANGULAR\nTRAIN_BACKEND=nerfstudio\n')
         result, _ = self.execute("validate_config.sh", extra, "slurm")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -51,11 +61,11 @@ class ValidateConfigTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("réservé à Spirula", result.stderr)
         result, _ = self.execute("validate_config.sh",
-                                 'COLMAP_METHOD=hloc\nPANORAMAX_PICTURE_TYPE=all\n', "slurm")
+                                 'SFM_METHOD=hloc\nPANORAMAX_PICTURE_TYPE=all\n', "slurm")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("PANORAMAX_PICTURE_TYPE=360", result.stderr)
         result, _ = self.execute("validate_config.sh",
-                                 'COLMAP_METHOD=hloc\nPANORAMAX_PICTURE_TYPE=360\n'
+                                 'SFM_METHOD=hloc\nPANORAMAX_PICTURE_TYPE=360\n'
                                  'HLOC_CAMERA_MODEL=OPENCV\n', "slurm")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("HLOC_CAMERA_MODEL=EQUIRECTANGULAR", result.stderr)
@@ -64,22 +74,6 @@ class ValidateConfigTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("SFM_EQUIRECTANGULAR_VIEWS", result.stderr)
         self.assertIn("HLOC_CAMERA_MODEL", result.stderr)
-
-    def test_invalid_geometry_rejected_local_and_slurm(self):
-        for script in ("../../scripts/local/panoramax_to_3dgs.sh", "launch.sh"):
-            with self.subTest(script=script):
-                result, root = self.execute(script, """
-SFM_MAX_ERROR=0
-SFM_MIN_INLIERS=1.5
-SFM_MIN_TRI_ANGLE=91
-SFM_SP_BA_LOSS=bad
-SFM_SP_BA_LOSS_PARAM=nan
-""")
-                self.assertEqual(result.returncode, 1)
-                for name in ("SFM_MAX_ERROR", "SFM_MIN_INLIERS", "SFM_MIN_TRI_ANGLE",
-                             "SFM_SP_BA_LOSS", "SFM_SP_BA_LOSS_PARAM"):
-                    self.assertIn(name, result.stderr)
-                self.assertFalse((root / "output").exists())
 
     def execute(self, script, extra="", mode=None):
         temporary = tempfile.TemporaryDirectory()
@@ -128,20 +122,18 @@ BBOX="4,3,2,1"
 GEOREF_CRS=0
 PANORAMAX_API_URL=example.test
 EXPORT_SPLAT_NAME=bad.ply
-MERGE_STRENGTH=0
-POSTPROCESS_FILTER_MODE=aply
-POSTPROCESS_CLEANER=bad
-CLEANGS_MODE=bad
-CLEANGS_MIN_VIEWS=0
-CLEANGS_SKY_CONFIDENCE=0.1
-CLEANGS_MAX_REMOVAL_FRACTION=1
-POSTPROCESS_FILTER_SIZE_FACTOR=1
-POSTPROCESS_FILTER_SIZE_FACTOR=1
+EXPORT_MERGE_STRENGTH=0
+EXPORT_FILTER_MODE=aply
+EXPORT_FILTER_SIZE_FACTOR=1
+EXPORT_FILTER_SIZE_FACTOR=1
 TRAIN_SP_SPLATS_PER_IMAGE=0
 TRAIN_SP_GROWTH_FACTOR=1
 TRAIN_SP_REFINE_STOP_NUM_ITER=-1
 TRAIN_SP_FLOATER_SUPPRESSION=medium
-TRAIN_MASKS=maybe
+TRAIN_SP_QUALITY=maximum
+TRAIN_SP_DISTRACTION_ROBUSTNESS=invalid
+SFM_MAX_ERROR=0
+TRAIN_MASKS=on
 TRAIN_MASKS_BACKEND=bad
 TRAIN_MASKS_EMPTY_LABELS=" , "
 MASKS_ACCEPT_LICENSE=maybe
@@ -158,12 +150,10 @@ SLURM_TIME_LIMIT=48:99:00
                      "SPLIT_NUM_BLOCKS", "TRAIN_NUM_ITER", "TRAIN_SP_CAP_MAX", "NUM_CPUS",
                      "SFM_SP_PAIR_MAX_DISTANCE", "SPLIT_OVERLAP_MAX_FRACTION", "TRAIN_CLEAN", "PANORAMAX_REPLACE_REQUEST",
                      "PANORAMAX_QUALITY", "BBOX", "GEOREF_CRS", "PANORAMAX_API_URL",
-                     "EXPORT_SPLAT_NAME", "MERGE_STRENGTH",
-                     "POSTPROCESS_FILTER_MODE", "POSTPROCESS_FILTER_SIZE_FACTOR",
-                     "POSTPROCESS_CLEANER", "CLEANGS_MODE", "CLEANGS_MIN_VIEWS",
-                     "CLEANGS_SKY_CONFIDENCE", "CLEANGS_MAX_REMOVAL_FRACTION",
+                     "EXPORT_SPLAT_NAME", "EXPORT_MERGE_STRENGTH",
+                     "EXPORT_FILTER_MODE", "EXPORT_FILTER_SIZE_FACTOR",
                      "TRAIN_SP_SPLATS_PER_IMAGE", "TRAIN_SP_GROWTH_FACTOR", "TRAIN_SP_REFINE_STOP_NUM_ITER",
-                     "TRAIN_SP_FLOATER_SUPPRESSION", "TRAIN_MASKS", "TRAIN_MASKS_BACKEND",
+                     "TRAIN_SP_FLOATER_SUPPRESSION", "TRAIN_SP_QUALITY", "TRAIN_SP_DISTRACTION_ROBUSTNESS", "SFM_MAX_ERROR", "TRAIN_MASKS", "TRAIN_MASKS_BACKEND",
                      "TRAIN_MASKS_CONFIDENCE", "TRAIN_MASKS_DILATE", "TRAIN_MASKS_MAX_FRACTION",
                      "NUM_GPUS", "SLURM_GPU_TYPE", "SLURM_MEMORY",
                      "SLURM_TIME_LIMIT"):
@@ -174,13 +164,10 @@ SLURM_TIME_LIMIT=48:99:00
         for mode in ("local", "slurm"):
             result, root = self.execute("validate_config.sh", """
 SFM_SP_PAIR_MAX_DISTANCE=""
-NUM_CPUS=""
 PANORAMAX_IMAGE_MAX=""
-NUM_GPUS=""
 SFM_SP_MATCHER=bruteforce
 TRAIN_SP_SPLATS_PER_IMAGE=""
 TRAIN_SP_GROWTH_FACTOR=""
-TRAIN_SP_REFINE_STOP_NUM_ITER=""
 """, mode)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("Paramètres valides", result.stdout)
@@ -222,24 +209,14 @@ TRAIN_SP_REFINE_STOP_NUM_ITER=""
             self.assertEqual(values[name], value, name)
         self.assertEqual(values["NUM_CPUS"], "2")
 
-    def test_explicit_empty_labels_never_fall_back_to_sky(self):
-        result, _ = self.execute("validate_config.sh", """
-SFM_MASKS=on
-SFM_MASKS_BACKEND=spirula
-SFM_MASKS_SPIRULA_MODEL=/models/sam3.ggml
-SFM_MASKS_LABELS=""
-TRAIN_MASKS=off
-""")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("SFM_MASKS_LABELS doit contenir au moins un label", result.stderr)
-
     def test_training_masks_require_model_and_labels(self):
-        result, _ = self.execute("validate_config.sh", 'TRAIN_MASKS=on\nTRAIN_MASKS_EMPTY_LABELS=" , "\n')
+        result, _ = self.execute("validate_config.sh", 'TRAIN_MASKS=on\nTRAIN_MASKS_BACKEND=segmentation\nTRAIN_MASKS_EMPTY_LABELS=" , "\n')
         self.assertEqual(result.returncode, 1)
         self.assertIn("TRAIN_MASKS_MODEL", result.stderr)
         self.assertIn("TRAIN_MASKS_EMPTY_LABELS", result.stderr)
         result, _ = self.execute("validate_config.sh", """
 TRAIN_MASKS=on
+TRAIN_MASKS_BACKEND=segmentation
 TRAIN_MASKS_MODEL=/models/segformer
 TRAIN_MASKS_EMPTY_LABELS="sky"
 TRAIN_MASKS_IGNORE_LABELS="person,car"
@@ -286,14 +263,6 @@ SFM_MASKS_MAX_FRACTION=0
         for key in ("SPIRULA_MODEL", "CONFIDENCE", "DILATE", "MAX_FRACTION"):
             self.assertIn(f"SFM_MASKS_{key}", result.stderr)
 
-    def test_sam_license_acceptance_is_explicit(self):
-        for value in ("true", "false"):
-            result, _ = self.execute("validate_config.sh", f"MASKS_ACCEPT_LICENSE={value}\n")
-            self.assertEqual(result.returncode, 0, result.stderr)
-        result, _ = self.execute("validate_config.sh", "MASKS_ACCEPT_LICENSE=maybe\n")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("MASKS_ACCEPT_LICENSE", result.stderr)
-
     def test_spirula_photometric_options_and_backend_guards(self):
         result, _ = self.execute("validate_config.sh", """
 SFM_SP_IMAGE_EXPOSURE=-1.5
@@ -325,27 +294,6 @@ SFM_SP_PAIR_MAX_DISTANCE=30
         self.assertEqual(result.returncode, 1)
         self.assertIn("TRAIN_SP_PPISP_PARAM_TYPE", result.stderr)
 
-    def test_training_quality_choices(self):
-        for value in ("", "low", "medium", "high", "ultra"):
-            result, _ = self.execute("validate_config.sh", f'TRAIN_SP_QUALITY="{value}"\n')
-            self.assertEqual(result.returncode, 0, result.stderr)
-        for script in ("../../scripts/local/panoramax_to_3dgs.sh", "launch.sh"):
-            result, root = self.execute(script, 'TRAIN_SP_QUALITY="maximum"\n')
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("TRAIN_SP_QUALITY", result.stderr)
-            self.assertFalse((root / "output").exists())
-
-    def test_distraction_robustness_choices(self):
-        for value in ("off", "mild", "strong"):
-            result, _ = self.execute("validate_config.sh",
-                                    f'TRAIN_SP_DISTRACTION_ROBUSTNESS="{value}"\n')
-            self.assertEqual(result.returncode, 0, result.stderr)
-        for script in ("../../scripts/local/panoramax_to_3dgs.sh", "launch.sh"):
-            result, root = self.execute(script, 'TRAIN_SP_DISTRACTION_ROBUSTNESS="invalid"\n')
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("TRAIN_SP_DISTRACTION_ROBUSTNESS", result.stderr)
-            self.assertFalse((root / "output").exists())
-
     def test_legacy_names_are_rejected_even_when_empty_or_new_name_exists(self):
         for old, new in (
                 ("CAP_MAX", "TRAIN_SP_CAP_MAX"), ("NUM_ITER", "TRAIN_NUM_ITER"),
@@ -371,11 +319,10 @@ SFM_SP_PAIR_MAX_DISTANCE=30
                            "\n".join(path.read_text() for path in DEFAULT_FILES), re.MULTILINE)
         shared = {"OUTPUT_DIR", "SPIRULA_BIN", "SPIRULA_DEVICE", "PYTHON_BIN",
                   "MVK_CONFIG_LOG_LEVEL", "SS_NN_LOG", "NUM_CPUS", "NUM_GPUS",
-                  "PIPELINE_RESUME", "PIPELINE_CLEANUP_ON_SUCCESS", "REMOVE_LOCKS", "COLMAP_METHOD", "COLMAP_USE_MVS", "TRAIN_BACKEND",
-                  "KMP_DUPLICATE_LIB_OK", "BBOX_MARGIN", "IMAGE_MASK", "SFM_MASKS_EDGE_VALUE", "TRAIN_MASKS_EDGE_VALUE"}
+                  "PIPELINE_RESUME", "PIPELINE_CLEANUP_ON_SUCCESS", "REMOVE_LOCKS", "SFM_METHOD", "SFM_MVS_DENSIFY", "TRAIN_BACKEND",
+                  "KMP_DUPLICATE_LIB_OK", "BBOX_MARGIN", "MASKS_IMAGE", "SFM_MASKS_EDGE_VALUE", "TRAIN_MASKS_EDGE_VALUE"}
         prefixes = ("PANORAMAX_", "SFM_", "TRAIN_", "SPLIT_", "MASKS_", "HLOC_", "GEOREF_",
-                    "MERGE_", "POSTPROCESS_", "EXPORT_", "CLEANGS_", "SLURM_", "NS_", "LIDAR_",
-                    "ORIENTATIONS_", "MVS_", "GRID_")
+                    "MERGE_", "POSTPROCESS_", "EXPORT_", "SLURM_", "NS_", "GRID_")
         for name in names:
             self.assertTrue(name in shared or name.startswith(prefixes), name)
 

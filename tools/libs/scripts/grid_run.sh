@@ -39,7 +39,7 @@ grid_validate_config() {
 # grid_run REPO_ROOT SOURCE CONFIG [--plan-only] [--merge-only] [--redo] [--slurm]
 # SOURCE : panoramax | images.
 grid_run() {
-  local repo_root="$1" grid_source="$2" config plan_only=false redo=false slurm=false tile=""
+  local repo_root="$1" grid_source="$2" config plan_only=false redo=false slurm=false tile="" tile_ids=()
   local merge_only=false phase=""
   shift 2
   [[ $# -ge 1 ]] || die "CONFIG requis avec --grid."
@@ -54,7 +54,7 @@ grid_run() {
         phase="$2"; shift ;;
       --slurm) slurm=true ;;
       --tile) [[ $# -ge 2 && "$2" =~ ^tile_[0-9]{3}_[0-9]{3}$ ]] || die "--tile : identifiant de dalle attendu (ex. tile_009_008)."
-        tile="$2"; shift ;;
+        tile="$2"; tile_ids+=("$2"); shift ;;
       *) die "Option inconnue avec --grid : $1" ;;
     esac
     shift
@@ -69,7 +69,7 @@ grid_run() {
   load_pipeline_defaults "$repo_root" libs
   source "$config"
   reject_legacy_config || return 1
-  [[ "${PIPELINE_CLEANUP_ON_SUCCESS:-false}" == true || "${PIPELINE_CLEANUP_ON_SUCCESS:-false}" == false ]] ||
+  [[ "${PIPELINE_CLEANUP_ON_SUCCESS:?}" == true || "${PIPELINE_CLEANUP_ON_SUCCESS:?}" == false ]] ||
     die "PIPELINE_CLEANUP_ON_SUCCESS doit valoir true ou false."
   [[ "$SPLIT_NUM_BLOCKS" == 1 ]] || die "Mode GRID : SPLIT_NUM_BLOCKS doit valoir 1 (actuel : $SPLIT_NUM_BLOCKS)."
   is_positive_integer "$NUM_CPUS" || die "NUM_CPUS doit être un entier >= 1."
@@ -88,10 +88,10 @@ grid_run() {
     *) die "Source GRID inconnue : $grid_source" ;;
   esac
   [[ -n "${GRID_BBOX:-}" ]] || die "GRID_BBOX est requis (xmin,ymin,xmax,ymax)."
+  [[ -z "${SFM_COLMAP_DIR:-}" ]] || die "SFM_COLMAP_DIR n'est pas disponible en mode --grid."
   GEOREF_CRS="$(normalize_crs "$GEOREF_CRS")" || die "GEOREF_CRS doit être un code EPSG (ex. EPSG:2154)."
   [[ -n "${OUTPUT_DIR:-}" ]] || die "OUTPUT_DIR est requis."
   if [[ "$slurm" == true ]]; then
-    [[ -n "${SLURM_PARTITION:-}" ]] || die "--slurm : SLURM_PARTITION est vide ; le renseigner dans la configuration."
     [[ -n "${SLURM_MEMORY:-}" ]] || die "--slurm : SLURM_MEMORY est vide ; le renseigner dans la configuration."
     [[ -n "${SLURM_TIME_LIMIT:-}" ]] || die "--slurm : SLURM_TIME_LIMIT est vide ; le renseigner dans la configuration."
     grid_validate_config "$repo_root" "$grid_source" "$config"
@@ -112,21 +112,24 @@ grid_run() {
   python3 "$grid_py" plan --bbox "$GRID_BBOX" --crs "$GEOREF_CRS" --tile-size "$GRID_TILE_SIZE" \
     --overlap "$GRID_OVERLAP" --margin "$GRID_MARGIN" --output "$manifest" --protect-existing
   local tile_lines=()
-  mapfile -t tile_lines < <(python3 "$grid_py" tiles --manifest "$manifest")
+  while IFS= read -r line; do tile_lines+=("$line"); done < <(python3 "$grid_py" tiles --manifest "$manifest")
   echo "[GRID] ${#tile_lines[@]} dalle(s), marge ${GRID_MARGIN} m, extension par côté voisin ${GRID_OVERLAP} m, $NUM_GPUS GPU(s), $NUM_CPUS CPU(s) par dalle."
 
   if [[ "$plan_only" == true ]]; then
-    printf '%s\n' "${tile_lines[@]}"
+    printf '%s\n' ${tile_lines[@]+"${tile_lines[@]}"}
     return 0
   fi
 
   if [[ -n "$tile" ]]; then
-    printf '%s\n' "${tile_lines[@]}" | cut -f1 | grep -qx "$tile" || die "--tile : dalle $tile absente du manifest."
-    NUM_GPUS=1
+    local requested
+    for requested in ${tile_ids[@]+"${tile_ids[@]}"}; do
+      printf '%s\n' ${tile_lines[@]+"${tile_lines[@]}"} | cut -f1 | grep -qx "$requested" || die "--tile : dalle $requested absente du manifest."
+    done
+    (( ${#tile_ids[@]} > 1 )) || NUM_GPUS=1
   fi
 
   if [[ "$slurm" == true ]]; then
-    grid_submit "$repo_root" "$grid_source" "$config" "$log_dir" "$redo" "${#tile_lines[@]}" "$manifest" "$work_dir" "$merge_only" "$tile" "$phase"
+    grid_submit "$repo_root" "$grid_source" "$config" "$log_dir" "$redo" "${#tile_lines[@]}" "$manifest" "$work_dir" "$merge_only" "${tile_ids[*]-}" "$phase"
     return 0
   fi
 
@@ -151,7 +154,7 @@ grid_run() {
     tile_conf="$tile_dir/tile.conf"
 
     if [[ -f "$splat_out" && "$redo" != true ]]; then
-      "${PYTHON_BIN:-python3}" "$repo_root/tools/libs/python/pipeline_report.py" merge-grid \
+      "${PYTHON_BIN:?}" "$repo_root/tools/libs/python/pipeline_report.py" merge-grid \
         --workspace "$tile_dir" --output "$tile_report" --allow-missing || return 1
       echo "[SKIP] $id : déjà exporté"
       return 0
@@ -184,9 +187,9 @@ EOF
 
     echo "[tile] $id : pipeline $grid_source démarré ($(date '+%F %T'))"
     if [[ "$grid_source" == panoramax ]]; then
-      PIPELINE_DEFER_CLEANUP=true bash "$repo_root/scripts/local/panoramax_to_3dgs.sh" "$tile_conf" all "${pipeline_args[@]}" || return 1
+      PIPELINE_DEFER_CLEANUP=true bash "$repo_root/scripts/local/panoramax_to_3dgs.sh" "$tile_conf" all ${pipeline_args[@]+"${pipeline_args[@]}"} || return 1
     else
-      PIPELINE_DEFER_CLEANUP=true bash "$repo_root/scripts/local/images_to_3dgs.sh" "$tile_conf" --images "$tile_dir/images" "${pipeline_args[@]}" || return 1
+      PIPELINE_DEFER_CLEANUP=true bash "$repo_root/scripts/local/images_to_3dgs.sh" "$tile_conf" --images "$tile_dir/images" ${pipeline_args[@]+"${pipeline_args[@]}"} || return 1
     fi
     echo "[tile] $id : pipeline terminé, export et découpe ($(date '+%F %T'))"
 
@@ -207,7 +210,7 @@ EOF
       echo "[SKIP] $id : aucun splat dans la dalle après découpage, rien exporté"
       return 0
     fi
-    "${PYTHON_BIN:-python3}" "$repo_root/tools/libs/python/pipeline_report.py" merge-grid \
+    "${PYTHON_BIN:?}" "$repo_root/tools/libs/python/pipeline_report.py" merge-grid \
       --workspace "$tile_dir" --output "$tile_report" || return 1
     cleanup_pipeline_artifacts "$tile_dir" "$splat_out" true || return 1
     echo "[OK] $id -> $splat_out"
@@ -224,7 +227,7 @@ EOF
       for index in "${!tile_lines[@]}"; do
         (( index % NUM_GPUS == worker )) || continue
         IFS=$'\t' read -r id x0 y0 x1 y1 cx0 cy0 cx1 cy1 <<< "${tile_lines[$index]}"
-        [[ -z "$tile" || "$id" == "$tile" ]] || continue
+        [[ -z "$tile" || " ${tile_ids[*]-} " == *" $id "* ]] || continue
         mkdir -p "$work_dir/$id"
         echo "[START] $id (GPU $worker) : log $work_dir/$id/tile.log" | tee -a "$log_dir/grid.log"
         if grid_run_tile "$id" "$x0" "$y0" "$x1" "$y1" "$cx0" "$cy0" "$cx1" "$cy1" > "$work_dir/$id/tile.log" 2>&1; then
@@ -239,7 +242,7 @@ EOF
   done
   set +m
   trap 'echo "[INTERRUPTION] arrêt des dalles en cours" | tee -a "$log_dir/grid.log" >&2; kill -TERM -- "${pids[@]/#/-}" 2>/dev/null; exit 130' INT TERM
-  for pid in "${pids[@]}"; do
+  for pid in ${pids[@]+"${pids[@]}"}; do
     wait "$pid" || true
   done
   trap - INT TERM
@@ -264,14 +267,22 @@ grid_submit() {
   [[ "$merge_only" != true ]] || cmd+=" --merge-only"
   [[ -z "$only_phase" ]] || printf -v cmd '%s --phase %q' "$cmd" "$only_phase"
   if [[ -n "$only_tile" ]]; then
-    printf -v cmd '%s --tile %q' "$cmd" "$only_tile"
-    tiles=1
+    local selected=($only_tile)
+    tiles=${#selected[@]}
+    if (( tiles == 1 )); then
+      printf -v cmd '%s --tile %q' "$cmd" "${selected[0]}"
+    else
+      local id_list
+      printf -v id_list '%s\\n' "${selected[@]}"
+      printf -v cmd '%s --tile "$(printf %%b %q | sed -n "$((SLURM_ARRAY_TASK_ID + 1))p")"' "$cmd" "$id_list"
+    fi
   else
     cmd+=' --tile "$(python3 '"$(printf %q "$repo_root/tools/grid/grid_tiles.py")"' tiles --manifest '"$(printf %q "$manifest")"' | sed -n "$((SLURM_ARRAY_TASK_ID + 1))p" | cut -f1)"'
   fi
 
-  local common=(--parsable --nodes=1 --ntasks=1 --export=ALL "--partition=$SLURM_PARTITION"
+  local common=(--parsable --nodes=1 --ntasks=1 --export=ALL
     "--mem=$SLURM_MEMORY" "--time=$SLURM_TIME_LIMIT" "--chdir=$PWD")
+  [[ -z "${SLURM_PARTITION:-}" ]] || common+=("--partition=$SLURM_PARTITION")
   [[ -z "${SLURM_ACCOUNT:-}" ]] || common+=("--account=$SLURM_ACCOUNT")
   [[ -z "${SLURM_QOS:-}" ]] || common+=("--qos=$SLURM_QOS")
 
@@ -296,7 +307,7 @@ grid_submit() {
 
   touch "$log_dir/grid.log"
   local sbatch_args=("--array=0-$((tiles - 1))%$NUM_GPUS" "--job-name=grid-$grid_source"
-    "--cpus-per-task=$NUM_CPUS" "--gres=$gres" "${dependency[@]}"
+    "--cpus-per-task=$NUM_CPUS" "--gres=$gres" ${dependency[@]+"${dependency[@]}"}
     "--output=$log_dir/slurm-%A_%a.out" "--error=$log_dir/slurm-%A_%a.out")
   pipeline_submit_job "grid-$grid_source" "${common[@]}" "${sbatch_args[@]}" "--wrap=$cmd" ||
     die "Soumission GRID échouée."

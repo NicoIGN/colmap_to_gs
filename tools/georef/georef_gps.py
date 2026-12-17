@@ -18,6 +18,7 @@ import sys
 import tempfile
 
 import numpy as np
+from pyproj import Geod
 import pycolmap
 from PIL import Image
 from scipy.spatial.transform import Rotation
@@ -369,6 +370,8 @@ MAX_PAIR_SCALE_DEVIATION = 0.02
 MIN_INLIERS = 4
 MIN_INLIER_RATIO = 0.5
 RANSAC_ITERATIONS = 200
+# Rayon (m) sous lequel des positions GPS comptent pour une seule dans le recalage (véhicule à l'arrêt).
+STATIONARY_RADIUS = 0.25
 
 
 def method_gap(local, free_sim, vertical_sim):
@@ -378,17 +381,78 @@ def method_gap(local, free_sim, vertical_sim):
     return gap, tilt
 
 
-def ransac_inliers(local, target, fit, threshold):
+def position_error(moved, target, use_altitude=True):
+    """Erreur (m) par position ; sans altitude, seule la composante horizontale compte."""
+    delta = moved - target
+    return np.linalg.norm(delta if use_altitude else delta[:, :2], axis=1)
+
+
+def stationary_owners(names, target, radius=STATIONARY_RADIUS):
+    """Pour chaque image, l'indice de l'image conservée dont elle est un doublon (elle-même sinon).
+
+    Dans l'ordre des noms (numéros de frame), une image est un doublon si elle et la précédente sont à moins
+    de `radius` mètres de la première image du bloc : un arrêt de 200 images ne pèse qu'une position dans
+    le recalage. Un retour au même endroit plus tard dans la séquence n'est pas un arrêt.
+    """
+    order = sorted(range(len(names)), key=lambda i: [int(part) if part.isdigit() else part
+                                                      for part in re.split(r"(\d+)", names[i])])
+    owner = np.arange(len(names))
+    anchor = previous = None
+    for index in order:
+        within = anchor is not None and np.linalg.norm(target[index] - target[anchor]) <= radius
+        if within and np.linalg.norm(target[previous] - target[anchor]) <= radius:
+            owner[index] = anchor
+        else:
+            anchor = index
+        previous = index
+    return owner
+
+
+def frame_ranges(numbers):
+    """« 12–20, 25 » pour des numéros de frame."""
+    parts, start = [], None
+    for number in sorted(numbers):
+        if start is not None and number == previous + 1:
+            previous = number
+            continue
+        if start is not None:
+            parts.append(f"{start}–{previous}" if previous != start else str(start))
+        start = previous = number
+    if start is not None:
+        parts.append(f"{start}–{previous}" if previous != start else str(start))
+    return ", ".join(parts)
+
+
+def duplicate_blocks(names, owner, limit=10, minimum=5):
+    """Lignes décrivant les arrêts (blocs d'au moins `minimum` doublons) puis les doublons isolés."""
+    lines, isolated = [], 0
+    for kept in sorted(set(owner[owner != np.arange(len(names))])):
+        members = np.flatnonzero((owner == kept) & (np.arange(len(names)) != kept))
+        if len(members) < minimum:
+            isolated += len(members)
+            continue
+        numbers = [re.findall(r"\d+", Path(names[i]).stem) for i in members]
+        label = (f"images {frame_ranges(int(n[-1]) for n in numbers)}" if all(numbers) else f"{len(members)} image(s)")
+        lines.append(f"arrêt : {label} ({len(members)}), conservée : {names[kept]}")
+    if len(lines) > limit:
+        lines = lines[:limit] + [f"... et {len(lines) - limit} autre(s) arrêt(s)"]
+    if isolated:
+        lines.append(f"{isolated} doublon(s) isolé(s) (moins de {minimum} images consécutives à l'arrêt, "
+                     f"déplacement lent)")
+    return lines
+
+
+def ransac_inliers(local, target, fit, threshold, num_iterations, use_altitude=True):
     """Plus grand consensus (erreur ≤ threshold) obtenu depuis des échantillons de 3 positions."""
     rng = np.random.default_rng(0)
     best = np.zeros(len(local), dtype=bool)
-    for _ in range(RANSAC_ITERATIONS):
+    for _ in range(num_iterations):
         pick = rng.choice(len(local), 3, replace=False)
         try:
             sim = fit(local[pick], target[pick])
         except (ValueError, np.linalg.LinAlgError):
             continue
-        mask = np.linalg.norm(apply_sim(local, sim) - target, axis=1) <= threshold
+        mask = position_error(apply_sim(local, sim), target, use_altitude) <= threshold
         if mask.sum() > best.sum():
             best = mask
     return best
@@ -410,6 +474,30 @@ def fit_vertical_sim(local, target):
     rotation = np.eye(3)
     rotation[:2, :2] = rotation_xy
     return scale, rotation, np.append(translation_xy, translation_z)
+
+
+def fit_tilt_sim(local, target):
+    """Comme fit_vertical_sim, plus l'inclinaison longitudinale du SfM (rotation autour de l'axe horizontal
+    perpendiculaire à la trajectoire), estimée par la pente de l'écart d'altitude le long de la trajectoire.
+    Le roulis reste supposé nul : sur une trajectoire quasi rectiligne, il n'est pas observable."""
+    scale, rotation, translation = fit_vertical_sim(local, target)
+    moved = apply_sim(local, (scale, rotation, translation))
+    centroid = moved.mean(axis=0)
+    xy = moved[:, :2] - centroid[:2]
+    axis = np.linalg.svd(xy, full_matrices=False)[2][0]
+    along = xy @ axis
+    variance = float(np.sum(along ** 2))
+    if variance <= 0:
+        raise ValueError("Trajectoire ponctuelle : inclinaison inestimable.")
+    slope = float(np.sum(along * (target[:, 2] - moved[:, 2])) / variance)
+    angle = -math.atan(slope)
+    lateral = np.array([-axis[1], axis[0], 0.0])
+    lateral_cross = np.array([[0, -lateral[2], lateral[1]], [lateral[2], 0, -lateral[0]], [-lateral[1], lateral[0], 0]])
+    tilt = np.eye(3) + math.sin(angle) * lateral_cross + (1 - math.cos(angle)) * lateral_cross @ lateral_cross
+    rotation = tilt @ rotation
+    translation = tilt @ (translation - centroid) + centroid
+    translation[2] += float(np.mean(target[:, 2] - apply_sim(local, (scale, rotation, translation))[:, 2]))
+    return scale, rotation, translation
 
 
 def read_gauge_metric(sparse):
@@ -465,23 +553,87 @@ def model_centers(model, positions, positions_path):
     return names, np.array([np.median(centers[name], axis=0) for name in names])
 
 
-VERTICAL_METHODS = {"fit": None, "manhattan-world": "MANHATTAN-WORLD", "image-orientation": "IMAGE-ORIENTATION"}
+VERTICAL_METHODS = {"fit": None, "tilt": None, "manhattan-world": "MANHATTAN-WORLD", "image-orientation": "IMAGE-ORIENTATION"}
+
+
+def standin_pinhole(model):
+    """Copie des poses avec une caméra PINHOLE : COLMAP refuse EQUIRECTANGULAR dans model_orientation_aligner.
+
+    IMAGE-ORIENTATION n'utilise que les rotations des images, donc le modèle de caméra n'a pas d'effet.
+    """
+    camera = next(iter(model.cameras.values()))
+    width, height = camera.width, camera.height
+    pinhole = pycolmap.Camera(model="PINHOLE", width=width, height=height,
+                              params=[width / 2, width / 2, width / 2, height / 2], camera_id=1)
+    standin = pycolmap.Reconstruction()
+    standin.add_camera_with_trivial_rig(pinhole)
+    for image in model.images.values():
+        if image.has_pose:
+            stand_image = pycolmap.Image(name=image.name, camera_id=1, image_id=image.image_id,
+                                         keypoints=np.array([[width / 2, height / 2]]))
+            standin.add_image_with_trivial_frame(stand_image, image.cam_from_world())
+    return standin
+
+
+def colmap_error(text):
+    """Lignes utiles d'une sortie COLMAP en échec : erreurs glog, `what()` et `Check failed`."""
+    lines = [line.strip() for line in text.splitlines()
+             if line.startswith("E") or "what()" in line or "Check failed" in line]
+    return " ; ".join(lines[-3:]) or " ".join(text.strip().splitlines()[:1])
 
 
 def gravity_oriented_model(model, colmap_bin, method, image_dir, work_dir):
-    """Oriente le SfM sur la gravité avec `colmap model_orientation_aligner` (rotation pure, sans GPS)."""
+    """Oriente le SfM sur la gravité avec `colmap model_orientation_aligner` (rotation pure, sans GPS).
+
+    Avec EQUIRECTANGULAR, COLMAP reçoit une copie PINHOLE (poses seules) ; la rotation trouvée est appliquée
+    au modèle d'origine pour conserver les points 3D et les tracks.
+    """
     source, destination = Path(work_dir) / "in", Path(work_dir) / "out"
     source.mkdir(parents=True)
     destination.mkdir()
-    model.write(str(source))
+    equirectangular = any(camera.model.name == "EQUIRECTANGULAR" for camera in model.cameras.values())
+    if equirectangular and method == "manhattan-world":
+        raise ValueError("manhattan-world exige des images géométriques : COLMAP ne le supporte pas avec "
+                         "EQUIRECTANGULAR. Utiliser GEOREF_VERTICAL_METHOD=image-orientation ou fit.")
+    input_model = standin_pinhole(model) if equirectangular else model
+    input_model.write(str(source))
     command = [colmap_bin, "model_orientation_aligner", "--image_path", str(image_dir),
                "--input_path", str(source), "--output_path", str(destination),
                "--method", VERTICAL_METHODS[method]]
     result = subprocess.run(command, capture_output=True, text=True)
     if result.returncode != 0 or not (destination / "images.bin").is_file():
-        tail = "\n".join((result.stderr or result.stdout).strip().splitlines()[-5:])
-        raise ValueError(f"model_orientation_aligner ({method}) a échoué : {tail}")
-    return upright_model(pycolmap.Reconstruction(str(destination)))
+        raise ValueError(f"model_orientation_aligner ({method}) a échoué : "
+                         f"{colmap_error(result.stderr + result.stdout)}")
+    oriented = pycolmap.Reconstruction(str(destination))
+    if not equirectangular:
+        return upright_model(oriented)
+    rotation, translation = rigid_between_poses(input_model, oriented)
+    model.transform(pycolmap.Sim3d(1.0, pycolmap.Rotation3d(rotation), translation))
+    return upright_model(model)
+
+
+def rigid_between_poses(source, target):
+    """Rotation (et translation des centres) qui amène le repère de `source` sur celui de `target`.
+
+    Estimée sur les orientations des caméras (Procrustes), pas sur les centres seuls : une trajectoire
+    droite ne fixe pas la rotation autour de son axe, mais les orientations des caméras si.
+    COLMAP ne fait que tourner le monde : cam_from_world_out = cam_from_world_in · Gᵀ.
+    """
+    by_name = {image.name: image for image in target.images.values()}
+    accumulated = np.zeros((3, 3))
+    centres_in, centres_out = [], []
+    for image in source.images.values():
+        if not image.has_pose or image.name not in by_name:
+            continue
+        other = by_name[image.name]
+        accumulated += image.cam_from_world().rotation.matrix().T @ other.cam_from_world().rotation.matrix()
+        centres_in.append(image.projection_center())
+        centres_out.append(other.projection_center())
+    u, _, vt = np.linalg.svd(accumulated)
+    transposed = u @ np.diag([1.0, 1.0, np.linalg.det(u @ vt)]) @ vt
+    rotation = transposed.T
+    before, after = np.mean(centres_in, axis=0), np.mean(centres_out, axis=0)
+    return rotation, after - rotation @ before
 
 
 def upright_model(model):
@@ -500,8 +652,142 @@ def upright_model(model):
     return model
 
 
+# Décalage temporel GPS/images : plage explorée (en images), pas fin, et amélioration minimale du RMS
+# tronqué pour l'adopter (sinon 0).
+TIME_OFFSET_RANGE = 5.0
+TIME_OFFSET_STEP = 0.1
+TIME_OFFSET_MIN_GAIN = 0.1
+TIME_OFFSET_KEPT_FRACTION = 0.8
+
+
+def frame_runs(names):
+    """Séquences continues d'images : indices (dans `names`) triés par numéro de frame, avec leurs numéros.
+
+    Le numéro de frame est le dernier groupe de chiffres du nom ; une rupture de numérotation
+    (écart supérieur à 1,5 fois l'écart médian) ou un nom sans numéro ouvre une nouvelle séquence.
+    """
+    numbered = []
+    for index, name in enumerate(names):
+        groups = re.findall(r"\d+", Path(name).stem)
+        if groups:
+            natural = [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", name)]
+            numbered.append((natural, index, int(groups[-1])))
+    numbered.sort(key=lambda item: item[0])
+    steps = [b[2] - a[2] for a, b in zip(numbered, numbered[1:]) if b[2] > a[2]]
+    limit = 1.5 * float(np.median(steps)) if steps else 0.0
+    runs, current = [], []
+    for item in numbered:
+        if current and not 0 < item[2] - current[-1][2] <= limit:
+            runs.append(current)
+            current = []
+        current.append(item)
+    if current:
+        runs.append(current)
+    return [(np.array([item[1] for item in run]), np.array([item[2] for item in run], float))
+            for run in runs if len(run) >= 2]
+
+
+def shift_positions(runs, target, offset):
+    """Position GPS lue `offset` images plus tard (interpolation linéaire, prolongée par la pente des extrémités).
+
+    Renvoie aussi un masque des images dont la position décalée reste dans leur séquence (non extrapolée).
+    """
+    shifted = target.copy()
+    inside = np.ones(len(target), dtype=bool)
+    for indices, frames in runs:
+        inside[indices] = (frames + offset >= frames[0]) & (frames + offset <= frames[-1])
+        wanted = frames + offset
+        for axis in range(target.shape[1]):
+            values = target[indices, axis]
+            column = np.interp(wanted, frames, values)
+            before, after = wanted < frames[0], wanted > frames[-1]
+            column[before] += (wanted[before] - frames[0]) * (values[1] - values[0]) / (frames[1] - frames[0])
+            column[after] += (wanted[after] - frames[-1]) * (values[-1] - values[-2]) / (frames[-1] - frames[-2])
+            shifted[indices, axis] = column
+    return shifted, inside
+
+
+def estimate_time_offset(names, local, target, fit, use_altitude=True, sampled=None):
+    """Décalage (images) entre GPS et images minimisant le RMS tronqué du recalage ; 0 si le gain est insuffisant.
+
+    Renvoie (décalage, RMS sans décalage, RMS avec décalage).
+    """
+    runs = frame_runs(names)
+
+    def cost(offset):
+        shifted, inside = shift_positions(runs, target, offset)
+        if sampled is not None:
+            inside = inside & sampled
+        try:
+            sim = fit(local[inside], shifted[inside])
+        except (ValueError, np.linalg.LinAlgError):
+            return math.inf
+        residuals = np.sort(position_error(apply_sim(local[inside], sim), shifted[inside], use_altitude))
+        kept = residuals[:max(3, int(TIME_OFFSET_KEPT_FRACTION * len(residuals)))]
+        return float(np.sqrt(np.mean(kept ** 2)))
+
+    reference = cost(0.0)
+    if not runs or not math.isfinite(reference):
+        return 0.0, reference, reference
+    coarse = np.arange(-TIME_OFFSET_RANGE, TIME_OFFSET_RANGE + 1e-9, 0.5)
+    best = min(coarse, key=cost)
+    fine = np.arange(best - 0.5, best + 0.5 + 1e-9, TIME_OFFSET_STEP)
+    best = float(min(fine, key=cost))
+    best_cost = cost(best)
+    if abs(best) >= TIME_OFFSET_RANGE or best_cost > (1 - TIME_OFFSET_MIN_GAIN) * reference:
+        return 0.0, reference, reference
+    return round(best, 2), reference, best_cost
+
+
+ALIGN_METHODS = ("consensus", "offset-mode")
+COARSE_ERROR = 3.0
+MODE_BANDWIDTH = 0.5
+
+
+def mode_shift(vectors):
+    """Mode (mean-shift gaussien, largeur MODE_BANDWIDTH) des écarts GPS - SfM : la translation que la majorité soutient."""
+    center = np.median(vectors, axis=0)
+    for _ in range(200):
+        weights = np.exp(-0.5 * (np.linalg.norm(vectors - center, axis=1) / MODE_BANDWIDTH) ** 2)
+        if weights.sum() <= 0:
+            break
+        moved = (weights[:, None] * vectors).sum(axis=0) / weights.sum()
+        done = np.linalg.norm(moved - center) < 1e-4
+        center = moved
+        if done:
+            break
+    return center
+
+
+def write_debug_geojson(directory, names, sfm, gps, residuals, status, origin):
+    """Écrit gps.geojson (positions GPS après décalage temporel), sfm.geojson (centres recalés, toutes images)
+    et links.geojson (segment GPS -> SfM) en WGS84, avec statut inlier/outlier/doublon et résidu."""
+    geod = Geod(ellps="GRS80")
+    lat0, lon0 = origin[0], origin[1]
+
+    def lonlat(point):
+        lon, lat, _ = geod.fwd(lon0, lat0, math.degrees(math.atan2(point[0], point[1])), math.hypot(point[0], point[1]))
+        return [round(lon, 8), round(lat, 8)]
+
+    layers = {"gps": [], "sfm": [], "links": []}
+    for name, a, b, residual, state in zip(names, gps, sfm, residuals, status):
+        number = re.findall(r"\d+", Path(name).stem)
+        props = {"name": name, "frame": int(number[-1]) if number else None, "status": str(state),
+                 "residual_m": round(float(residual), 3), "dz_m": round(float(b[2] - a[2]), 3)}
+        layers["gps"].append({"type": "Feature", "properties": props, "geometry": {"type": "Point", "coordinates": lonlat(a)}})
+        layers["sfm"].append({"type": "Feature", "properties": props, "geometry": {"type": "Point", "coordinates": lonlat(b)}})
+        layers["links"].append({"type": "Feature", "properties": props,
+                                "geometry": {"type": "LineString", "coordinates": [lonlat(a), lonlat(b)]}})
+    directory.mkdir(parents=True, exist_ok=True)
+    for layer, features in layers.items():
+        (directory / f"{layer}.geojson").write_text(
+            json.dumps({"type": "FeatureCollection", "features": features}, allow_nan=False) + "\n")
+    print(f"[GPS] GeoJSON de diagnostic écrits dans {directory}", flush=True)
+
+
 def run_positions(sparse, output, positions_path, epsg, max_error, mode="check", sparse_origin="positions",
-                  max_shift=0.5, vertical_method="fit", colmap_bin="colmap", image_dir=None):
+                  max_shift=0.5, vertical_method="fit", colmap_bin="colmap", image_dir=None, time_offset=False,
+                  use_altitude=True, debug_geojson=None, align_method="offset-mode"):
     origin = read_header_origin(positions_path)
     if origin is None:
         raise ValueError(f"En-tête origin_lat/origin_lon/origin_alt absent : {positions_path}")
@@ -524,7 +810,28 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
     if spread[1] < MIN_SPREAD_RATIO * spread[0] or spread[2] < MIN_SPREAD_RATIO * spread[0]:
         alignment = "vertical"
         fit = fit_vertical_sim
-        if vertical_method != "fit":
+        if vertical_method == "tilt":
+            alignment = "tilt"
+            fit = fit_tilt_sim
+            if spread[1] < MIN_SPREAD_RATIO * spread[0]:
+                # Trajectoire quasi rectiligne : le roulis autour de la route n'est pas observable par les positions.
+                try:
+                    if image_dir is None or not Path(image_dir).is_dir():
+                        raise ValueError("dossier d'images (--images) absent")
+                    with tempfile.TemporaryDirectory() as work_dir:
+                        model = gravity_oriented_model(model, colmap_bin, "image-orientation", image_dir, work_dir)
+                        names, local = model_centers(model, positions, positions_path)
+                    target = np.array([positions[name] for name in names])
+                    local = local + offset
+                    alignment, fit = "vertical", fit_vertical_sim
+                    print("[GPS][ALERTE] Trajectoire quasi rectiligne : le roulis du SfM n'est pas observable par les "
+                          "positions ; verticale issue de l'orientation des images (image-orientation) à la place de tilt.",
+                          flush=True)
+                except ValueError as error:
+                    print("[GPS][ALERTE] Trajectoire quasi rectiligne : le roulis du SfM n'est pas observable par les "
+                          f"positions et l'orientation par les images a échoué ({error}) ; tilt conservé, la verticale "
+                          "du modèle peut être penchée autour de la route.", flush=True)
+        elif vertical_method != "fit":
             # Repli : la verticale vient de COLMAP (orientation par gravité), pas de l'hypothèse Z SfM = Z ENU.
             if image_dir is None or not Path(image_dir).is_dir():
                 raise ValueError(f"GEOREF_VERTICAL_METHOD={vertical_method} exige le dossier d'images (--images).")
@@ -540,11 +847,41 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
             if singular[0] <= 0 or singular[1] < singular[0] * 1e-6:
                 raise ValueError("Trajectoire des positions ou du SfM quasi rectiligne : recalage ambigu.")
         fit = robust_sim3
-    consensus = ransac_inliers(local, target, fit, max_error)
-    if int(consensus.sum()) < max(MIN_INLIERS, MIN_INLIER_RATIO * len(names)):
-        raise ValueError(f"Recalage incohérent : {int(consensus.sum())} image(s) sous {max_error} m "
-                         f"sur {len(names)} (minimum {max(MIN_INLIERS, MIN_INLIER_RATIO * len(names)):.0f} requises).")
+    owner = stationary_owners(names, target)
+    sampled = owner == np.arange(len(names))
+    frame_offset = 0.0
+    if time_offset:
+        frame_offset, rms_before, rms_after = estimate_time_offset(names, local, target, fit, use_altitude, sampled)
+        if frame_offset:
+            target = shift_positions(frame_runs(names), target, frame_offset)[0]
+            print(f"[GPS] Décalage temporel GPS/images : {frame_offset:+.1f} image(s) appliqué "
+                  f"(RMS tronqué {rms_before:.2f} -> {rms_after:.2f} m).", flush=True)
+        else:
+            print("[GPS] Décalage temporel GPS/images : aucun (gain insuffisant ou séquences non numérotées).",
+                  flush=True)
+    num_iterations = min(5000, max(500, len(names) * 2))
+    sample = np.flatnonzero(sampled)
+    # mode : recalage grossier à seuil large (rotation, échelle, pente), la translation vient du mode des écarts.
+    coarse_error = max(max_error, COARSE_ERROR) if align_method == "offset-mode" else max_error
+    sample_consensus = ransac_inliers(local[sample], target[sample], fit, coarse_error, num_iterations, use_altitude)
+    minimum = max(MIN_INLIERS, MIN_INLIER_RATIO * len(sample))
+    if int(sample_consensus.sum()) < minimum:
+        raise ValueError(f"Recalage incohérent : {int(sample_consensus.sum())} position(s) distincte(s) sous {coarse_error} m "
+                         f"sur {len(sample)} (minimum {minimum:.0f} requises).")
+    consensus = np.zeros(len(names), dtype=bool)
+    consensus[sample[sample_consensus]] = True
     sim = fit(local[consensus], target[consensus])
+    mode_offset = np.zeros(3)
+    if align_method == "offset-mode":
+        # Rotation et échelle sont réajustées sur les positions proches du mode, puis la translation est le mode lui-même.
+        for _ in range(3):
+            mode_offset = mode_shift(target[sampled] - apply_sim(local[sampled], sim))
+            near = sampled & (np.linalg.norm(target - apply_sim(local, sim) - mode_offset, axis=1) <= 2 * MODE_BANDWIDTH)
+            if near.sum() < MIN_INLIERS:
+                break
+            sim = fit(local[near], target[near])
+        mode_offset = mode_shift(target[sampled] - apply_sim(local[sampled], sim))
+        sim = (sim[0], sim[1], sim[2] + mode_offset)
     report_check = {}
     if alignment == "sim3":
         gap, tilt = method_gap(local[consensus], sim, fit_vertical_sim(local[consensus], target[consensus]))
@@ -554,9 +891,10 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
     scale_check = pair_scale_ratio(local[consensus], target[consensus])
     scale_check["alert"] = bool(abs(scale_check["median"] - 1.0) > MAX_PAIR_SCALE_DEVIATION)
     report_check["scale_check"] = scale_check
-    residuals = np.linalg.norm(apply_sim(local, sim) - target, axis=1)
-    inliers = residuals <= max_error
-    outliers = [name for name, ok in zip(names, inliers) if not ok]
+    residuals = position_error(apply_sim(local, sim), target, use_altitude)
+    inliers = sampled & (residuals <= max_error)
+    outliers = [name for name, ok, own in zip(names, inliers, sampled) if own and not ok]
+    duplicates = [name for name, own in zip(names, sampled) if not own]
     rmse = float(np.sqrt(np.mean(residuals[inliers] ** 2)))
     maximum = float(residuals[inliers].max())
     # Déplacement médian des caméras par le recalage : la translation seule dépend de l'origine ENU
@@ -568,11 +906,16 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
     if mode in ("check", "fallback") and not fallback_applied and shift >= max_shift:
         raise ValueError(f"SfM décalé de {shift:.2f} m par rapport aux positions (≥ {max_shift} m) : "
                          "passer GEOREF_POSITIONS_MODE=align pour recaler.")
+    if debug_geojson is not None:
+        status = np.where(~sampled, "doublon", np.where(inliers, "inlier", "outlier"))
+        write_debug_geojson(Path(debug_geojson), names, apply_sim(local, sim), target, residuals, status, origin)
     if mode == "align" or fallback_applied:
         sim_model = (sim[0], sim[1], sim[2] + sim[0] * sim[1] @ offset)
         model.transform(pycolmap.Sim3d(sim_model[0], pycolmap.Rotation3d(sim_model[1]), sim_model[2]))
+        # offset-mode : le SfM est quasi rigide et le GPS peut dériver ; les images écartées du GPS restent dans le modèle.
+        removed = duplicates if align_method == "offset-mode" else outliers + duplicates
         discarded = [image for image in model.images.values()
-                     if image.has_pose and match_position(image.name, positions) in outliers]
+                     if image.has_pose and match_position(image.name, positions) in removed]
         for image in discarded:
             model.deregister_frame(image.frame_id)
     elif output is not None and sparse_origin == "registered-mean":
@@ -590,16 +933,30 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
            "altitude_georeferenced": True}
     report = {"status": "georeferenced", "mode": mode, "fallback_applied": fallback_applied,
               "metric_frame": metric_frame, "alignment": alignment,
-              "position_count": len(names), "inlier_count": int(inliers.sum()), "outlier_images": outliers,
+              "position_count": len(names), "distinct_position_count": int(sampled.sum()),
+              "inlier_count": int(inliers.sum()), "outlier_images": outliers, "duplicate_images": duplicates,
               "rmse_m": rmse, "max_error_m": maximum, "shift_m": shift, "vertical_method": vertical_method,
+              "align_method": align_method, "mode_offset_m": [float(v) for v in mode_offset],
+              "time_offset_frames": frame_offset, "use_altitude": use_altitude,
               "output_reference": ref, **report_check}
     (output / "georef_stats.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
-    print(f"[GPS] Recalage positions ({alignment}) : {int(inliers.sum())}/{len(names)} inliers, "
+    print(f"[GPS] Recalage positions ({alignment}) : {int(inliers.sum())}/{int(sampled.sum())} inliers, "
           f"RMS {rmse:.2f} m ; repère ENU local.", flush=True)
+    if duplicates:
+        removed = mode == "align" or fallback_applied
+        print(f"[GPS] Véhicule à l'arrêt : {len(duplicates)} image(s) {'retirée(s)' if removed else 'ignorée(s)'} "
+              f"(GPS à moins de {STATIONARY_RADIUS * 100:.0f} cm d'une image conservée, doublon) ; "
+              f"hors des seuils de cohérence du SfM.", flush=True)
+        for line in duplicate_blocks(names, owner):
+            print(f"[GPS]   {line}", flush=True)
     if outliers:
-        print(f"[GPS][ALERTE] {len(outliers)} image(s) au-delà de {max_error} m, exclues du contrôle : "
+        outcome = "conservées dans le modèle (dérive GPS tolérée)" if align_method == "offset-mode" else "exclues du contrôle"
+        print(f"[GPS][ALERTE] {len(outliers)} image(s) au-delà de {max_error} m, {outcome} : "
               f"{', '.join(outliers[:5])}{' ...' if len(outliers) > 5 else ''}", flush=True)
-    if report_check["scale_check"]["alert"]:
+    if report_check["scale_check"]["alert"] and (mode == "align" or fallback_applied):
+        print(f"[GPS] Échelle SfM/positions : médiane des paires {report_check['scale_check']['median']:.4f} ; "
+              f"corrigée par le recalage (échelle appliquée ×{sim[0]:.4f}).", flush=True)
+    elif report_check["scale_check"]["alert"]:
         print(f"[GPS][ALERTE] Échelle SfM/positions : médiane des paires {report_check['scale_check']['median']:.4f} "
               f"(écart > {MAX_PAIR_SCALE_DEVIATION * 100:.0f} %). Le SfM n'est pas métrique au regard des positions.",
               flush=True)
@@ -631,9 +988,20 @@ def main():
                              "moyenne des GPS des images enregistrées (SFM_SP_POSITIONS_MODE=prior)")
     parser.add_argument("--vertical-method", choices=tuple(VERTICAL_METHODS), default="fit",
                         help="--positions, repli si l'étalement ne fixe pas la verticale : fit suppose Z SfM = Z ENU ; "
-                             "manhattan-world et image-orientation orientent le SfM sur la gravité (colmap "
+                             "tilt ajoute au recalage vertical la pente longitudinale du SfM (roulis supposé nul) ; manhattan-world et image-orientation orientent le SfM sur la gravité (colmap "
                              "model_orientation_aligner, --images requis)")
     parser.add_argument("--colmap-bin", default="colmap", help="binaire COLMAP pour --vertical-method image-orientation")
+    parser.add_argument("--time-offset", choices=("true", "false"), default="false",
+                        help="--positions : estimer et corriger le décalage temporel GPS/images (en nombre d'images, "
+                             "d'après le numéro de frame du nom) avant le recalage")
+    parser.add_argument("--use-altitude", choices=("true", "false"), default="true",
+                        help="--positions : false évalue consensus, décalage temporel, inliers et RMS en horizontal "
+                             "seulement (l'altitude GPS reste utilisée pour la translation verticale du recalage)")
+    parser.add_argument("--align-method", choices=ALIGN_METHODS, default="offset-mode",
+                        help="--positions : consensus = translation moyenne des inliers du RANSAC (seuil --max-error) ; "
+                             "offset-mode = rotation/échelle sur un consensus large (3 m), translation = mode des écarts GPS - SfM")
+    parser.add_argument("--debug-geojson", type=Path,
+                        help="--positions : dossier où écrire gps/sfm/links.geojson (diagnostic, WGS84)")
     parser.add_argument("--projection", type=Path,
                         help="EXIF : projection équirectangulaire ; sans ce fichier, les images sont traitées en perspective.")
     parser.add_argument("--images", type=Path, help="EXIF : dossier des images, requis sans --projection.")
@@ -646,7 +1014,8 @@ def main():
             if args.mode in ("align", "fallback") and args.output is None:
                 parser.error(f"--output requis en mode {args.mode}.")
             run_positions(args.sparse, args.output, args.positions, args.epsg, args.max_error, args.mode,
-                          args.sparse_origin, args.max_shift, args.vertical_method, args.colmap_bin, args.images)
+                          args.sparse_origin, args.max_shift, args.vertical_method, args.colmap_bin, args.images,
+                          args.time_offset == "true", args.use_altitude == "true", args.debug_geojson, args.align_method)
             return
         if args.output is None:
             parser.error("--output requis sans --positions")

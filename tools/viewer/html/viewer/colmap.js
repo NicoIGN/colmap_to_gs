@@ -401,12 +401,25 @@ export function thickenLineSegments(positions, thickness) {
   return new Float32Array(output);
 }
 
-function setPointSize(app, material, size) {
+// Vue géoréférencée (unités = mètres) : diamètre des centres caméra de 5 cm à 1 m selon le curseur.
+const CAMERA_DIAMETER_MIN = 0.05;
+const CAMERA_DIAMETER_MAX = 1;
+
+export function cameraCenterDiameter(value, min = 1, max = 16) {
+  const ratio = (Math.min(max, Math.max(min, value)) - min) / (max - min);
+  return CAMERA_DIAMETER_MIN + ratio * (CAMERA_DIAMETER_MAX - CAMERA_DIAMETER_MIN);
+}
+
+// worldSize (m) > 0 : taille en mètres convertie en pixels dans le shader ; sinon taille en pixels.
+function setPointSize(app, material, size, worldSize = 0) {
   const gl = app.graphicsDevice.gl;
   const range = gl?.getParameter(gl.ALIASED_POINT_SIZE_RANGE);
+  const maximum = Number(range?.[1]) || 64;
   material.setParameter("uPointSize", colmapPointPixels(
-    size, window.devicePixelRatio || 1, Number(range?.[1]) || 64
+    size, window.devicePixelRatio || 1, maximum
   ));
+  material.setParameter("uWorldSize", worldSize);
+  material.setParameter("uMaxPointSize", maximum);
 }
 
 function makeColmapMaterial(app, { points = false, pointSize = 3, onTop = false } = {}) {
@@ -426,7 +439,11 @@ function makeColmapMaterial(app, { points = false, pointSize = 3, onTop = false 
 
       uniform mat4 matrix_model;
       uniform mat4 matrix_viewProjection;
+      uniform mat4 matrix_projection;
+      uniform vec4 uScreenSize;
       uniform float uPointSize;
+      uniform float uWorldSize;
+      uniform float uMaxPointSize;
       uniform float uHighlight;
 
       varying vec4 vColor;
@@ -437,7 +454,15 @@ function makeColmapMaterial(app, { points = false, pointSize = 3, onTop = false 
           matrix_viewProjection *
           matrix_model *
           vec4(vertex_position, 1.0);
-        gl_PointSize = uPointSize * (1.0 + 1.5 * uHighlight);
+        float pixels = uPointSize;
+        if (uWorldSize > 0.0) {
+          pixels = clamp(
+            uWorldSize * matrix_projection[1][1] * uScreenSize.y * 0.5 / max(gl_Position.w, 1e-6),
+            2.0,
+            uMaxPointSize
+          );
+        }
+        gl_PointSize = pixels * (1.0 + 1.5 * uHighlight);
       }
     `,
 
@@ -1012,7 +1037,6 @@ export function createColmapLayer({
   getRootPlacement,
 }) {
   const sceneColmapInfo = document.getElementById("sceneColmapInfo");
-  const input = document.getElementById("colmapFolderInput");
   const pointSize = document.getElementById("colmapPointSize");
   const cameraSize = document.getElementById("colmapCameraSize");
   const panoramaModeRow = document.getElementById("colmapPanoramaModeRow");
@@ -1034,16 +1058,26 @@ export function createColmapLayer({
   let imageIndex = null;
   const textureCache = new Map();
 
+  let metricCameras = false;
   const refreshPointSizes = () => {
+    metricCameras = Boolean(isGeoreferenced());
     for (const model of models.values()) {
       for (const [input, resource] of [
         [pointSize, model.pointsResource],
         [cameraSize, model.cameraCentersResource],
       ]) {
         if (!input) continue;
+        const metric = metricCameras && input === cameraSize;
+        const diameter = metric
+          ? cameraCenterDiameter(Number(input.value), Number(input.min), Number(input.max))
+          : 0;
         const output = document.getElementById(`${input.id}Value`);
-        if (output) output.value = `${input.value} px`;
-        if (resource) setPointSize(app, resource.material, Number(input.value));
+        if (output) {
+          output.value = metric
+            ? `${diameter < 1 ? Math.round(diameter * 100) + " cm" : diameter.toFixed(2) + " m"}`
+            : `${input.value} px`;
+        }
+        if (resource) setPointSize(app, resource.material, Number(input.value), diameter);
       }
     }
   };
@@ -1199,6 +1233,7 @@ export function createColmapLayer({
     for (const model of models.values()) {
       if (model.appliedPlacement !== placement) applyRootPlacement(model, placement);
     }
+    if (Boolean(isGeoreferenced()) !== metricCameras) refreshPointSizes();
   }
 
   function destroySlot(slot) {
@@ -2025,6 +2060,10 @@ export function createColmapLayer({
         layers: [getOverlayLayer(app).id],
       });
       rootEntity.addChild(model.cameraCentersEntity);
+      setPointSize(
+        app, model.cameraCentersResource.material, Number(cameraSize?.value ?? 4),
+        metricCameras ? cameraCenterDiameter(Number(cameraSize?.value ?? 4), Number(cameraSize?.min ?? 1), Number(cameraSize?.max ?? 16)) : 0
+      );
 
       const group = makeFrustumMeshes(frustums);
       model.frustumsResource = group.resource;
@@ -2137,28 +2176,6 @@ export function createColmapLayer({
     }
   }
 
-    if (!input) {
-      throw new Error("[COLMAP] #colmapFolderInput introuvable.");
-    }
-
-    listen(input, "change", async () => {
-      const files = Array.from(input.files ?? []);
-
-      console.log("[COLMAP] Sélection reçue", {
-        disposed,
-        count: files.length,
-      });
-
-      try {
-        await loadFromFileList(files);
-      } catch (error) {
-        console.error("[COLMAP] Erreur du gestionnaire :", error);
-        setStatus(`Import COLMAP impossible : ${error.message}`, true);
-      } finally {
-        input.value = "";
-      }
-    });
-
   listen(pointSize, "input", refreshPointSizes);
   listen(cameraSize, "input", refreshPointSizes);
   listen(frustumSizeInput, "input", () => {
@@ -2215,10 +2232,7 @@ export function createColmapLayer({
         console.log("[images] clic :", message);
         setStatus(message, isError);
       };
-      if (!imageIndex) {
-        say("Clic frustum : aucune image chargée. Importer le dossier d'images d'abord.", true);
-        return;
-      }
+      if (!imageIndex) return;
       const flip = getFlipUp?.();
       const toModel = (v) => (flip ? [v[0], -v[1], -v[2]] : v);
       const o = toModel(origin);

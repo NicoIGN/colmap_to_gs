@@ -233,6 +233,25 @@ class GridConfigTest(unittest.TestCase):
         self.assertIn("--tile tile_000_000", submitted)
         self.assertNotIn("SLURM_ARRAY_TASK_ID", submitted)
 
+    def test_slurm_repeated_tile_submits_one_task_per_requested_tile(self):
+        def prepare(root):
+            (root / "images").mkdir()
+            sbatch = root / "sbatch"
+            sbatch.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" >> "{root / "submitted"}"\necho 123\n')
+            sbatch.chmod(0o755)
+
+        result, root = self.run_grid(
+            "images", self.merge_config()
+            + 'GRID_BBOX="651000,6861000,651200,6861100"\n'
+            + 'SLURM_PARTITION=test\nPATH="$(dirname -- "${BASH_SOURCE[0]}"):$PATH"\n',
+            "--merge-only", "--slurm", "--tile", "tile_000_000", "--tile", "tile_000_001", prepare=prepare,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        submitted = (root / "submitted").read_text()
+        self.assertIn("--array=0-1%", submitted)
+        self.assertIn("tile_000_000", submitted)
+        self.assertIn("tile_000_001", submitted)
+
     def test_slurm_merge_only_skips_preparation_and_forwards_option(self):
         def prepare(root):
             (root / "images").mkdir()

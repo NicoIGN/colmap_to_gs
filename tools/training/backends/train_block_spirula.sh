@@ -11,19 +11,19 @@ spirula_bin="${SPIRULA_BIN:-$(default_spirula_bin)}"
 sparse_dir="${SPARSE_DIR:-}"
 images_dir="${IMAGES_DIR:-}"
 output_dir="${OUTPUT_DIR:-}"
-train_preset="${TRAIN_SP_PRESET:-3dgs}"
-clean="${TRAIN_CLEAN:-false}"
+train_preset="${TRAIN_SP_PRESET:?}"
+clean="${TRAIN_CLEAN:?}"
 export_name="block.splat"
 
-python_bin="${PYTHON_BIN:-python}"
+python_bin="${PYTHON_BIN:?}"
 export_script="${EXPORT_SCRIPT:-$script_dir/../../export/export_ply.py}"
-export_filter_mode="${POSTPROCESS_FILTER_MODE:-apply}"
+export_filter_mode="${EXPORT_FILTER_MODE:?}"
 export_points_override=""
-shape_max_aspect_ratio="${POSTPROCESS_SHAPE_MAX_ASPECT_RATIO:-}"
-shape_isolation_factor="${POSTPROCESS_SHAPE_ISOLATION_FACTOR:-}"
+shape_max_aspect_ratio="${EXPORT_SHAPE_MAX_ASPECT_RATIO:-}"
+shape_isolation_factor="${EXPORT_SHAPE_ISOLATION_FACTOR:-}"
 
 quality="${TRAIN_SP_QUALITY:-}"
-distraction_robustness="${TRAIN_SP_DISTRACTION_ROBUSTNESS:-off}"
+distraction_robustness="${TRAIN_SP_DISTRACTION_ROBUSTNESS:?}"
 sp_use_ppisp="${TRAIN_SP_USE_PPISP:-}"
 sp_ppisp_param_type="${TRAIN_SP_PPISP_PARAM_TYPE:-}"
 sp_ppisp_exposure_from_exif="${TRAIN_SP_PPISP_EXPOSURE_FROM_EXIF:-}"
@@ -34,11 +34,11 @@ splats_per_image="${TRAIN_SP_SPLATS_PER_IMAGE:-}"
 densify_loss_map_mode="${DENSIFY_LOSS_MAP_MODE:-}"
 densify_score_mode="${DENSIFY_SCORE_MODE:-}"
 min_init_fraction="${MIN_INIT_FRACTION:-}"
-num_iterations="${TRAIN_NUM_ITER:-50000}"
+num_iterations="${TRAIN_NUM_ITER:?TRAIN_NUM_ITER doit être défini}"
 train_resolution_divisor="${TRAIN_RESOLUTION_DIVISOR:-}"
 max_resolution="${TRAIN_SP_MAX_RESOLUTION:-}"
 growth_factor="${TRAIN_SP_GROWTH_FACTOR:-}"
-controlled_growth="${TRAIN_SP_CONTROLLED_GROWTH:-true}"
+controlled_growth="${TRAIN_SP_CONTROLLED_GROWTH:?}"
 refine_stop_num_iter="${TRAIN_SP_REFINE_STOP_NUM_ITER:-}"
 steps_per_save="${TRAIN_SP_STEPS_PER_SAVE:-}"
 floater_suppression="${TRAIN_SP_FLOATER_SUPPRESSION:-}"
@@ -46,8 +46,8 @@ warp_spherical="${TRAIN_SP_WARP_SPHERICAL:-}"
 roi_sparse_dilate="${TRAIN_SP_ROI_SPARSE_DILATE:-}"
 depth_supervision_weight="${TRAIN_SP_DEPTH_SUPERVISION_WEIGHT:-}"
 normal_supervision_weight="${TRAIN_SP_NORMAL_SUPERVISION_WEIGHT:-}"
-geometry="${TRAIN_SP_GEOMETRY:-false}"
-geometry_model="${TRAIN_SP_GEOMETRY_MODEL:-moge2-vitb}"
+geometry="${TRAIN_SP_GEOMETRY:?}"
+geometry_model="${TRAIN_SP_GEOMETRY_MODEL:?}"
 masks_dir="${MASKS_DIR:-}"
 
 long_axis_split_opacity_k=()
@@ -270,11 +270,6 @@ case "$warp_spherical" in
   ""|true|false) ;;
   *) die "TRAIN_SP_WARP_SPHERICAL doit être vide, true ou false." ;;
 esac
-if [[ -n "$masks_dir" ]]; then
-  help_all="$("$spirula_bin" train --help-all 2>&1 || true)"
-  [[ "$help_all" == *"--mask-encoding"* ]] ||
-    die "Spirula ne prend pas --mask-encoding : installer le correctif install/spirula/patch."
-fi
 if [[ -n "$masks_dir" ]]; then
   [[ -d "$masks_dir" ]] || die "Masques introuvables : $masks_dir"
   masks_dir="$(canonical_path "$masks_dir")"
@@ -562,8 +557,8 @@ print(json.dumps(json.load(open(sys.argv[1], encoding="utf-8"))["settings"], sor
   masks_encoding="$("$python_bin" -c 'import json, sys
 print(json.load(open(sys.argv[1], encoding="utf-8"))["settings"].get("encoding", "grayscale"))' \
     "$masks_dir/masks.json")" || die "masks.json illisible : $masks_dir/masks.json"
-  [[ "$masks_encoding" == ternary ]] ||
-    die "Masques en encodage $masks_encoding (dans $masks_dir) : Spirula attend des masques ternaires, régénérer avec masks.py."
+  [[ "$masks_encoding" == gray_0_128_255 ]] ||
+    die "Masques en encodage $masks_encoding (dans $masks_dir) : Spirula attend des masques 0/128/255 (ignorer, vide, garder), régénérer avec masks.py."
   masks_signature="$(printf 'masks=%s\nsettings=%s' "$masks_dir" "$masks_settings")"
 fi
 
@@ -758,7 +753,7 @@ done
 [[ -z "$sp_bilagrid_type" ]] || cmd+=(--bilagrid-type "$sp_bilagrid_type")
 
 if [[ -n "$masks_dir" ]]; then
-  cmd+=(--mask-dir masks --load-masks 1 --mask-mode segment_and_ignore --mask-encoding ternary)
+  cmd+=(--mask-dir masks --load-masks 1 --mask-mode segment_and_ignore)
 else
   cmd+=(--load-masks 0)
 fi

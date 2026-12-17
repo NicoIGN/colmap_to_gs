@@ -26,7 +26,7 @@ GPS_IFD = 0x8825
 def filter_bbox(images, bbox, epsg, margin, metric_path):
     from pyproj import CRS, Transformer
 
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "georef"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "vector"))
     from positions_to_geojson import enu_to_geodetic, read_header_crs, read_header_origin, to_local_enu
 
     bounds = [float(value) for value in bbox.split(",")]
@@ -181,9 +181,11 @@ def record_differences(previous, current, path=""):
         previous = {mask[0]: dict(zip(fields, mask[1:])) for mask in previous}
         current = {mask[0]: dict(zip(fields, mask[1:])) for mask in current}
     if (path == "images" and isinstance(previous, list) and isinstance(current, list)
-            and all(isinstance(image, list) and len(image) == 4
+            and all(isinstance(image, list) and len(image) in (3, 4)
                     and isinstance(image[0], str) for image in previous + current)):
-        fields = ("resolved", "size", "sha256")
+        fields = ("size", "sha256")
+        previous = [[image[0], *image[-2:]] for image in previous]
+        current = [[image[0], *image[-2:]] for image in current]
         previous = {image[0]: dict(zip(fields, image[1:])) for image in previous}
         current = {image[0]: dict(zip(fields, image[1:])) for image in current}
     if isinstance(previous, dict) and isinstance(current, dict):
@@ -209,8 +211,42 @@ def _comparable_setting(key, value):
     return value
 
 
+PATH_SETTINGS = frozenset({"SFM_IMAGES_DIR", "SFM_SP_POSITIONS", "SFM_COLMAP_DIR"})
+
+
+def _portable_value(value):
+    """Strip absolute paths: files are identified by relative name, size and sha256."""
+    if isinstance(value, dict):
+        has_hash = "path" in value and "sha256" in value
+        return {key: (Path(item).name if key == "model" and isinstance(item, str)
+                      else _portable_value(item))
+                for key, item in value.items() if not (has_hash and key == "path")}
+    return value
+
+
+def portable_record(record):
+    """Signature without machine-specific paths, so a workspace can move between machines."""
+    portable = {key: value for key, value in record.items() if key != "source"}
+    if isinstance(record.get("images"), list):
+        portable["images"] = [[image[0], *image[-2:]] if isinstance(image, list) and len(image) == 4
+                              else image for image in record["images"]]
+    settings = {}
+    for name, value in record.get("settings", {}).items():
+        if name in PATH_SETTINGS:
+            continue
+        if name.endswith("_MODEL") and isinstance(value, str):
+            value = Path(value).name
+        elif name.endswith("_model_stamp") and isinstance(value, list):
+            value = [[Path(item[0]).name, item[1]] if isinstance(item, list) and len(item) == 3 else item
+                     for item in value]
+        settings[name] = _portable_value(value)
+    if "settings" in record:
+        portable["settings"] = settings
+    return portable
+
+
 # Each rule maps a setting prefix to the stage that consumes it and, when given,
-# to the COLMAP_METHOD values for which it matters. Unmatched settings are SfM.
+# to the SFM_METHOD values for which it matters. Unmatched settings are SfM.
 SETTING_RULES = (
     ("SFM_MASKS", "masks_sfm", None),
     ("TRAIN_MASKS", "masks_train", None),
@@ -218,7 +254,7 @@ SETTING_RULES = (
     ("SFM_DENSITY_", "filter", None),
     ("SFM_SP_", "sfm_backend", frozenset({"spirula"})),
     ("SFM_NS_", "sfm_backend", frozenset({"nerfstudio"})),
-    ("SFM_COLMAP_", "sfm_backend", frozenset({"colmap", "hloc", "orientations", "nerfstudio"})),
+    ("SFM_COLMAP_", "sfm_backend", frozenset({"colmap", "hloc", "nerfstudio"})),
     ("SFM_EQUIRECTANGULAR_", "sfm_backend", frozenset({"hloc"})),
 )
 PHASE_STAGES = {
@@ -226,6 +262,7 @@ PHASE_STAGES = {
     "mask-setup": frozenset({"masks_sfm", "masks_train"}),
     "train": frozenset({"masks_train", "masks_sfm", "filter", "sfm"}),
     "merge": frozenset({"filter", "sfm"}),
+    "georef": frozenset({"filter", "sfm"}),
 }
 
 
@@ -263,10 +300,10 @@ def scoped_record(record, method, stages):
 def compatible_record(previous, current, method, stages):
     if not isinstance(previous.get("settings"), dict):
         return False
-    old = scoped_record(previous, method, stages)
-    new = scoped_record(current, method, stages)
+    old = portable_record(scoped_record(previous, method, stages))
+    new = portable_record(scoped_record(current, method, stages))
     if any(old.get(key) != new.get(key)
-           for key in ("source", "images", "georeference", "gps_exif", "colmap_policy", "bbox_selection")):
+           for key in ("images", "georeference", "gps_exif", "colmap_policy", "bbox_selection")):
         return False
     return all(
         name in new["settings"]
@@ -305,8 +342,8 @@ def prepare(check=False, phase="prepare"):
     source = Path(os.environ["SFM_IMAGES_DIR"]).resolve()
     output = Path(os.environ["OUTPUT_DIR"]).resolve()
     recursive = os.environ["SFM_IMAGES_RECURSIVE"] == "true"
-    project = (os.environ.get("COLMAP_METHOD", "spirula") == "hloc"
-               and os.environ.get("HLOC_CAMERA_MODEL", "OPENCV") == "EQUIRECTANGULAR")
+    project = (os.environ["SFM_METHOD"] == "hloc"
+               and os.environ["HLOC_CAMERA_MODEL"] == "EQUIRECTANGULAR")
     selected_dir = output / ("panoramas" if project else "images")
     print(f"[images] Inventaire des fichiers dans {source}...", flush=True)
     images = []
@@ -323,7 +360,7 @@ def prepare(check=False, phase="prepare"):
     bbox = os.environ.get("BBOX", "")
     if bbox:
         print("[BBOX] Sélection des images avant lecture de leur contenu...", flush=True)
-        images = filter_bbox(images, bbox, epsg_code(os.environ.get("GEOREF_CRS", "EPSG:2154")),
+        images = filter_bbox(images, bbox, epsg_code(os.environ["GEOREF_CRS"]),
                              os.environ.get("BBOX_MARGIN", "0"),
                              os.environ.get("SFM_SP_POSITIONS", ""))
     print(f"[images] Calcul des empreintes : 0/{len(images)}", flush=True)
@@ -332,7 +369,7 @@ def prepare(check=False, phase="prepare"):
         image.extend([path.stat().st_size, file_sha256(path)])
         if index % 100 == 0 or index == len(images):
             print(f"[images] Calcul des empreintes : {index}/{len(images)}", flush=True)
-    method = os.environ.get("COLMAP_METHOD", "spirula")
+    method = os.environ["SFM_METHOD"]
     settings = {key: value for key, value in os.environ.items()
                 if key.startswith(("SFM_", "TRAIN_MASKS")) and key not in RESOURCE_ENV}
     if not project:
@@ -371,7 +408,7 @@ def prepare(check=False, phase="prepare"):
                                      if key.startswith("TRAIN_") and not key.startswith("TRAIN_MASKS")))
     if bbox:
         record["bbox_selection"] = {
-            "bbox": bbox, "crs": normalize_crs(os.environ.get("GEOREF_CRS", "EPSG:2154")),
+            "bbox": bbox, "crs": normalize_crs(os.environ["GEOREF_CRS"]),
             "margin": os.environ.get("BBOX_MARGIN", "0"),
         }
         metric = os.environ.get("SFM_SP_POSITIONS", "")
@@ -390,13 +427,6 @@ def prepare(check=False, phase="prepare"):
                 key: os.environ[key] for key in
                 ("HLOC_FEATURES", "HLOC_MATCHER", "HLOC_PAIRS", "HLOC_RETRIEVAL", "HLOC_NUM_NEIGHBORS")
             }
-        for key in ("ORIENTATIONS_JSON", "LIDAR_PLY"):
-            if method == "orientations":
-                path = Path(os.environ[key]).resolve()
-                record["colmap_policy"][key] = {
-                    "path": str(path),
-                    "sha256": file_sha256(path),
-                }
     if os.environ.get("GEOREF_GPX_FILE"):
         gpx = Path(os.environ["GEOREF_GPX_FILE"]).resolve()
         record["georeference"] = {
@@ -417,10 +447,19 @@ def prepare(check=False, phase="prepare"):
         if project and previous.get("settings", {}).get("SFM_EQUIRECTANGULAR_VIEWS") == "true":
             previous["settings"].pop("SFM_EQUIRECTANGULAR_VIEWS")
         if previous != record:
-            if not compatible_record(previous, record, method, stages):
+            if (os.environ.get("PIPELINE_REDO") == "true" and not check and phase == "prepare"
+                    and not compatible_record(previous, record, method, stages)):
+                # --redo a déjà supprimé SfM et entraînement : la nouvelle signature remplace l'ancienne.
                 differences = list(islice(record_differences(
-                    scoped_record(previous, method, stages),
-                    scoped_record(record, method, stages)), 13))
+                    portable_record(scoped_record(previous, method, stages)),
+                    portable_record(scoped_record(record, method, stages))), 12))
+                print("[AVERTISSEMENT] --redo : signature du workspace remplacée. Différences :\n"
+                      + "\n".join(f"  - {item}" for item in differences), flush=True)
+                rewritten = True
+            elif not compatible_record(previous, record, method, stages):
+                differences = list(islice(record_differences(
+                    portable_record(scoped_record(previous, method, stages)),
+                    portable_record(scoped_record(record, method, stages))), 13))
                 details = "\n".join(f"  - {item}" for item in differences[:12])
                 if len(differences) > 12:
                     details += "\n  - Autres différences non affichées."
@@ -452,7 +491,10 @@ def prepare(check=False, phase="prepare"):
             "ou filtrage sparse : "
             "choisir un nouvel OUTPUT_DIR."
         )
-    if check:
+    if check and phase == "georef":
+        if not (output / "sfm/sparse/0/images.bin").is_file():
+            raise ValueError("SfM absent : lancer --phase prepare.")
+    elif check:
         if not (output / ".prepare_done").is_file():
             raise ValueError("Préparation incomplète : relancer --phase prepare.")
     if resume and selected_dir.is_dir():
@@ -466,13 +508,16 @@ def prepare(check=False, phase="prepare"):
         ]
         if unexpected:
             raise ValueError(f"Images inattendues dans le workspace : {unexpected[:5]}")
-    for relative, resolved, _, _ in images:
+    for relative, resolved, _, digest in images:
         target = selected_dir / relative
-        if target.is_symlink():
-            if target.resolve() != Path(resolved):
-                raise ValueError(f"Lien image incompatible : {target}")
-        elif target.exists():
-            raise ValueError(f"Image sélectionnée non symbolique : {target}")
+        if target.is_symlink() and target.resolve() == Path(resolved):
+            continue
+        if target.exists():
+            # Lien déplacé ou copie : seul le contenu compte, pas le chemin absolu.
+            if file_sha256(target) != digest:
+                raise ValueError(f"Image du workspace différente de la source (sha256) : {target}")
+        elif target.is_symlink():
+            raise ValueError(f"Lien image cassé : {target}")
         elif check:
             raise ValueError(f"Image sélectionnée absente : {target}")
         else:

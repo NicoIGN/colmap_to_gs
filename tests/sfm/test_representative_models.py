@@ -65,6 +65,27 @@ class RepresentativeModelsTest(unittest.TestCase):
         largest = max((m for m in manifest["models"] if m["eligible"]), key=lambda m: m["images"])
         self.assertEqual(largest["index"], 1)
 
+    def test_workspace_shares_ternary_masks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp) / "out"
+            write_model(parent / "sfm" / "sparse", 1, 541)
+
+            (parent / "images").mkdir()
+            masks = parent / "train_masks_ternary"
+            masks.mkdir()
+            (masks / "image.png").write_bytes(b"mask")
+
+            config = Path(tmp) / "config.sh"
+            config.write_text('OUTPUT_DIR="/x"\n')
+
+            mw.create_workspace(parent, config, 1)
+
+            link = parent / "models" / "1" / "train_masks_ternary"
+
+            self.assertTrue(link.is_symlink())
+            self.assertTrue((link / "image.png").is_file())
+            self.assertEqual(link.resolve(), masks.resolve())
+
 
 if __name__ == "__main__":
     unittest.main()

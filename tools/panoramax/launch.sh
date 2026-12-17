@@ -32,8 +32,6 @@ load_pipeline_defaults "$repo_root" panoramax
 source "$config_path"
 source "$script_dir/validate_config.sh"
 validate_config slurm || exit 1
-source "$repo_root/tools/libs/scripts/pipeline_lidar.sh"
-load_lidar_config
 
 : "${OUTPUT_DIR:?OUTPUT_DIR doit être défini dans la configuration}"
 : "${BBOX:?BBOX doit être défini dans la configuration}"
@@ -43,14 +41,12 @@ if [[ "${TRAIN_BACKEND:-spirula}" == spirula ]]; then
   : "${TRAIN_SP_CAP_MAX:?TRAIN_SP_CAP_MAX doit être défini pour TRAIN_BACKEND=spirula}"
   : "${TRAIN_SP_PRESET:?TRAIN_SP_PRESET doit être défini pour TRAIN_BACKEND=spirula}"
 fi
-SLURM_PARTITION="${SLURM_PARTITION:-jean-zellou}"
-NUM_CPUS="${NUM_CPUS:-2}"
+SLURM_PARTITION="${SLURM_PARTITION:-}"
 SLURM_MEMORY="${SLURM_MEMORY:-64G}"
 SLURM_TIME_LIMIT="${SLURM_TIME_LIMIT:-48:00:00}"
 SLURM_GPU_TYPE="${SLURM_GPU_TYPE:-}"
 SLURM_ACCOUNT="${SLURM_ACCOUNT:-}"
 SLURM_QOS="${SLURM_QOS:-}"
-NUM_GPUS="${NUM_GPUS:-1}"
 [[ "$SPLIT_NUM_BLOCKS" =~ ^[1-9][0-9]*$ ]] || die "SPLIT_NUM_BLOCKS doit être un entier positif."
 [[ "$NUM_GPUS" =~ ^[1-9][0-9]*$ ]] ||
   die "NUM_GPUS doit être un entier positif."
@@ -81,19 +77,19 @@ sbatch_args=(
   --parsable
   --nodes=1
   --ntasks=1
-  "--partition=$SLURM_PARTITION"
   "--cpus-per-task=$NUM_CPUS"
   "--mem=$SLURM_MEMORY"
   "--time=$SLURM_TIME_LIMIT"
   "--chdir=$submit_dir"
   --export=ALL
 )
+[[ -z "$SLURM_PARTITION" ]] || sbatch_args+=("--partition=$SLURM_PARTITION")
 [[ -z "$SLURM_ACCOUNT" ]] || sbatch_args+=("--account=$SLURM_ACCOUNT")
 [[ -z "$SLURM_QOS" ]] || sbatch_args+=("--qos=$SLURM_QOS")
 
 printf '[slurm] Configuration : %s\n' "$config_path"
 printf '[slurm] Partition=%s CPU/job=%s RAM/job=%s GPU/bloc=%s durée/job=%s parallélisme=%s\n' \
-  "$SLURM_PARTITION" "$NUM_CPUS" "$SLURM_MEMORY" "$gres" \
+  "${SLURM_PARTITION:-(défaut du cluster)}" "$NUM_CPUS" "$SLURM_MEMORY" "$gres" \
   "$SLURM_TIME_LIMIT" "$NUM_GPUS"
 PIPELINE_SUBMITTED_JOBS=()
 submit_job() {
@@ -119,9 +115,7 @@ printf '[slurm] Journaux préparation : %s/panoramax-prepare-%s.{out,err}\n' "$l
 printf '[slurm] Journaux blocs : %s/panoramax-block-%s_INDICE.{out,err}\n' "$log_dir" "$blocks_job"
 merge_args=()
 [[ "${2:-}" != --wait ]] || merge_args+=(--wait)
-merge_gres=none
-[[ "${POSTPROCESS_CLEANER:-contextual}" != cleangs ]] || merge_gres="$gres"
-submit_job merge --job-name=panoramax-merge "--gres=$merge_gres" \
+submit_job merge --job-name=panoramax-merge --gres=none \
   "--dependency=afterok:$blocks_job" --kill-on-invalid-dep=yes \
   "--output=$log_dir/panoramax-merge-%j.out" \
   "--error=$log_dir/panoramax-merge-%j.err" "${merge_args[@]}"

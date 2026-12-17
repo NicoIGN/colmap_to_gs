@@ -19,13 +19,13 @@ Téléchargement Panoramax → préparation des images
         ↓
 [masques SfM optionnels] → [filtre optionnel des paires GPS]
         ↓
-SfM géoréférencé par EXIF → découpage COLMAP
+Sélection STAC + positions GPS → pipeline commun `images_to_3dgs.sh` (SfM, georef positions (GEOREF_POSITIONS_MODE, check par défaut ; align/20 m à demander), découpage)
         ↓
 Entraînement Spirula par bloc → recadrage bbox des blocs
         ↓
 Fusion voxelisée → filtre contextuel (diagnostic par défaut)
         ↓
-.splat + références .georef/
+.splat + <nom>.metadata.json + <nom>.panoramax/
 ```
 
 Les splats alignés des blocs sont fusionnés en un unique fichier final. La
@@ -144,7 +144,7 @@ Utiliser un nouveau `OUTPUT_DIR` :
 
 ```bash
 PANORAMAX_PICTURE_TYPE="360"
-COLMAP_METHOD="hloc"
+SFM_METHOD="hloc"
 HLOC_CAMERA_MODEL="EQUIRECTANGULAR"
 SFM_EQUIRECTANGULAR_VIEW_SIZE="1024"
 ```
@@ -167,8 +167,7 @@ complètes, seul le plan horizontal est ancré : l'altitude locale est arbitrair
 et la verticale suppose les panoramas redressés. Contrôler les résidus dans
 `georef_stats.json` et vérifier visuellement ; les altitudes GPS brutes ne sont
 pas corrigées du géoïde. Les masques générés sont appliqués aux vues projetées.
-Le filtre `SFM_SP_PAIR_MAX_DISTANCE`, MVS et LiDAR ne sont pas disponibles dans
-ce mode. Les changements d'images ou de réglages exigent un nouveau workspace.
+MVS n'est pas disponible dans ce mode. Les changements d'images ou de réglages exigent un nouveau workspace.
 
 ### Corrections photométriques Spirula
 
@@ -234,8 +233,6 @@ modèle a été écrit sans le repère métrique demandé.
 
 ### Configuration du pipeline complet
 
-- Variante : le [nettoyage expérimental Clean-GS](../libs/legacy/clean_gs/README.md) peut remplacer le filtre
-  contextuel.
 - Configuration : fichier Bash (code de confiance) ; chaque variable, ses
   valeurs possibles et son défaut sont commentés dans
   [`tools/panoramax/config.default.sh`](config.default.sh) (propres à Panoramax) et
@@ -269,36 +266,22 @@ bash tools/panoramax/validate_config.sh /chemin/vers/paris.sh slurm
 
 Les intermédiaires sont rangés sous `OUTPUT_DIR/panoramax/`. Le résultat est
 `OUTPUT_DIR/EXPORT_SPLAT_NAME`; son dossier adjacent `EXPORT_SPLAT_NAME` sans extension suivi
-de `.georef/` contient `georeference.json`, les métadonnées Panoramax, le
-modèle COLMAP métrique, le manifeste de blocs et les transformations
-d'entraînement. Le `.splat` est en coordonnées du repère métrique local de
+de `.panoramax/` contient `request.json`, `summary.json`, `manifest.jsonl`, `selection.json` et les métadonnées Panoramax ; le géoréférencement est dans `<nom>.metadata.json` (pipeline commun). Le `.splat` est en coordonnées du repère métrique local de
 Spirula, aligné sur le GPS EXIF ; ce n'est pas un fichier de coordonnées EPSG
 directes. Ces éléments latéraux conservent les références nécessaires pour
 retrouver/interpréter ce repère.
 
 - Filtre géométrique : **global, après fusion**, sans seuil en mètres.
-- `POSTPROCESS_FILTER_MODE="apply"` : défaut ; valeurs alternatives
+- `EXPORT_FILTER_MODE="apply"` : défaut ; valeurs alternatives
   `"apply"` ou `"off"`.
   Le mode `diagnostic` conserve la scène et exporte les grands splats
   périphériques sans support de surface dans `NOM.rejected.splat` ; `apply`
   retire les candidats après examen ; `off` désactive le test.
 - Sorties : `NOM.unfiltered.splat` conserve la fusion d'origine ;
   `NOM.filter.json` donne les compteurs.
-- `POSTPROCESS_FILTER_SIZE_FACTOR="10"` : règle le rapport de taille locale ;
+- `EXPORT_FILTER_SIZE_FACTOR="10"` : règle le rapport de taille locale ;
   défaut `10`.
 Voir [la description et les limites du filtre](../export/README.md).
-
-- `POSTPROCESS_CLEANER="cleangs"` : remplace le filtre par le
-  nettoyage expérimental du ciel multivues.
-- `CLEANGS_MODEL` : dossier local de segmentation requis par ce nettoyeur.
-- `CLEANGS_MODE="diagnostic"` : conserve les splats et exporte les rejets ;
-  `apply` les retire.
-- Slurm avec Clean-GS : la fusion demande alors un GPU NVIDIA.
-- Installation, dépendances et précautions :
-  [tools/libs/legacy/clean_gs](../libs/legacy/clean_gs/README.md).
-- Installation complète : `bash tools/libs/legacy/clean_gs/install.sh
-  --install-dir /chemin/partage/cleangs --python python3` ; le script affiche
-  `CLEANGS_PYTHON` et `CLEANGS_MODEL` à ajouter à la configuration.
 
 - `TRAIN_MASKS="on"` : active les masques d'entraînement ; défaut `off`.
 - `TRAIN_MASKS_BACKEND="segmentation"` : utilise SegFormer/Mask2Former.
@@ -456,7 +439,7 @@ Le workspace `panoramax/sfm/` conserve `matches.bin` original et
 `matches-gps.bin` filtré. Le marqueur `.gps_filter_done` enregistre la signature
 du filtrage (rayon, appariement, géométrie, empreinte des masques) : un SfM
 identique est réutilisé, tout autre réglage est refusé sur un workspace existant.
-Le marqueur est copié dans le dossier final `.georef/` sous
+Le marqueur est copié dans le dossier final `.panoramax/` sous
 `gps_filter_signature.txt`. Les formats VKMT v2, v3 et v4 sont reconnus ; un format inconnu
 ou tronqué provoque une erreur explicite, sans écraser l'original.
 Si aucune paire ne subsiste, la reconstruction ne démarre pas.
@@ -483,7 +466,7 @@ les dépendances et le suivi des jobs.
 bash scripts/launch_panoramax_to_3dgs.sh /chemin/partage/config.sh
 ```
 
-- Sorties : le `.splat` fusionné et son dossier `.georef/` restent dans `OUTPUT_DIR`.
+- Sorties : le `.splat` fusionné et son dossier `.panoramax/` restent dans `OUTPUT_DIR`.
 
 #### Récupération après SIGSEGV
 
@@ -627,11 +610,6 @@ pipeline images locales sélectionne les fichiers fournis par l'utilisateur et
 peut recaler la reconstruction sur une trajectoire GPS au format GPX.
 
 ## 5. Notes et informations complémentaires
-
-### Mode Clean-GS adapté
-
-Ce mode est une adaptation de Clean-GS, pas son algorithme Pareto officiel.
-Voir [tools/libs/legacy/clean_gs](../libs/legacy/clean_gs/README.md).
 
 
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Lance tous les tests du dépôt, un par un, dans l'ordre alphabétique.
 # Usage : tests/run_all.sh [--phase NOM]   (ex. tests/run_all.sh --phase sfm)
+# tests/legacy est toujours ignoré.
 # --phase limite la suite au dossier tests/NOM (même nom que la phase dans tools/).
 set -uo pipefail
 
@@ -17,7 +18,7 @@ while [[ $# -gt 0 ]]; do
       sed -n '2,4p' "${BASH_SOURCE[0]}"
       echo "Phases disponibles :"
       for dir in "$tests_dir"/*/; do
-        [[ -n "$(find "$dir" -name 'test_*.py' -print -quit)" ]] && basename "$dir"
+        [[ "$(basename "$dir")" != legacy && -n "$(find "$dir" -name 'test_*.py' -print -quit)" ]] && basename "$dir"
       done | sed 's/^/  - /'
       exit 0 ;;
     *) echo "[ERREUR] Option inconnue : $1" >&2; exit 2 ;;
@@ -28,7 +29,10 @@ search_dir="$tests_dir"
 [[ -z "$phase" ]] || search_dir="$tests_dir/$phase"
 [[ -d "$search_dir" ]] || { echo "[ERREUR] Phase introuvable : $phase" >&2; exit 2; }
 
-mapfile -t files < <(find "$search_dir" -name 'test_*.py' -not -path '*/__pycache__/*' | sort)
+# tests/legacy (outils legacy gelés) est toujours ignoré
+[[ "$phase" != legacy* ]] || { echo "[ERREUR] tests/legacy est ignoré" >&2; exit 2; }
+exclude_legacy=(-not -path "$tests_dir/legacy/*")
+mapfile -t files < <(find "$search_dir" -name 'test_*.py' -not -path '*/__pycache__/*' "${exclude_legacy[@]}" | sort)
 [[ ${#files[@]} -gt 0 ]] || { echo "[ERREUR] Aucun test trouvé dans $search_dir" >&2; exit 2; }
 
 passed=0

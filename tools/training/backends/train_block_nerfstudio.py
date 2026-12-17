@@ -72,8 +72,8 @@ def train(args):
     sparse, images, output = args.sparse_dir.resolve(), args.images_dir.resolve(), args.output_dir.resolve()
     masks = args.masks_dir.resolve() if args.masks_dir else None
     iterations = (args.num_iterations if args.num_iterations is not None
-                  else int(os.environ.get("TRAIN_NUM_ITER", "20000")))
-    factor = int(os.environ.get("TRAIN_NS_DOWNSCALE_FACTOR", "1"))
+                  else int(os.environ["TRAIN_NUM_ITER"]))
+    factor = int(os.environ["TRAIN_NS_DOWNSCALE_FACTOR"])
     if iterations < 1 or factor < 1:
         raise ValueError("Itérations et TRAIN_NS_DOWNSCALE_FACTOR doivent être >= 1.")
     mask_mode = args.mask_mode or "ignore"
@@ -96,7 +96,7 @@ def train(args):
         "name": name,
     }
     marker = output / "nerfstudio_inputs.json"
-    clean = args.clean or os.environ.get("TRAIN_CLEAN", "false") == "true"
+    clean = args.clean or os.environ["TRAIN_CLEAN"] == "true"
     if clean:
         for folder in ("dataset", "train", "splats", "ns-export"):
             target = output / folder

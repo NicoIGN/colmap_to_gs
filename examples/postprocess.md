@@ -36,7 +36,7 @@ python "$GIT_ROOT/tools/export/export_ply.py" \
   --transform "$GS_BLOCK/chkpt/scene_transform.json" \
   --output "$GS_BLOCK/splats/block_000.splat" --format splat \
   --dist 0 --bbox-sigma 3 --min-opacity 0 --batch-size 200000 --overwrite \
-  --filter-mode "${POSTPROCESS_FILTER_MODE:-apply}"
+  --filter-mode "${EXPORT_FILTER_MODE:-apply}"
 ```
 
 `--filter-mode apply` (défaut) n'écrit que le splat nettoyé. `diagnostic` écrit en plus

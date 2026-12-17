@@ -25,13 +25,13 @@ TRAIN_SP_CAP_MAX="2000000"  # PAR BLOC : 4 x 2 M = jusqu'à 8 M avant fusion
 # Vide : plafond TRAIN_SP_CAP_MAX ; sinon limite par bloc à
 # min(TRAIN_SP_CAP_MAX, nombre d'images du bloc x cette valeur).
 TRAIN_SP_SPLATS_PER_IMAGE=""
-# Vide : pas de région ROI. Sinon : boîte englobante des points 3D du sparse, demi-étendues multipliées par (1 + valeur), écrite dans roi/sparse_bbox.json et passée à --roi-region. Ex. 0.05.
-TRAIN_SP_ROI_SPARSE_DILATE=""
+# Vide : pas de région ROI. 0 : ROI sans dilatation. Sinon : boîte englobante des points 3D du sparse, demi-étendues multipliées par (1 + valeur), écrite dans roi/sparse_bbox.json et passée à --roi-region. Ex. 0.05.
+TRAIN_SP_ROI_SPARSE_DILATE="0"
 # Actif uniquement si TRAIN_SP_CONTROLLED_GROWTH=true pour l'estimation. Vide/absent : estimation [1.001,1.05] pour atteindre le cap à l'arrêt.
 # Valeur explicite > 1 : prioritaire, non bornée automatiquement.
 TRAIN_SP_GROWTH_FACTOR=""
 # true : facteur de croissance estimé (vs plafond) ; false : croissance native de Spirula.
-TRAIN_SP_CONTROLLED_GROWTH="true"
+TRAIN_SP_CONTROLLED_GROWTH="false"
 # Plus grand côté (px) des images d'entraînement après le diviseur. Vide ou 0 : pas de limite.
 TRAIN_SP_MAX_RESOLUTION=""
 # Itérations finales sans densification : la densification s'arrête à TRAIN_NUM_ITER - cette valeur.
@@ -39,12 +39,15 @@ TRAIN_SP_REFINE_STOP_NUM_ITER="4000"
 # Sauvegarde du checkpoint toutes les N itérations (Spirula --steps-per-save).
 # Seul le dernier checkpoint est conservé (--save-only-latest-checkpoint 1).
 TRAIN_SP_STEPS_PER_SAVE="2000"
-TRAIN_SP_FLOATER_SUPPRESSION="strong"     # off|mild|strong
-TRAIN_SP_DISTRACTION_ROBUSTNESS="off"     # off|mild|strong
+# Suppression des flotteurs (gaussiennes parasites) pendant l'entraînement Spirula : off, mild ou strong.
+TRAIN_SP_FLOATER_SUPPRESSION="strong"
+# Robustesse aux distracteurs (objets mobiles, occlusions) Spirula : off, mild ou strong.
+TRAIN_SP_DISTRACTION_ROBUSTNESS="off"
 # Corrections photométriques Spirula uniquement ; vide = défauts Spirula observés :
 # true, no_crf_no_vig, false, true, ppisp. Valeurs PPISP : original|rqs|no_crf|
 # no_crf_clamp|no_crf_no_vig|no_crf_no_vig_clamp.
 TRAIN_SP_USE_PPISP=""
+# Type de paramétrage PPISP (voir valeurs ci-dessus) ; vide = défaut Spirula.
 TRAIN_SP_PPISP_PARAM_TYPE=""
 # Initialiser la correction d'exposition depuis les EXIF, s'ils sont disponibles.
 TRAIN_SP_PPISP_EXPOSURE_FROM_EXIF=""
@@ -62,6 +65,7 @@ TRAIN_SP_BILAGRID_TYPE=""
 # GSPLAT_PROFILE_PATH="/chemin/absolu/profils"
 # Commandes Nerfstudio (chemin absolu ou nom dans le PATH).
 TRAIN_NS_TRAIN_BIN="ns-train"
+# Commande ns-export, qui exporte les gaussiennes entraînées par Nerfstudio.
 TRAIN_NS_EXPORT_BIN="ns-export"
 # Entier >= 1 : facteur de réduction des images d'entraînement (1 = résolution native).
 TRAIN_NS_DOWNSCALE_FACTOR="1"

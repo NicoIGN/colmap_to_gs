@@ -11,13 +11,14 @@ import uuid
 
 ARTIFACTS = (
     "sfm", "blocks", "gs", "gs-nerfstudio", "models", "georef",
-    "sparse", "sparse_clean", "sparse_rejected", "sparse_ground", "colmap_lidar", "feature_masks", "train_masks",
+    "sparse", "sparse_clean", "sparse_rejected", "sparse_ground", "feature_masks", "train_masks",
     "images", "panoramas",
     "inputs.json", "projection.json", "colmap_dataset.json",
     ".prepare_done", ".colmap_done", ".models_done", ".frames_done", ".georef_mode",
+    ".georef_reused", ".sfm_colmap_dir.json",
 )
 GENERATED_PATH_KEYS = {
-    "OUTPUT_DIR", "GRID_OUTPUT_DIR", "LIDAR_WORKSPACE", "SFM_DIR", "GS_ROOT",
+    "OUTPUT_DIR", "GRID_OUTPUT_DIR", "SFM_DIR", "GS_ROOT",
     "BLOCKS_DIR", "SPARSE_DIR", "RAW_SPARSE_DIR", "IMAGES_DIR", "MASKS_DIR",
     "PIPELINE_REPORT_WORKSPACE",
 }
@@ -29,7 +30,7 @@ def input_paths(environ):
         if key in GENERATED_PATH_KEYS or not value:
             continue
         if key.endswith(("_DIR", "_FILE", "_PATH", "_ROOT", "_JSON", "_MODEL", "_POSITIONS", "_BIN")) \
-                or key in {"VIDEO", "IMAGE_MASK", "GEOREF_GPX_FILE", "LIDAR_PLY", "LIDAR_COLMAP_GEOREF", "LIDAR_CLEAN_GEOREF"}:
+                or key in {"VIDEO", "MASKS_IMAGE", "GEOREF_GPX_FILE"}:
             path = Path(value).expanduser()
             if path.exists() or path.is_symlink():
                 paths.extend((path.absolute(), path.resolve()))
@@ -59,9 +60,6 @@ def cleanup(workspace, final, *, protected=(), environ=None, grid_tile=False):
 
     names = ("run", "images", "metric_positions.txt", "tile.conf") if grid_tile else ARTIFACTS
     candidates = [root / name for name in names]
-    # Dossier géoréférencement panoramax : <stem du splat>.georef (son nom dépend de EXPORT_SPLAT_NAME).
-    if not grid_tile and final.absolute().parent == workspace:
-        candidates.append(root / f"{final.stem}.georef")
     logs = root / "logs" / "artifacts"
     report = root / "logs" / "cleanup.json"
     if not logs.resolve().is_relative_to(root) or (root / "logs").is_symlink() or logs.is_symlink():

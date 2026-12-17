@@ -118,6 +118,102 @@ class GeorefPositionsTest(unittest.TestCase):
         self.assertEqual(check_gauge(output / "gauge.txt", self.origin), [])
         self.assertFalse(json.loads((output / "georef_stats.json").read_text())["method_gap_alert"])
 
+    def test_time_offset_between_gps_and_images_is_estimated_and_corrected(self):
+        def path(frames):
+            frames = np.asarray(frames, float)
+            angle = (frames + 0.03 * frames ** 2) / 25
+            return np.stack([40 * np.sin(angle), 40 * (1 - np.cos(angle)), 0.02 * frames], axis=1)
+
+        frames = np.arange(40)
+        sparse = self.root / "sparse"
+        write_sparse(sparse, path(frames))
+        positions = self.write_positions(path(frames - 1.5) + [1000, 2000, 50])
+        report = {}
+        for enabled in (False, True):
+            output = self.root / f"georef_{enabled}"
+            with contextlib.redirect_stdout(io.StringIO()):
+                run(sparse, output, positions, 2154, 20.0, mode="align", time_offset=enabled)
+            report[enabled] = json.loads((output / "georef_stats.json").read_text())
+        self.assertEqual(report[False]["time_offset_frames"], 0.0)
+        self.assertAlmostEqual(report[True]["time_offset_frames"], 1.5, delta=0.2)
+        self.assertLess(report[True]["rmse_m"], 0.4 * report[False]["rmse_m"])
+
+    def test_horizontal_only_error_keeps_images_with_bad_gps_altitude(self):
+        angle = np.arange(30) / 5
+        local = np.stack([30 * np.cos(angle), 30 * np.sin(angle), np.zeros(30)], axis=1)
+        target = local + [1000, 2000, 50]
+        target[:6, 2] += 4.0
+        sparse = self.root / "sparse"
+        write_sparse(sparse, local)
+        positions = self.write_positions(target)
+        report = {}
+        for use_altitude in (True, False):
+            output = self.root / f"georef_{use_altitude}"
+            with contextlib.redirect_stdout(io.StringIO()):
+                run(sparse, output, positions, 2154, 1.0, mode="align", use_altitude=use_altitude,
+                    align_method="consensus")
+            report[use_altitude] = json.loads((output / "georef_stats.json").read_text())
+        self.assertEqual(report[True]["inlier_count"], 24)
+        self.assertEqual(report[False]["inlier_count"], 30)
+        self.assertFalse(report[False]["outlier_images"])
+
+    def test_tilt_method_corrects_pitch_of_a_straight_track(self):
+        along = np.linspace(0, 100, 30)
+        pitch = math.radians(4)
+        local = np.stack([along * math.cos(pitch), 0.2 * np.sin(along / 7), along * math.sin(pitch)], axis=1)
+        target = np.stack([along, 0.2 * np.sin(along / 7), np.zeros(30)], axis=1) + [1000, 2000, 50]
+        sparse = self.root / "sparse"
+        write_sparse(sparse, local)
+        positions = self.write_positions(target)
+        errors = {}
+        for method in ("fit", "tilt"):
+            output = self.root / f"georef_{method}"
+            with contextlib.redirect_stdout(io.StringIO()):
+                run(sparse, output, positions, 2154, 20.0, mode="align", vertical_method=method)
+            aligned = pycolmap.Reconstruction(str(output))
+            centers = np.array([aligned.images[i + 1].projection_center() for i in range(30)])
+            errors[method] = float(np.abs(centers[:, 2] - target[:, 2]).max())
+        self.assertGreater(errors["fit"], 3.0)
+        self.assertLess(errors["tilt"], 0.1)
+
+    def test_stop_with_bad_gps_counts_once_in_consensus(self):
+        angle = np.arange(30) / 5
+        moving = np.stack([30 * np.cos(angle), 30 * np.sin(angle), 0.1 * angle], axis=1)
+        local = np.vstack([moving, np.tile(moving[-1], (60, 1))])
+        target = local + [1000, 2000, 50]
+        target[30:, :2] += [3.0, 0.0]
+        sparse = self.root / "sparse"
+        write_sparse(sparse, local)
+        output = self.root / "georef"
+        with contextlib.redirect_stdout(io.StringIO()):
+            run(sparse, output, self.write_positions(target), 2154, 0.5, mode="align", align_method="consensus")
+        report = json.loads((output / "georef_stats.json").read_text())
+        self.assertEqual(report["inlier_count"], 30)
+        self.assertEqual(report["distinct_position_count"], 31)
+        self.assertEqual(len(report["duplicate_images"]), 59)
+        self.assertLess(report["rmse_m"], 0.05)
+        self.assertEqual(len(pycolmap.Reconstruction(str(output)).images), 30)
+
+    def test_offset_mode_anchors_on_majority_offset_despite_one_sided_drift(self):
+        angle = np.arange(60) / 8
+        local = np.stack([30 * np.cos(angle), 30 * np.sin(angle), 0.1 * angle], axis=1)
+        target = local + [1000, 2000, 50]
+        target[:15, :2] += [2.0, 0.0]
+        sparse = self.root / "sparse"
+        write_sparse(sparse, local)
+        errors, kept = {}, {}
+        for align_method in ("consensus", "offset-mode"):
+            output = self.root / f"georef_{align_method}"
+            with contextlib.redirect_stdout(io.StringIO()):
+                run(sparse, output, self.write_positions(target), 2154, 0.5, mode="align", align_method=align_method)
+            aligned = pycolmap.Reconstruction(str(output))
+            kept[align_method] = len(aligned.images)
+            centers = np.array([aligned.images[i + 1].projection_center() for i in range(15, 60) if i + 1 in aligned.images])
+            errors[align_method] = float(np.median(np.linalg.norm(centers[:, :2] - target[15:, :2], axis=1)))
+        self.assertLess(errors["offset-mode"], 0.05)
+        self.assertEqual(kept["offset-mode"], 60)
+        self.assertEqual(kept["consensus"], 45)
+
     def test_check_accepts_sfm_on_positions_without_writing(self):
         sparse = self.root / "sparse"
         write_sparse(sparse, self.target)
@@ -204,6 +300,14 @@ class GeorefPositionsTest(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("colmap"), "binaire colmap absent")
     def test_image_orientation_fixes_tilted_sfm_on_straight_street(self):
+        self.check_tilted_street("image-orientation")
+
+    @unittest.skipUnless(shutil.which("colmap"), "binaire colmap absent")
+    def test_tilt_switches_to_image_orientation_on_straight_street(self):
+        log = self.check_tilted_street("tilt")
+        self.assertIn("image-orientation", log)
+
+    def check_tilted_street(self, method):
         n = 120
         rng = np.random.default_rng(7)
         truth = np.c_[np.linspace(0, 800, n), rng.normal(0, 0.2, n), rng.normal(0, 0.1, n)]
@@ -229,13 +333,55 @@ class GeorefPositionsTest(unittest.TestCase):
         sparse.mkdir()
         model.write(str(sparse))
         output = self.root / "georef_oriented"
-        with contextlib.redirect_stdout(io.StringIO()):
-            run(sparse, output, positions, 2154, 20.0, mode="align", vertical_method="image-orientation",
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            run(sparse, output, positions, 2154, 20.0, mode="align", vertical_method=method,
                 colmap_bin="colmap", image_dir=images)
         aligned = pycolmap.Reconstruction(str(output))
         by_name = {image.name: image for image in aligned.images.values()}
         centers = np.array([by_name[f"p{i}.jpg"].projection_center() for i in range(n)])
         self.assertLess(float(np.median(np.linalg.norm(centers - truth, axis=1))), 0.5)
+        return buffer.getvalue()
+
+    def test_tilt_warns_when_roll_is_unobservable_and_images_are_missing(self):
+        along = np.linspace(0, 100, 30)
+        local = np.stack([along, 0.2 * np.sin(along / 7), np.zeros(30)], axis=1)
+        sparse = self.root / "sparse_straight"
+        write_sparse(sparse, local)
+        positions = self.write_positions(local + [1000, 2000, 50])
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            run(sparse, self.root / "georef_straight", positions, 2154, 20.0, mode="align", vertical_method="tilt")
+        self.assertIn("roulis du SfM n'est pas observable", buffer.getvalue())
+        self.assertIn("tilt conservé", buffer.getvalue())
+
+    @unittest.skipUnless(shutil.which("colmap"), "binaire colmap absent")
+    def test_equirectangular_orientation_keeps_points_and_distances(self):
+        from tools.georef.georef_gps import gravity_oriented_model
+        n = 12
+        images = self.root / "images_equi"
+        images.mkdir()
+        camera = pycolmap.Camera(model="EQUIRECTANGULAR", width=512, height=256, params=[512, 256], camera_id=1)
+        model = pycolmap.Reconstruction()
+        model.add_camera_with_trivial_rig(camera)
+        for i in range(n):
+            (images / f"p{i}.jpg").write_bytes(b"")
+            image = pycolmap.Image(name=f"p{i}.jpg", camera_id=1, image_id=i + 1, keypoints=np.array([[8., 8.], [20., 20.]]))
+            model.add_image_with_trivial_frame(image, pycolmap.Rigid3d(pycolmap.Rotation3d(np.eye(3)), np.array([i * 5., 0, 0])))
+        for point in np.random.default_rng(1).normal(0, 5, (30, 3)):
+            model.add_point3D(point, pycolmap.Track())
+        with tempfile.TemporaryDirectory() as work:
+            oriented = gravity_oriented_model(model, "colmap", "image-orientation", images, Path(work))
+        self.assertEqual(len(oriented.points3D), 30)
+        self.assertEqual(len(oriented.images), n)
+
+    def test_manhattan_world_is_refused_for_equirectangular_sfm(self):
+        from tools.georef.georef_gps import gravity_oriented_model
+        camera = pycolmap.Camera(model="EQUIRECTANGULAR", width=512, height=256, params=[512, 256], camera_id=1)
+        model = pycolmap.Reconstruction()
+        model.add_camera_with_trivial_rig(camera)
+        with self.assertRaisesRegex(ValueError, "manhattan-world exige"):
+            gravity_oriented_model(model, "colmap", "manhattan-world", self.root, self.root / "work")
 
     def test_scale_check_flags_non_metric_sfm(self):
         rng = np.random.default_rng(5)
@@ -289,7 +435,7 @@ class GeorefPositionsTest(unittest.TestCase):
         bad = self.target.copy()
         bad[0] += [200, 0, 0]
         with contextlib.redirect_stdout(io.StringIO()):
-            run(sparse, output, self.write_positions(bad), 2154, 20.0, mode="align")
+            run(sparse, output, self.write_positions(bad), 2154, 20.0, mode="align", align_method="consensus")
         stats = json.loads((output / "georef_stats.json").read_text())
         self.assertEqual(stats["outlier_images"], ["p0.jpg"])
         self.assertEqual(stats["inlier_count"], len(self.local) - 1)

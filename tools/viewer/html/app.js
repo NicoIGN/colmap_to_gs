@@ -278,8 +278,6 @@ function refreshUI() {
       // Ces éléments sont gérés par colmapLayer.refreshUI()
       if (
         element.id === "togglePanel" ||
-        element.id === "fileInput" ||
-        element.id === "colmapFolderInput" ||
         element.id === "colmapPointSize" ||
         element.id === "colmapCameraSize" ||
         element.id === "cityRoofOpacity" ||
@@ -292,7 +290,6 @@ function refreshUI() {
       element.disabled = blocked;
     });
 
-  $("fileInput").disabled = !app || disposed;
   $("defineVertical").disabled = !canDefineVertical();
   for (const id of COLLISION_CONTROL_IDS) {
     const element = $(id);
@@ -522,6 +519,35 @@ function applySplatRenderMode(layer) {
   }
   if (layer.entity.gsplat) layer.entity.gsplat.enabled = !splatPointsMode;
   if (layer.pointsEntity) layer.pointsEntity.enabled = splatPointsMode;
+}
+
+// Opacité globale appliquée à l'écriture des splats dans le work buffer (uniform modifiable sans recompilation).
+const SPLAT_OPACITY_MODIFIER = {
+  glsl: `
+uniform float uSplatOpacity;
+void modifySplatCenter(inout vec3 center) {}
+void modifySplatRotationScale(vec3 originalCenter, vec3 modifiedCenter, inout vec4 rotation, inout vec3 scale) {}
+void modifySplatColor(vec3 center, inout vec4 color) { color.a *= uSplatOpacity; }
+`,
+  wgsl: `
+uniform uSplatOpacity: f32;
+fn modifySplatCenter(center: ptr<function, vec3f>) {}
+fn modifySplatRotationScale(originalCenter: vec3f, modifiedCenter: vec3f, rotation: ptr<function, vec4f>, scale: ptr<function, vec3f>) {}
+fn modifySplatColor(center: vec3f, color: ptr<function, vec4f>) { (*color).a = (*color).a * uniform.uSplatOpacity; }
+`,
+};
+let splatOpacity = 1;
+
+function applySplatOpacity(layer) {
+  const gsplat = layer.entity.gsplat;
+  if (!gsplat) return;
+  gsplat.setWorkBufferModifier(SPLAT_OPACITY_MODIFIER);
+  gsplat.setParameter("uSplatOpacity", splatOpacity);
+}
+
+function setSplatOpacity(value) {
+  splatOpacity = value;
+  for (const layer of splatLayers) applySplatOpacity(layer);
 }
 
 function setSplatPointsMode(on) {
@@ -865,6 +891,7 @@ async function loadSceneInternal(source, name, { append = false } = {}) {
     };
     applySplatPlacement(newLayer);
     applySplatRenderMode(newLayer);
+    applySplatOpacity(newLayer);
     newLayer.unregister = layerManager?.add({
       id: `splat-${nextSplatLayerId++}`,
       name: `${name} (${count.toLocaleString("fr-FR")} splats)`,
@@ -995,7 +1022,6 @@ async function loadSceneInternal(source, name, { append = false } = {}) {
 
     if (!disposed) {
       progress.hide();
-      $("fileInput").value = "";
       refreshUI();
     }
   }
@@ -1034,13 +1060,11 @@ async function loadFile(file) {
   if (!file) return;
   if (!canStartLoad()) {
     setStatus("Impossible d’ouvrir un fichier pendant le chargement ou l’export.", true);
-    $("fileInput").value = "";
     return;
   }
 
   if (!isSupportedSceneName(file.name)) {
     setStatus("Formats acceptés : .sog, .ply, .splat ou .ksplat.", true);
-    $("fileInput").value = "";
     return;
   }
 
@@ -1207,10 +1231,7 @@ async function handleDroppedFiles(fileList, items) {
 
 function pickImageAtPixel(clientX, clientY) {
   if (!canvas || !cameraEntity) return;
-  if (!colmapLayer) {
-    setStatus("Clic frustum : aucune donnée COLMAP chargée.", true);
-    return;
-  }
+  if (!colmapLayer) return;
   const rect = canvas.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
   camera.updateMatrixWorld();
@@ -1771,6 +1792,7 @@ function navigationIsActive() {
     navigation.heldButtons.size > 0 ||
     navigation.pressedKeys.size > 0 ||
     isPrincipalOrbitActive() ||
+    navigation?.isAutoOrbit?.() ||
     sceneTools.isAutoEnabled() ||
     sceneTools.isFollowEnabled()
   );
@@ -1850,6 +1872,10 @@ function installUI() {
   });
 
   $("backgroundColor").addEventListener("input", applyBackgroundColor);
+  $("splatOpacity").addEventListener("input", (event) => {
+    setSplatOpacity(Number(event.target.value) / 100);
+    $("splatOpacityValue").value = `${event.target.value} %`;
+  });
   $("wireColor").addEventListener("input", (event) => gpkgLayer?.setColor(event.target.value));
   $("colmapPointSize").addEventListener("input", (event) => gpkgLayer?.setPointSize(Number(event.target.value) / 2));
   for (const kind of ["roof", "facade"]) {
@@ -1950,10 +1976,6 @@ function installUI() {
       }
     });
   }
-
-  $("fileInput").addEventListener("change", (event) => {
-    void loadFile(event.target.files?.[0]);
-  });
 
   $("gifStart").addEventListener("click", () => {
     gifRecorder.start(sceneReady);
@@ -2255,6 +2277,7 @@ async function initialize() {
         app,
         setStatus,
         getFlipUp: () => $("flipUp").checked,
+        getMaxPoints: () => Number($("lidarMaxPoints").value),
         getGeoref: () => sceneTools?.getGeoref() ?? null,
         adoptFrame: (frame) => sceneTools?.adoptFrame(frame) ?? null,
         registerGroup: (group) => layerManager.addGroup(group),
@@ -2328,10 +2351,33 @@ async function initialize() {
           signature: cameraCaptureSignature(),
           continuous:
             isPrincipalOrbitActive() ||
+            navigation?.isAutoOrbit?.() ||
             sceneTools.isAutoEnabled(),
+          realtime: sceneTools.isAutoEnabled() || Boolean(navigation?.isAutoOrbit?.()),
           cameraQuaternion: camera.quaternion,
+          cameraPosition: camera.position,
         });
     });
+
+    // La rotation automatique et le suivi GPS (suivi ou début → fin) sont exclusifs.
+    const orbitInput = $("autoOrbitEnabled");
+    const gpsInputs = ["gpsFollowEnabled", "gpsAutoEnabled"].map((id) => $(id));
+    orbitInput.addEventListener("change", () => {
+      navigation.setAutoOrbit(orbitInput.checked);
+      if (!orbitInput.checked) return;
+      for (const input of gpsInputs) {
+        if (!input.checked) continue;
+        input.checked = false;
+        input.dispatchEvent(new Event("change"));
+      }
+    });
+    for (const input of gpsInputs) {
+      input.addEventListener("change", () => {
+        if (!input.checked || !orbitInput.checked) return;
+        orbitInput.checked = false;
+        navigation.setAutoOrbit(false);
+      });
+    }
 
     app.start();
 

@@ -11,6 +11,15 @@
       padding: 12px; background: #222e; color: white; font: 14px sans-serif; border-radius: 6px; }
     #status { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 8px; }
     button { margin-right: 8px; }
+    .row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+    .layers { margin-top: 6px; max-height: 40vh; overflow: auto; }
+    .layer { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+    .layer span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .empty { opacity: .7; }
+    #optionsPanel { position: absolute; bottom: 40px; left: 12px; width: 300px; padding: 12px;
+      background: #222e; color: white; font: 14px sans-serif; border-radius: 6px; }
+    #drop { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+      background: #0008; color: white; font: 20px sans-serif; border: 3px dashed #fff8; pointer-events: none; }
   </style>
 </head>
 <body>
@@ -19,11 +28,36 @@
     <div id="status">Chargement de CesiumJS…</div>
     <button id="center" disabled>Recentrer</button>
     <label><input id="bounds" type="checkbox"> Limites des tuiles</label>
+    <label class="row">Fond
+      <select id="basemap">
+        <option value="osm" selected>Plan OpenStreetMap</option>
+        <option value="ign-plan">Plan IGN</option>
+        <option value="ign-ortho">Orthophoto IGN</option>
+        <option value="esri">Image satellite (Esri)</option>
+        <option value="none">Aucun fond</option>
+      </select>
+    </label>
   </div>
+  <div id="optionsPanel">
+    <details open>
+      <summary>Couches vecteur</summary>
+      <div id="layers" class="layers"></div>
+    </details>
+    <details open style="margin-top:8px">
+      <summary>Options vecteurs</summary>
+      <label class="row">Couleur <input id="vectorColor" type="color" value="#00e5ff"></label>
+      <label class="row">Taille des points
+        <input id="pointSize" type="range" min="0.1" max="2" step="0.05" value="0.5">
+        <output id="pointSizeValue">50 cm</output>
+      </label>
+    </details>
+  </div>
+  <div id="drop">Déposer un fichier GeoJSON</div>
   <script>
     window.CESIUM_BASE_URL = "https://cdn.jsdelivr.net/npm/cesium@1.147.0/Build/Cesium/";
   </script>
   <script src="https://cdn.jsdelivr.net/npm/cesium@1.147.0/Build/Cesium/Cesium.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/proj4@2.12.1/dist/proj4.js"></script>
   <script>
     (async () => {
       const status = document.getElementById("status");
@@ -50,6 +84,8 @@
           homeButton: false,
           sceneModePicker: false,
           navigationHelpButton: false,
+          infoBox: false,
+          selectionIndicator: false,
           terrainProvider: new Cesium.EllipsoidTerrainProvider(),
         });
         viewer.scene.globe.depthTestAgainstTerrain = false;
@@ -59,12 +95,179 @@
         if (!response.ok) throw new Error(`Configuration HTTP ${response.status}`);
         const config = await response.json();
         const tileset = await Cesium.Cesium3DTileset.fromUrl(config.tilesetUrl);
+        tileset.cullRequestsWhileMoving = false;
+        tileset.maximumScreenSpaceError = 4;
+        // Borne la mémoire GPU/JS des tuiles de splats (sinon « Array buffer allocation failed »).
+        tileset.cacheBytes = 512 * 1024 ** 2;
+        tileset.maximumCacheOverflowBytes = 512 * 1024 ** 2;
         tileset.tileFailed.addEventListener((event) => {
           reportError(new Error(`${event.message}\n${event.url}`));
         });
         viewer.scene.primitives.add(tileset);
         document.getElementById("bounds").addEventListener("change", (event) => {
           tileset.debugShowBoundingVolume = event.target.checked;
+        });
+        const drop = document.getElementById("drop");
+        const IGN_WMTS = (layer, format) => new Cesium.WebMapTileServiceImageryProvider({
+          url: "https://data.geopf.fr/wmts",
+          layer,
+          style: "normal",
+          format,
+          tileMatrixSetID: "PM",
+          tileMatrixLabels: Array.from({ length: 20 }, (_, level) => String(level)),
+          maximumLevel: 19,
+          credit: "© IGN",
+        });
+        const BASEMAPS = {
+          osm: () => new Cesium.OpenStreetMapImageryProvider({ url: "https://tile.openstreetmap.org/" }),
+          "ign-plan": () => IGN_WMTS("GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2", "image/png"),
+          "ign-ortho": () => IGN_WMTS("ORTHOIMAGERY.ORTHOPHOTOS", "image/jpeg"),
+          esri: () => new Cesium.UrlTemplateImageryProvider({
+            url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+            maximumLevel: 19,
+            credit: "Esri, Maxar, Earthstar Geographics",
+          }),
+        };
+        document.getElementById("basemap").addEventListener("change", (event) => {
+          viewer.imageryLayers.removeAll();
+          const make = BASEMAPS[event.target.value];
+          if (make) viewer.imageryLayers.addImageryProvider(make());
+        });
+        const layersList = document.getElementById("layers");
+        const colorInput = document.getElementById("vectorColor");
+        const sizeInput = document.getElementById("pointSize");
+        const sizeValue = document.getElementById("pointSizeValue");
+
+        // Points : petites sphères de diamètre métrique (10 cm à 2 m) plutôt que des punaises.
+        const styleSource = (source) => {
+          const color = Cesium.Color.fromCssColorString(colorInput.value);
+          const radius = Number(sizeInput.value) / 2;
+          for (const entity of source.entities.values) {
+            if (entity.billboard) {
+              entity.billboard = undefined;
+              entity.label = undefined;
+              entity.ellipsoid = new Cesium.EllipsoidGraphics({ radii: new Cesium.Cartesian3(radius, radius, radius), material: color, stackPartitions: 12, slicePartitions: 12 });
+            }
+            if (entity.ellipsoid) {
+              entity.ellipsoid.radii = new Cesium.Cartesian3(radius, radius, radius);
+              entity.ellipsoid.material = color;
+            }
+            if (entity.polyline) entity.polyline.material = color;
+            if (entity.polygon) {
+              entity.polygon.material = color; // opaque : dessiné avant les splats, qui passent donc par-dessus
+              entity.polygon.perPositionHeight = true;
+              entity.polygon.outlineColor = color;
+            }
+          }
+        };
+        const restyleAll = () => {
+          const size = Number(sizeInput.value);
+          sizeValue.value = size < 1 ? `${Math.round(size * 100)} cm` : `${size.toFixed(2)} m`;
+          for (let i = 0; i < viewer.dataSources.length; i++) styleSource(viewer.dataSources.get(i));
+        };
+        colorInput.addEventListener("input", restyleAll);
+        sizeInput.addEventListener("input", restyleAll);
+
+        const refreshLayers = () => {
+          layersList.replaceChildren();
+          if (!viewer.dataSources.length) {
+            const empty = document.createElement("div");
+            empty.className = "empty";
+            empty.textContent = "Glisser-déposer un .geojson";
+            layersList.append(empty);
+            return;
+          }
+          for (let i = 0; i < viewer.dataSources.length; i++) {
+            const source = viewer.dataSources.get(i);
+            const row = document.createElement("div");
+            row.className = "layer";
+            const toggle = document.createElement("input");
+            toggle.type = "checkbox";
+            toggle.checked = source.show;
+            toggle.addEventListener("change", () => { source.show = toggle.checked; });
+            const name = document.createElement("span");
+            name.textContent = source.name;
+            name.title = source.name;
+            const remove = document.createElement("button");
+            remove.textContent = "✕";
+            remove.title = "Supprimer la couche";
+            remove.addEventListener("click", () => viewer.dataSources.remove(source, true));
+            row.append(toggle, name, remove);
+            layersList.append(row);
+          }
+        };
+        viewer.dataSources.dataSourceAdded.addEventListener(refreshLayers);
+        viewer.dataSources.dataSourceRemoved.addEventListener(refreshLayers);
+        refreshLayers();
+        const KNOWN_CRS = {
+          2154: "+proj=lcc +lat_1=49 +lat_2=44 +lat_0=46.5 +lon_0=3 +x_0=700000 +y_0=6600000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs",
+        };
+        // Cesium ne lit que le WGS84 : les autres CRS EPSG du membre "crs" sont reprojetés.
+        const toWgs84 = async (data) => {
+          const name = data.crs?.properties?.name ?? "";
+          const match = /EPSG(?::{1,2}|\/\d+\/)(\d+)\s*$/i.exec(name);
+          const code = match ? Number(match[1]) : 4326;
+          if (!match && name && !/CRS84/i.test(name)) throw new Error(`CRS non reconnu : ${name}`);
+          delete data.crs;
+          if (code === 4326 || /CRS84/i.test(name)) return data;
+          if (!window.proj4) throw new Error("proj4 indisponible (CDN injoignable).");
+          let definition = KNOWN_CRS[code] ?? (proj4.defs(`EPSG:${code}`) ? `EPSG:${code}` : null);
+          if (!definition) {
+            const response = await fetch(`https://epsg.io/${code}.proj4`);
+            if (!response.ok) throw new Error(`EPSG:${code} inconnu`);
+            definition = (await response.text()).trim();
+          }
+          const convert = proj4(definition, "EPSG:4326");
+          const mapCoords = (coords) => {
+            if (typeof coords[0] === "number") {
+              const [lon, lat] = convert.forward([coords[0], coords[1]]);
+              return coords.length > 2 ? [lon, lat, coords[2]] : [lon, lat];
+            }
+            return coords.map(mapCoords);
+          };
+          const mapGeometry = (geometry) => {
+            if (!geometry) return;
+            if (geometry.type === "GeometryCollection") geometry.geometries.forEach(mapGeometry);
+            else geometry.coordinates = mapCoords(geometry.coordinates);
+          };
+          if (data.type === "FeatureCollection") data.features.forEach((f) => mapGeometry(f.geometry));
+          else if (data.type === "Feature") mapGeometry(data.geometry);
+          else mapGeometry(data);
+          return data;
+        };
+        const loadGeojson = async (file) => {
+          const data = await toWgs84(JSON.parse(await file.text()));
+          const source = await Cesium.GeoJsonDataSource.load(data, { strokeWidth: 3, clampToGround: false });
+          source.name = file.name;
+          styleSource(source);
+          await viewer.dataSources.add(source);
+        };
+        let depth = 0;
+        window.addEventListener("dragenter", (event) => {
+          event.preventDefault();
+          depth++;
+          drop.style.display = "flex";
+        });
+        window.addEventListener("dragover", (event) => event.preventDefault());
+        window.addEventListener("dragleave", (event) => {
+          event.preventDefault();
+          depth = Math.max(0, depth - 1);
+          if (!depth) drop.style.display = "none";
+        });
+        window.addEventListener("drop", async (event) => {
+          event.preventDefault();
+          depth = 0;
+          drop.style.display = "none";
+          for (const file of event.dataTransfer?.files ?? []) {
+            try {
+              if (!/\.(geo)?json$/i.test(file.name)) throw new Error(`${file.name} : seuls les .geojson/.json sont acceptés.`);
+              await loadGeojson(file);
+              status.textContent = `${file.name} chargé.`;
+              status.style.color = "";
+            } catch (error) {
+              reportError(new Error(`GeoJSON ${file.name} : ${error.message || error}`));
+            }
+          }
         });
         const center = document.getElementById("center");
         center.disabled = false;

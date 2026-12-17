@@ -1,12 +1,38 @@
 #!/usr/bin/env bash
 # Défauts de la phase SfM (reconstruction globale des poses et du nuage épars).
 
-# Producteur du modèle : spirula | colmap | nerfstudio | orientations | hloc.
+# Producteur du modèle : spirula | colmap | nerfstudio | hloc.
 # Le mode nerfstudio appelle ns-process-data (COLMAP/SIFT) et exige NVIDIA/CUDA.
 # hloc : SfM complet via Hierarchical-Localization + pycolmap (voir HLOC_*).
-COLMAP_METHOD="spirula"
+SFM_METHOD="spirula"
 
-# --- COLMAP_METHOD=hloc uniquement ---
+# ============================================================================
+# Réutilisation d'un modèle COLMAP existant (saute tout le SfM)
+# ============================================================================
+# Vide (défaut) : le SfM est calculé normalement.
+# Renseigné : dossier d'un modèle COLMAP déjà calculé (chemin absolu), contenant directement
+# cameras.bin, images.bin et points3D.bin (gauge.txt facultatif). Typiquement le dossier
+# <splats>/colmap/<nom du splat>/ écrit à la fin d'un run précédent (même après
+# PIPELINE_CLEANUP_ON_SUCCESS=true).
+#
+# ATTENTION : quand SFM_COLMAP_DIR est renseigné, le pipeline SAUTE ces étapes :
+#   - production COLMAP/SfM (SFM_METHOD et tous les SFM_SP_*, SFM_COLMAP_*, HLOC_* sont sans effet),
+#   - masques SfM (SFM_MASKS et SFM_MASKS_* sont ignorés),
+#   - sélection des modèles partiels et densification MVS (SFM_MVS_DENSIFY=true est refusé),
+#   - géoréférencement SI le modèle contient un gauge.txt métrique (repère déjà géoréférencé).
+# Il exécute ensuite normalement : sélection des images, masques d'entraînement (si TRAIN_MASKS,
+# MASKS_IMAGE ou TRAIN_MASKS_EDGE_VALUE le demandent), géoréférencement (seulement si le modèle n'a pas de
+# gauge.txt métrique et si GEOREF_* est configuré), filtrage de densité, découpage en blocs (SPLIT_*),
+# entraînement, fusion et export.
+#
+# Contrôles avant tout calcul : les trois fichiers .bin sont valides, et chaque image du modèle existe dans
+# SFM_IMAGES_DIR (mêmes noms relatifs que lors du calcul d'origine). Le contenu de SFM_COLMAP_DIR est mémorisé
+# dans OUTPUT_DIR : le changer exige un nouvel OUTPUT_DIR.
+# Refusé en mode --grid, pour Panoramax et pour les vidéos. Pour un dossier multi-blocs (block_NNN),
+# indiquer un bloc précis.
+SFM_COLMAP_DIR=""
+
+# --- SFM_METHOD=hloc uniquement ---
 # Extraction de points : superpoint_aachen | superpoint_max | superpoint_inloc | r2d2 |
 # d2net-ss | sift | sosnet | disk | dir | netvlad | openibl | cosplace (globaux, non utilisables ici).
 HLOC_FEATURES="superpoint_max"
@@ -22,18 +48,17 @@ HLOC_CAMERA_MODEL="OPENCV"
 # Les vues servent aussi à l'entraînement, avec focale pinhole fixée.
 SFM_EQUIRECTANGULAR_VIEW_SIZE="1024"
 
-# --- COLMAP_METHOD=colmap uniquement ---
+# --- SFM_METHOD=colmap uniquement ---
+# Actif uniquement si SFM_METHOD=colmap. Exécutable COLMAP (chemin absolu ou nom dans le PATH).
 SFM_COLMAP_BIN="colmap"
 # true | false : GPU pour l'extraction et le matching COLMAP (exige un build CUDA).
 SFM_COLMAP_USE_GPU="true"
 # --- Matching COLMAP direct / ns-process-data ---
-SFM_COLMAP_MATCHING="exhaustive"          # exhaustive | sequential
-# --- COLMAP_METHOD=nerfstudio uniquement ---
+# Stratégie d'appariement COLMAP / ns-process-data. exhaustive : toutes les paires ; sequential : images voisines (vidéo).
+SFM_COLMAP_MATCHING="exhaustive"
+# --- SFM_METHOD=nerfstudio uniquement ---
+# Actif uniquement si SFM_METHOD=nerfstudio. Commande ns-process-data (chemin absolu ou nom dans le PATH).
 SFM_NS_PROCESS_DATA_BIN="ns-process-data"
-# Mode orientations : poses caméra JSON explicites et PLY coloré dans les mêmes coordonnées.
-ORIENTATIONS_JSON=""
-# Chemin d'un PLY LiDAR aligné sur le SfM ; vide = non utilisé.
-LIDAR_PLY=""
 
 # ============================================================================
 # 2. Reconstruction SfM globale
@@ -42,8 +67,12 @@ LIDAR_PLY=""
 # (Spirula ou COLMAP direct). Les options spécifiques sont dans les groupes
 # SFM_SP_*, SFM_COLMAP_* et SFM_NS_*.
 SFM_MAX_IMAGE_SIZE="4096"
-# Valeurs : opencv | pinhole | simple_pinhole | opencv_fisheye (nerfstudio) ; equirectangular pour Spirula (panoramas 360°).
+# Valeurs nerfstudio : opencv | pinhole | simple_pinhole | opencv_fisheye (underscores).
+# Valeurs Spirula : opencv | pinhole | simple-pinhole | radial | full-opencv | opencv-fisheye | thin-prism-fisheye | equirectangular (tirets ; 360°).
 SFM_CAMERA_MODEL="opencv"
+# Spirula : focale initiale en pixels (nombre > 0). Vide = estimée par Spirula.
+# Sans effet avec equirectangular ; renseignée par panoramax_to_3dgs.sh depuis le champ de vue STAC.
+SFM_SP_FOCAL=""
 # Nombre maximal de points extraits par image (entier > 0), ALIKED.
 SFM_ALIKED_MAX_FEATURES="8192"
 # Seuils géométriques partagés avec COLMAP direct ; le SfM Nerfstudio garde
@@ -52,7 +81,7 @@ SFM_MAX_ERROR="2"         # [0.1,100], pixels d'extraction : vérification + map
 SFM_MIN_INLIERS="30"      # entier [4,1000000] par paire, pas par point 3D
 SFM_MIN_TRI_ANGLE="6"     # ]0,90] degrés ; augmente = moins de faible parallaxe
 
-# --- COLMAP_METHOD=spirula uniquement ---
+# --- SFM_METHOD=spirula uniquement ---
 # Extracteur de points : sift | aliked-n16rot | aliked-n32 | loma-b128 | loma-b.
 SFM_SP_FEATURES="aliked-n16rot"
 # Appariement : bruteforce | lightglue | loma-b128 | loma-b | loma-r | loma-l | loma-g.
@@ -69,7 +98,8 @@ SFM_SP_QUALITY="high"
 SFM_PREPARE_IMAGES="false"
 # video|individual|panoramax : préréglage Spirula. individual : photos géolocalisées indépendantes ; panoramax : individual + préparation des images équirectangulaires.
 SFM_SP_PRESET="individual"
-SFM_SP_BA_LOSS="huber"       # huber|cauchy|trivial
+# Fonction de perte robuste du bundle adjustment Spirula : huber, cauchy ou trivial (aucune robustesse).
+SFM_SP_BA_LOSS="huber"
 SFM_SP_BA_LOSS_PARAM="2"     # ]0,1000], pixels d'extraction : Huber delta / Cauchy c
 # Spirula uniquement : exposition pour l'analyse SfM, pas la correction d'entraînement.
 # Vide = option omise ; sinon auto ou correction en stops (ex. 2 ou -1).
@@ -104,7 +134,8 @@ SFM_CAMERA_SPLIT_MIN_IMAGES=50
 # >= SFM_PARTIAL_MIN_FRACTION du total ; un bloc et un géoréférencement par modèle.
 # Exige un mode de géoréférencement (GPX, positions ou EXIF) ; sinon modèle unique.
 SFM_PARTIAL_MIN_FRACTION=0.05
-SFM_PARTIAL_MIN_IMAGES=30
+# Nombre minimal d'images pour qu'un modèle partiel soit retenu comme représentatif (entier >= 1).
+SFM_PARTIAL_MIN_IMAGES=10
 # SFM_CAMERA_MODEL non défini : détection automatique (360° -> equirectangular, sinon opencv).
 # Le définir explicitement force le modèle.
 # Valeurs : true | false.
@@ -122,11 +153,11 @@ SFM_DENSITY_MIN_VIEWS="${SFM_DENSITY_MIN_VIEWS:-2}"                   # entier >
 # Densification MVS (étape optionnelle après le SfM, avant le géoréférencement), COLMAP (patch_match_stereo + stereo_fusion).
 # Nécessite un COLMAP compilé avec CUDA (usage prévu : Slurm). Les points denses
 # remplacent le sparse en entrée du 3DGS ; incompatible avec SFM_CAMERA_MODEL=equirectangular.
-COLMAP_USE_MVS="${COLMAP_USE_MVS:-false}"
-# Actif uniquement si COLMAP_USE_MVS=true. Entier > 0 : plus grand côté (px) des images passées à la densification MVS.
-MVS_MAX_IMAGE_SIZE="${MVS_MAX_IMAGE_SIZE:-2000}"
-# Actif uniquement si COLMAP_USE_MVS=true. Entier >= 0 : index du GPU CUDA utilisé par MVS (0 = premier GPU).
-MVS_GPU_INDEX="${MVS_GPU_INDEX:-0}"
+SFM_MVS_DENSIFY="${SFM_MVS_DENSIFY:-false}"
+# Actif uniquement si SFM_MVS_DENSIFY=true. Entier > 0 : plus grand côté (px) des images passées à la densification MVS.
+SFM_MVS_MAX_IMAGE_SIZE="${SFM_MVS_MAX_IMAGE_SIZE:-2000}"
+# Actif uniquement si SFM_MVS_DENSIFY=true. Entier >= 0 : index du GPU CUDA utilisé par MVS (0 = premier GPU).
+SFM_MVS_GPU_INDEX="${SFM_MVS_GPU_INDEX:-0}"
 # Photos individuelles, sans séquence.
 # Sans GPX, les GPS EXIF de plusieurs images géoréférencent automatiquement le SfM.
 # Un GPX configuré ci-dessous reste prioritaire sur les coordonnées EXIF.
