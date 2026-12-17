@@ -287,7 +287,7 @@ le mode `positions` est utilisé (recalage sur les positions métriques, sans GP
 Le recalage est estimé par consensus : les images dont l'erreur dépasse `--max-error` (5 m) sont
 signalées ; en `align`, elles sont retirées du sparse écrit. Il faut au moins 4 images et 50 % des images en consensus.
 Sinon, les coordonnées EXIF GPS sont utilisées automatiquement lorsqu'au moins deux
-images en possèdent ; fiona et pyproj ne sont alors pas nécessaires.
+images en possèdent ; pyproj n'est alors pas nécessaire.
 
 L'appariement trajectoire/trace n'utilise ni FPS, ni timestamps, ni offset temporel.
 Les images doivent porter des indices `_fXXXXX`
@@ -305,7 +305,6 @@ Les altitudes GPX sont utilisées sans correction géoïde.
 
 Sorties complémentaires : `georef/source.gpx` (copie de la trace), `georef/gpx_positions.txt`,
 `georef/gpx_match.json` (appariement, erreur normalisée, écarts) et `georef/0/georef_stats.json`.
-Pour un contrôle dans QGIS, lancer `georef_colmap_from_gpx.py --gpkg` à la main.
 Un appariement ambigu ou d'erreur normalisée > 0.08 arrête la préparation avant
 le découpage. Après contrôle, `GEOREF_ALLOW_UNCERTAIN=true` permet d'accepter
 explicitement cette solution sans refaire le SfM ; les avertissements restent
@@ -322,7 +321,7 @@ géoréférencement (`output_reference`, présent seulement si le recalage exist
 CRS, qualité du recalage, avertissements et origine. Les images ne sont pas listées.
 Le viewer l'applique comme géoréférencement quand il est déposé avec le splat.
 
-GPX activé : fiona et pyproj sont requis par l'outil existant. Les modèles
+GPX activé : pyproj est requis. Les modèles
 COLMAP contenant `rigs.*` ou `frames.*` sont refusés explicitement par celui-ci.
 Une sortie GPX interrompue sans rapport doit être sauvegardée/déplacée avant
 de relancer la préparation ; le SfM brut n'a pas à être recalculé.

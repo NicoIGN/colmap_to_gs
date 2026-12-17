@@ -20,7 +20,7 @@ Le convertisseur externe [`3dgs-ply-3dtiles-converter`](https://github.com/razor
 
 ## 2. Entrées et sorties
 
-Cette première version vise les `.splat` produits par [`tools/export/export_ply.py`](../export/README.md) après le géoréférencement GPX de [`tools/georef/georef_colmap_from_gpx.py`](../georef/). Les positions doivent être en repère **local ENU (Est, Nord, Haut), en mètres**, et l'origine WGS84 `[latitude, longitude, hauteur]` doit provenir du `georef_summary.json` du même traitement.
+Cette première version vise les `.splat` produits par [`tools/export/export_ply.py`](../export/README.md) après le géoréférencement de [`tools/georef/georef_gps.py`](../georef/). Les positions doivent être en repère **local ENU (Est, Nord, Haut), en mètres**, et l'origine WGS84 `[latitude, longitude, hauteur]` doit provenir du `<nom-du-splat>.georef.json` (ou `georef_stats.json`) du même traitement.
 
 Le `georef_summary.json` de ce dépôt contient un tableau `models` et pointe vers un `georef_stats.json` par modèle. Le convertisseur lit l'origine ENU dans ce fichier de statistiques. Pour un résumé avec un seul modèle, celui-ci est sélectionné automatiquement ; s'il y en a plusieurs, indique le modèle avec `--model`.
 
@@ -53,7 +53,7 @@ Le premier lancement du convertisseur peut ouvrir son inspecteur ; la commande c
 Options de `export_3dtiles.py` :
 
 - `--input PATH` : fichier `.splat`, ou dossier de dalles `.splat` + `metadata.json` (voir section 2).
-- `--georef-summary PATH` : `georef_summary.json` de `georef_colmap_from_gpx.py` (fichier seulement). Facultatif : sans lui, le convertisseur cherche `georef/georef_summary.json`, puis `georef_summary.json` dans le dossier du `.splat`.
+- `--georef-summary PATH` : `<nom-du-splat>.georef.json`, `georef_stats.json` ou un ancien `georef_summary.json` (fichier seulement). Facultatif : sans lui, le convertisseur cherche `georef/georef_summary.json`, puis `georef_summary.json` dans le dossier du `.splat`.
 - `--model NAME` : modèle du résumé géographique (fichier seulement) ; facultatif avec un seul modèle, requis s'il y en a plusieurs.
 - `--converter COMMAND` : commande du convertisseur installé dans le `PATH` ; sans elle, l'exporteur utilise `PLY_3DTILES_CONVERTER_ROOT` (défaut `<colmap_to_gs>/../3dtiles`).
 - `--sampling-rate-per-level FLOAT` : taux de simplification des splats entre les niveaux de détail (LOD). Valeur par défaut : `0.5`.

@@ -25,7 +25,7 @@ python3 tools/prepare/prepare_video_frames.py --help
 | `prepare_video_frames.py` | Extraction d'un nombre fixe d'images nettes et réparties sur la durée, depuis une ou plusieurs vidéos (dépendances : `opencv-python-headless`, `numpy`, `tqdm`) |
 | `prepare_image_info.py` | Inspection d'une image et de ses informations GPS |
 
-Les outils COLMAP (`images_to_colmap.py`, `georef_colmap_from_gpx.py`,
+Les outils COLMAP (`images_to_colmap.py`,
 `colmap_split_blocks.py`, `filter_sparse_density.py`, `diagnose_colmap_models.py`)
 ont été déplacés dans [`tools/sfm`](../sfm/README.md).
 
