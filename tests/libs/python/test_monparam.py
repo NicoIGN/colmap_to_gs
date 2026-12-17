@@ -66,6 +66,7 @@ class HelperTest(unittest.TestCase):
         )
         suggested = [line.split()[0] for line in result.stdout.splitlines() if line.startswith("  ")]
         self.assertGreater(len(suggested), 5)
+        self.assertEqual(suggested, sorted(suggested))
         self.assertTrue(all("CAMERA_" in key for key in suggested), suggested)
 
 
