@@ -39,13 +39,13 @@ Depuis n'importe quel dossier :
 bash /chemin/vers/colmap_to_gs/install/spirula/install_spirula.sh
 ```
 
-Poids de géométrie (`TRAIN_SP_GEOMETRY=true`) : Spirula exige d'enregistrer le fichier de poids du modèle, par compte et par `HOME`. Fournir le fichier à l'installateur, ou lancer `"$SPIRULA_BIN" weights set moge2-vitb <fichier>` :
+Poids de géométrie (`TRAIN_SP_GEOMETRY=true`) : Spirula exige d'enregistrer le fichier de poids du modèle, par compte et par `HOME`. Déposer le fichier à côté du modèle SAM3, dans `<spirula-studio>/models/`, nommé `<modèle>.<extension>` (ex. `moge2-vitb.safetensors`) : l'installateur appelle `install/spirula/install_weights.sh`, qui enregistre tous ceux présents. Utilisable seul :
 
 ```bash
-SPIRULA_WEIGHTS="moge2-vitb=/chemin/fichier" bash install/spirula/install_spirula.sh
+bash install/spirula/install_weights.sh                 # tout <modèle>.* présent dans models/ (liste sinon les poids enregistrés)
+bash install/spirula/install_weights.sh moge2-vitb      # un seul modèle
+bash install/spirula/install_weights.sh moge2-vitb=/chemin/fichier
 ```
-
-L'installateur appelle `install/spirula/install_weights.sh`, utilisable seul : `bash install/spirula/install_weights.sh moge2-vitb=/chemin/fichier` (sans argument, il liste les poids enregistrés).
 
 Version compilée : `SPIRULA_GIT_TAG` (défaut `v2026.12.15`). Une branche ou un tag est accepté :
 
