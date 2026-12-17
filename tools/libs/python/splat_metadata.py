@@ -43,7 +43,7 @@ def load_reference(stats_path, epsg=2154):
     if "output_reference" not in stats and (stats_path.parent / "gauge.txt").is_file():
         stats = {
             "status": "georeferenced",
-            "coordinate_frame": "Spirula metric local ENU frame aligned from Panoramax EXIF GPS",
+            "coordinate_frame": "Spirula metric local ENU frame aligned from EXIF GPS",
             "output_reference": load_gauge_reference(stats_path.parent / "gauge.txt", epsg),
         }
     return stats

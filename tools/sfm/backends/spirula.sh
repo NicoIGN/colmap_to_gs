@@ -34,12 +34,11 @@ case "${SFM_BACKEND_STEP:-reconstruct}" in
 esac
 prepare_args=(--no-prepare)
 [[ "${SFM_PREPARE_IMAGES:-false}" != true ]] || prepare_args=(--prepare)
-[[ "${SFM_SP_PRESET:-}" != panoramax ]] || prepare_args=()
 exposure_args=()
 [[ -z "$SFM_SP_IMAGE_EXPOSURE" ]] ||
   exposure_args=(--image-exposure "$SFM_SP_IMAGE_EXPOSURE")
 metric_gps=none
-# Sans inputs.json (Panoramax), Spirula choisit le mode GPS lui-même.
+# Sans inputs.json, Spirula choisit le mode GPS lui-même.
 [[ -f "$OUTPUT_DIR/inputs.json" ]] || metric_gps=auto
 sensor_args=(--no-sensor-pairs)
 if [[ "$metric_gps" == auto ]]; then sensor_args=(); fi

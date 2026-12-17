@@ -25,7 +25,7 @@ redo_clean_prepare_outputs() {
   rm -rf -- "$output_dir/sfm" "$output_dir/georef" "$output_dir/sparse_filtered" "$output_dir/sparse_clean" \
     "$output_dir/sparse_rejected" "$output_dir/sparse_ground" "$output_dir/colmap_lidar" \
     "$output_dir/blocks" "$output_dir/gs" "$output_dir/gs-nerfstudio" "$output_dir/models" \
-    "$output_dir/$stem.georef"
+    "$output_dir/$stem.panoramax"
   rm -f -- "$output_dir/colmap_dataset.json" "$output_dir/.prepare_done" "$output_dir/.colmap_done" \
     "$output_dir/.georef_mode" "$output_dir/.georef_done" "$output_dir/.models_done" "$output_dir/.merge_done" \
     "$output_dir/$export_name" "$output_dir/$stem.unfiltered.splat" "$output_dir/$stem.filter.json" \
@@ -51,7 +51,7 @@ redo_clean_merge_outputs() {
   rm -f -- "$output_dir/.merge_done" "$output_dir/$export_name" \
     "$output_dir/$stem.unfiltered.splat" "$output_dir/$stem.filter.json" \
     "$output_dir/$stem.metadata.json" "$output_dir/$stem.georef.json"
-  rm -rf -- "$output_dir/$stem.georef"
+  rm -rf -- "$output_dir/$stem.panoramax"
   for ((index=0; index<count; index++)); do
     printf -v id 'block_%03d' "$index"
     rm -f -- "$gs_root/$id/splats/$id.bbox.splat"
