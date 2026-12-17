@@ -39,6 +39,12 @@ Depuis n'importe quel dossier :
 bash /chemin/vers/colmap_to_gs/install/spirula/install_spirula.sh
 ```
 
+Poids de géométrie (`TRAIN_SP_GEOMETRY=true`) : Spirula exige d'enregistrer le fichier de poids du modèle, par compte et par `HOME`. Fournir le fichier à l'installateur, ou lancer `"$SPIRULA_BIN" weights set moge2-vitb <fichier>` :
+
+```bash
+SPIRULA_WEIGHTS="moge2-vitb=/chemin/fichier" bash install/spirula/install_spirula.sh
+```
+
 Version compilée : `SPIRULA_GIT_TAG` (défaut `v2026.12.15`). Une branche ou un tag est accepté :
 
 ```bash
