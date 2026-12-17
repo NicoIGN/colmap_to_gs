@@ -73,7 +73,7 @@ load_config() {
     done
     shopt -u nullglob
     SPIRULA_BIN="${configured_spirula_bin:-spirula}"
-    for spirula_candidate in "${spirula_candidates[@]}"; do
+    for spirula_candidate in ${spirula_candidates[@]+"${spirula_candidates[@]}"}; do
       if [[ -x "$spirula_candidate" ]]; then
         SPIRULA_BIN="$spirula_candidate"
         [[ -z "$configured_spirula_bin" ]] ||
