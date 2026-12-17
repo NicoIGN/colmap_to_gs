@@ -149,9 +149,9 @@ load_config() {
     config_error "SFM_DENSITY_MIN_VIEWS='$SFM_DENSITY_MIN_VIEWS' doit être un entier >= 1."
   fi
   config_choice COLMAP_METHOD "$COLMAP_METHOD" 'spirula|colmap|nerfstudio|orientations|hloc'
-  if [[ "${COLMAP_USE_MVS:-false}" == true ]] &&
+  if [[ "${SFM_MVS_DENSIFY:-false}" == true ]] &&
      [[ "$(printf '%s' "${SFM_CAMERA_MODEL:-}" | tr '[:upper:]' '[:lower:]')" == equirectangular ]]; then
-    config_error "COLMAP_USE_MVS=true est incompatible avec SFM_CAMERA_MODEL=equirectangular (panoramas 360°) : COLMAP ne dé-distord pas ce modèle."
+    config_error "SFM_MVS_DENSIFY=true est incompatible avec SFM_CAMERA_MODEL=equirectangular (panoramas 360°) : COLMAP ne dé-distord pas ce modèle."
   fi
   [[ -z "$IMAGE_MASK" || -f "$IMAGE_MASK" ]] ||
     config_error "IMAGE_MASK doit être un fichier existant."
@@ -161,8 +161,8 @@ load_config() {
       (( SFM_EQUIRECTANGULAR_VIEW_SIZE >= 2 )) || config_error "SFM_EQUIRECTANGULAR_VIEW_SIZE doit être >= 2."
     [[ -z "$SFM_MASKS_DIR" && -z "$TRAIN_MASKS_DIR" ]] ||
       config_error "La projection 360 ne prend pas en charge les masques externes."
-    [[ "${COLMAP_USE_MVS:-false}" != true ]] ||
-      config_error "COLMAP_USE_MVS=true n'est pas compatible avec la projection 360."
+    [[ "${SFM_MVS_DENSIFY:-false}" != true ]] ||
+      config_error "SFM_MVS_DENSIFY=true n'est pas compatible avec la projection 360."
     [[ -z "$GEOREF_GPX_FILE" ]] ||
       config_error "GEOREF_GPX_FILE n'est pas encore compatible avec la projection 360 ; les GPS EXIF sont utilisés."
     [[ "${LIDAR_COLMAP_ALIGN:-false}" != true && "${LIDAR_CLEAN:-false}" != true ]] ||

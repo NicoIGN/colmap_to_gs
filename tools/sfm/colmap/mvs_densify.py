@@ -59,7 +59,7 @@ def check_mvs_camera_models(path):
         offset += 4 + 4 + 8 + 8
         if model_id == EQUIRECTANGULAR_MODEL_ID:
             raise SystemExit("[ERREUR] MVS : modèle caméra EQUIRECTANGULAR (17) non supporté par "
-                             "image_undistorter/patch_match_stereo ; désactiver COLMAP_USE_MVS pour les panoramas.")
+                             "image_undistorter/patch_match_stereo ; désactiver SFM_MVS_DENSIFY pour les panoramas.")
         if model_id not in MVS_PERSPECTIVE_MODEL_IDS:
             raise SystemExit(f"[ERREUR] MVS : modèle caméra {model_id} non supporté par COLMAP MVS.")
         offset += 8 * CAMERA_PARAM_COUNTS[model_id]

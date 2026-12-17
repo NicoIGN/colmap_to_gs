@@ -630,10 +630,10 @@ if "--wait" in args:
         self.assertFalse((self.output / "inputs.json").exists())
 
     def test_mvs_refuses_equirectangular_camera_model_at_validation(self):
-        self.append("COLMAP_USE_MVS=true\nSFM_CAMERA_MODEL=equirectangular")
+        self.append("SFM_MVS_DENSIFY=true\nSFM_CAMERA_MODEL=equirectangular")
         result = self.run_pipeline("--validate-only")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("COLMAP_USE_MVS=true est incompatible avec SFM_CAMERA_MODEL=equirectangular",
+        self.assertIn("SFM_MVS_DENSIFY=true est incompatible avec SFM_CAMERA_MODEL=equirectangular",
                       result.stdout + result.stderr)
 
     def test_missing_exif_altitude_rejects_georeferencing(self):

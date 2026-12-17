@@ -125,11 +125,11 @@ SFM_DENSITY_MIN_VIEWS="${SFM_DENSITY_MIN_VIEWS:-2}"                   # entier >
 # Densification MVS (étape optionnelle après le SfM, avant le géoréférencement), COLMAP (patch_match_stereo + stereo_fusion).
 # Nécessite un COLMAP compilé avec CUDA (usage prévu : Slurm). Les points denses
 # remplacent le sparse en entrée du 3DGS ; incompatible avec SFM_CAMERA_MODEL=equirectangular.
-COLMAP_USE_MVS="${COLMAP_USE_MVS:-false}"
-# Actif uniquement si COLMAP_USE_MVS=true. Entier > 0 : plus grand côté (px) des images passées à la densification MVS.
-MVS_MAX_IMAGE_SIZE="${MVS_MAX_IMAGE_SIZE:-2000}"
-# Actif uniquement si COLMAP_USE_MVS=true. Entier >= 0 : index du GPU CUDA utilisé par MVS (0 = premier GPU).
-MVS_GPU_INDEX="${MVS_GPU_INDEX:-0}"
+SFM_MVS_DENSIFY="${SFM_MVS_DENSIFY:-false}"
+# Actif uniquement si SFM_MVS_DENSIFY=true. Entier > 0 : plus grand côté (px) des images passées à la densification MVS.
+SFM_MVS_MAX_IMAGE_SIZE="${SFM_MVS_MAX_IMAGE_SIZE:-2000}"
+# Actif uniquement si SFM_MVS_DENSIFY=true. Entier >= 0 : index du GPU CUDA utilisé par MVS (0 = premier GPU).
+SFM_MVS_GPU_INDEX="${SFM_MVS_GPU_INDEX:-0}"
 # Photos individuelles, sans séquence.
 # Sans GPX, les GPS EXIF de plusieurs images géoréférencent automatiquement le SfM.
 # Un GPX configuré ci-dessous reste prioritaire sur les coordonnées EXIF.

@@ -140,7 +140,7 @@ gs_root="$OUTPUT_DIR/gs"
 [[ "$TRAIN_BACKEND" != nerfstudio ]] || gs_root="$OUTPUT_DIR/gs-nerfstudio"
 selected="$OUTPUT_DIR/images"
 sfm_model="$sfm/sparse/0"
-[[ "$COLMAP_USE_MVS" != true ]] || sfm_model="$sfm/mvs/sparse/0"
+[[ "$SFM_MVS_DENSIFY" != true ]] || sfm_model="$sfm/mvs/sparse/0"
 # Modèle source du filtrage : géoréférencé si le recalage a réussi, sinon SfM.
 georef_input() {
   if georef_applied; then
@@ -236,7 +236,7 @@ prepare() {
     bash "$repo_root/tools/sfm/run_standard_images.sh" "$config" --images "$SFM_IMAGES_DIR"
     select_models_for_blocks
   fi
-  [[ "$COLMAP_USE_MVS" != true ]] || set_stage "densification MVS"
+  [[ "$SFM_MVS_DENSIFY" != true ]] || set_stage "densification MVS"
   mvs_stage "$sfm/sparse/0" "$selected" "$sfm/mvs"
   set_stage "géoréférencement"
   georef_run "$sfm_model"
