@@ -51,6 +51,15 @@ class HelperTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Phase inconnue", result.stdout)
 
+    def test_unknown_param_suggests_only_related_names(self):
+        result = subprocess.run(
+            ["bash", str(HELPER), "MVS"], text=True, capture_output=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        suggested = [line.split()[0] for line in result.stdout.splitlines() if line.startswith("  ")]
+        self.assertTrue(suggested)
+        self.assertTrue(all("MVS" in key for key in suggested), suggested)
+
 
 class ConditionAndInlineCommentTest(unittest.TestCase):
     def test_condition_is_separated_from_explanation(self):
