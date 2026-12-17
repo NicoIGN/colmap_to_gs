@@ -245,7 +245,7 @@ def main():
     parser.add_argument(
         "--georef",
         type=Path,
-        help="<nom>.georef.json ou georef_stats.json ; défaut : <nom>.georef.json à côté du .splat (fichier seulement)",
+        help="<nom>.metadata.json, <nom>.georef.json ou georef_stats.json ; défaut : <nom>.metadata.json puis <nom>.georef.json à côté du .splat (fichier seulement)",
     )
     parser.add_argument("--output-dir", required=True, type=Path, help="Dossier de sortie 3D Tiles")
     parser.add_argument(
@@ -305,8 +305,11 @@ def main():
                 parser.error(f"Fichier .splat introuvable : {source}")
             if source.suffix.lower() != ".splat":
                 parser.error("Le fichier d'entrée doit avoir l'extension .splat ou être un dossier.")
-            georef_path = (args.georef.expanduser().resolve() if args.georef is not None
-                           else source.with_suffix(".georef.json"))
+            if args.georef is not None:
+                georef_path = args.georef.expanduser().resolve()
+            else:
+                candidates = [source.with_suffix(".metadata.json"), source.with_suffix(".georef.json")]
+                georef_path = next((path for path in candidates if path.is_file()), candidates[0])
             if not georef_path.is_file():
                 parser.error(f"Fichier de géoréférencement introuvable : {georef_path}")
             latitude, longitude, height = read_georeference(georef_path)
