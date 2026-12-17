@@ -35,7 +35,8 @@ TRAIN_MASKS_DILATE="0.002"      # auto ou [0,0.1[, fraction de la diagonale. Act
 TRAIN_MASKS_MAX_FRACTION="0.8"
 # Actif uniquement si TRAIN_MASKS=on. Backend segmentation : modèle local Transformers et interpréteur associé.
 TRAIN_MASKS_MODEL=""
-TRAIN_MASKS_PYTHON="python3" # Backend segmentation : interpréteur associé. Actif uniquement si TRAIN_MASKS=on.
+# Actif uniquement si TRAIN_MASKS=on. Backend segmentation : interpréteur Python du venv segmentation-masks. Vide = PYTHON_BIN.
+TRAIN_MASKS_PYTHON=""
 # Actif uniquement si TRAIN_MASKS=on. auto | cuda | cuda:N | mps | cpu (backend segmentation).
 TRAIN_MASKS_DEVICE="auto"
 # Actif uniquement si SFM_MASKS=on. Vide : hériter du TRAIN_MASKS_* correspondant, comme dans Panoramax.
@@ -48,6 +49,6 @@ SFM_MASKS_CONFIDENCE=""  # [0,1] ; vide : hérite de TRAIN_MASKS_CONFIDENCE. Act
 SFM_MASKS_DILATE="0.002"  # auto ou [0,0.1[, fraction de la diagonale. Actif uniquement si SFM_MASKS=on.
 SFM_MASKS_MAX_FRACTION=""  # [0,1] ; vide : hérite de TRAIN_MASKS_MAX_FRACTION. Actif uniquement si SFM_MASKS=on.
 SFM_MASKS_MODEL=""  # Backend segmentation SfM : modèle local Transformers. Actif uniquement si SFM_MASKS=on.
-SFM_MASKS_PYTHON=""  # Backend segmentation SfM : interpréteur associé. Actif uniquement si SFM_MASKS=on.
+SFM_MASKS_PYTHON=""  # Backend segmentation SfM : interpréteur Python du venv segmentation-masks. Vide = PYTHON_BIN. Actif uniquement si SFM_MASKS=on.
 # Actif uniquement si SFM_MASKS=on. auto | cuda | cuda:N | mps | cpu ; vide : hérite de TRAIN_MASKS_DEVICE.
 SFM_MASKS_DEVICE=""

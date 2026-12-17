@@ -84,7 +84,6 @@ EXPORT_SHAPE_ISOLATION_FACTOR=""
 EXPORT_FILTER_SIZE_FACTOR="10"
 
 # --- Différentiel avec images_to_3dgs (config/defaults/*.default.sh) ---
-TRAIN_MASKS_PYTHON=""
 EXPORT_SPLAT_NAME="panoramax.splat"
 SLURM_PARTITION="jean-zellou"
 # Positions issues des métadonnées STAC (GPS de rue, bruité) : toujours recaler (align), tolérance large,
