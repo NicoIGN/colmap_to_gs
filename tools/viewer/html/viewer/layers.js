@@ -33,6 +33,25 @@ export function createLayerManager(container, { onFocus } = {}) {
     return button;
   }
 
+  // Couche à plat : un seul bouton de mise en évidence pour tous les enfants.
+  function makeHighlightButton(layer, children) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "highlight-btn";
+    const on = children.every((child) => child.highlighted);
+    button.title = `Mettre en évidence : ${layer.name}`;
+    button.setAttribute("aria-pressed", String(on));
+    button.textContent = "◎";
+    button.addEventListener("click", () => {
+      for (const child of children) {
+        child.highlighted = !on;
+        child.setHighlight(child.highlighted);
+      }
+      render();
+    });
+    return button;
+  }
+
   function removeLayer(layer) {
     if (layers.get(layer.id) !== layer) return;
     layers.delete(layer.id);
@@ -61,9 +80,18 @@ export function createLayerManager(container, { onFocus } = {}) {
         masterInput.indeterminate = partiallyVisible;
         const head = document.createElement("div");
         head.className = "layer-head";
-        head.append(master, makeRemoveButton(layer));
+        const highlightable = layer.children.filter((child) => child.setHighlight);
+        if (layer.flat && highlightable.length) {
+          head.append(master, makeHighlightButton(layer, highlightable), makeRemoveButton(layer));
+        } else {
+          head.append(master, makeRemoveButton(layer));
+        }
         bindFocus(head, layer);
         group.appendChild(head);
+        if (layer.flat) {
+          container.appendChild(group);
+          continue;
+        }
 
         const options = document.createElement("div");
         options.className = layer.compact ? "layer-group-options compact" : "layer-group-options";
@@ -133,13 +161,14 @@ export function createLayerManager(container, { onFocus } = {}) {
         }
       };
     },
-    addGroup({ id, name, children, visible = true, compact = false, onRemove, getFocus }) {
+    addGroup({ id, name, children, visible = true, compact = false, flat = false, onRemove, getFocus }) {
       if (layers.has(id)) throw new Error(`Couche déjà enregistrée : ${id}`);
       const group = {
         id,
         name,
         visible,
         compact,
+        flat,
         onRemove,
         getFocus,
         children: children.map((child) => ({
