@@ -51,7 +51,7 @@ Il ne contient pas `pyogrio` (requis par `tools/vector/requirements.txt` et `tes
 Paquets utilisés par les tests et le pipeline :
 - Tests images/Spirula : `pillow numpy opencv-python-headless tqdm scipy plyfile`
 - Lidar / panoramax : `pyproj laspy lazrs` (`tools/legacy/lidar/requirements.txt`, `tools/panoramax/requirements.txt`)
-- Tests `tests/legacy/lidar/*` et `tests/legacy/con_laz_to_orientations/*` (hors suite par défaut) : `laspy` et `lazrs` sont requis (absents du venv gsplat) ; sans eux, échec `No module named 'laspy'`, ce n'est pas un bug du code : `pip install laspy lazrs`.
+- Tests `tests/legacy/lidar/*` (hors suite par défaut) : `laspy` et `lazrs` sont requis (absents du venv gsplat) ; sans eux, échec `No module named 'laspy'`, ce n'est pas un bug du code : `pip install laspy lazrs`.
 - HLOC / COLMAP : `pycolmap>=4.2` (`tools/legacy/lidar/requirements-colmap.txt`)
 
 Sans `numpy`, `scipy`, `plyfile`, `cv2`, `PIL`, `tqdm`, `pyproj` : les suites et scripts échouent avec `ModuleNotFoundError`, ce ne sont pas des bugs du code. Vérifier d'abord : `python -c "import numpy, scipy, plyfile, tqdm, cv2, PIL"`.
