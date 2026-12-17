@@ -116,20 +116,20 @@ grid_run() {
   echo "[GRID] ${#tile_lines[@]} dalle(s), marge ${GRID_MARGIN} m, extension par côté voisin ${GRID_OVERLAP} m, $NUM_GPUS GPU(s), $NUM_CPUS CPU(s) par dalle."
 
   if [[ "$plan_only" == true ]]; then
-    printf '%s\n' "${tile_lines[@]}"
+    printf '%s\n' ${tile_lines[@]+"${tile_lines[@]}"}
     return 0
   fi
 
   if [[ -n "$tile" ]]; then
     local requested
-    for requested in "${tile_ids[@]}"; do
-      printf '%s\n' "${tile_lines[@]}" | cut -f1 | grep -qx "$requested" || die "--tile : dalle $requested absente du manifest."
+    for requested in ${tile_ids[@]+"${tile_ids[@]}"}; do
+      printf '%s\n' ${tile_lines[@]+"${tile_lines[@]}"} | cut -f1 | grep -qx "$requested" || die "--tile : dalle $requested absente du manifest."
     done
     (( ${#tile_ids[@]} > 1 )) || NUM_GPUS=1
   fi
 
   if [[ "$slurm" == true ]]; then
-    grid_submit "$repo_root" "$grid_source" "$config" "$log_dir" "$redo" "${#tile_lines[@]}" "$manifest" "$work_dir" "$merge_only" "${tile_ids[*]}" "$phase"
+    grid_submit "$repo_root" "$grid_source" "$config" "$log_dir" "$redo" "${#tile_lines[@]}" "$manifest" "$work_dir" "$merge_only" "${tile_ids[*]-}" "$phase"
     return 0
   fi
 
@@ -187,9 +187,9 @@ EOF
 
     echo "[tile] $id : pipeline $grid_source démarré ($(date '+%F %T'))"
     if [[ "$grid_source" == panoramax ]]; then
-      PIPELINE_DEFER_CLEANUP=true bash "$repo_root/scripts/local/panoramax_to_3dgs.sh" "$tile_conf" all "${pipeline_args[@]}" || return 1
+      PIPELINE_DEFER_CLEANUP=true bash "$repo_root/scripts/local/panoramax_to_3dgs.sh" "$tile_conf" all ${pipeline_args[@]+"${pipeline_args[@]}"} || return 1
     else
-      PIPELINE_DEFER_CLEANUP=true bash "$repo_root/scripts/local/images_to_3dgs.sh" "$tile_conf" --images "$tile_dir/images" "${pipeline_args[@]}" || return 1
+      PIPELINE_DEFER_CLEANUP=true bash "$repo_root/scripts/local/images_to_3dgs.sh" "$tile_conf" --images "$tile_dir/images" ${pipeline_args[@]+"${pipeline_args[@]}"} || return 1
     fi
     echo "[tile] $id : pipeline terminé, export et découpe ($(date '+%F %T'))"
 
@@ -227,7 +227,7 @@ EOF
       for index in "${!tile_lines[@]}"; do
         (( index % NUM_GPUS == worker )) || continue
         IFS=$'\t' read -r id x0 y0 x1 y1 cx0 cy0 cx1 cy1 <<< "${tile_lines[$index]}"
-        [[ -z "$tile" || " ${tile_ids[*]} " == *" $id "* ]] || continue
+        [[ -z "$tile" || " ${tile_ids[*]-} " == *" $id "* ]] || continue
         mkdir -p "$work_dir/$id"
         echo "[START] $id (GPU $worker) : log $work_dir/$id/tile.log" | tee -a "$log_dir/grid.log"
         if grid_run_tile "$id" "$x0" "$y0" "$x1" "$y1" "$cx0" "$cy0" "$cx1" "$cy1" > "$work_dir/$id/tile.log" 2>&1; then
@@ -242,7 +242,7 @@ EOF
   done
   set +m
   trap 'echo "[INTERRUPTION] arrêt des dalles en cours" | tee -a "$log_dir/grid.log" >&2; kill -TERM -- "${pids[@]/#/-}" 2>/dev/null; exit 130' INT TERM
-  for pid in "${pids[@]}"; do
+  for pid in ${pids[@]+"${pids[@]}"}; do
     wait "$pid" || true
   done
   trap - INT TERM
@@ -307,7 +307,7 @@ grid_submit() {
 
   touch "$log_dir/grid.log"
   local sbatch_args=("--array=0-$((tiles - 1))%$NUM_GPUS" "--job-name=grid-$grid_source"
-    "--cpus-per-task=$NUM_CPUS" "--gres=$gres" "${dependency[@]}"
+    "--cpus-per-task=$NUM_CPUS" "--gres=$gres" ${dependency[@]+"${dependency[@]}"}
     "--output=$log_dir/slurm-%A_%a.out" "--error=$log_dir/slurm-%A_%a.out")
   pipeline_submit_job "grid-$grid_source" "${common[@]}" "${sbatch_args[@]}" "--wrap=$cmd" ||
     die "Soumission GRID échouée."
