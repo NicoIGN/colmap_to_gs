@@ -23,12 +23,15 @@ HLOC_CAMERA_MODEL="OPENCV"
 SFM_EQUIRECTANGULAR_VIEW_SIZE="1024"
 
 # --- SFM_METHOD=colmap uniquement ---
+# Actif uniquement si SFM_METHOD=colmap. Exécutable COLMAP (chemin absolu ou nom dans le PATH).
 SFM_COLMAP_BIN="colmap"
 # true | false : GPU pour l'extraction et le matching COLMAP (exige un build CUDA).
 SFM_COLMAP_USE_GPU="true"
 # --- Matching COLMAP direct / ns-process-data ---
-SFM_COLMAP_MATCHING="exhaustive"          # exhaustive | sequential
+# Stratégie d'appariement COLMAP / ns-process-data. exhaustive : toutes les paires ; sequential : images voisines (vidéo).
+SFM_COLMAP_MATCHING="exhaustive"
 # --- SFM_METHOD=nerfstudio uniquement ---
+# Actif uniquement si SFM_METHOD=nerfstudio. Commande ns-process-data (chemin absolu ou nom dans le PATH).
 SFM_NS_PROCESS_DATA_BIN="ns-process-data"
 
 # ============================================================================
@@ -68,7 +71,8 @@ SFM_SP_QUALITY="high"
 SFM_PREPARE_IMAGES="false"
 # video|individual|panoramax : préréglage Spirula. individual : photos géolocalisées indépendantes ; panoramax : individual + préparation des images équirectangulaires.
 SFM_SP_PRESET="individual"
-SFM_SP_BA_LOSS="huber"       # huber|cauchy|trivial
+# Fonction de perte robuste du bundle adjustment Spirula : huber, cauchy ou trivial (aucune robustesse).
+SFM_SP_BA_LOSS="huber"
 SFM_SP_BA_LOSS_PARAM="2"     # ]0,1000], pixels d'extraction : Huber delta / Cauchy c
 # Spirula uniquement : exposition pour l'analyse SfM, pas la correction d'entraînement.
 # Vide = option omise ; sinon auto ou correction en stops (ex. 2 ou -1).
@@ -103,6 +107,7 @@ SFM_CAMERA_SPLIT_MIN_IMAGES=50
 # >= SFM_PARTIAL_MIN_FRACTION du total ; un bloc et un géoréférencement par modèle.
 # Exige un mode de géoréférencement (GPX, positions ou EXIF) ; sinon modèle unique.
 SFM_PARTIAL_MIN_FRACTION=0.05
+# Nombre minimal d'images pour qu'un modèle partiel soit retenu comme représentatif (entier >= 1).
 SFM_PARTIAL_MIN_IMAGES=10
 # SFM_CAMERA_MODEL non défini : détection automatique (360° -> equirectangular, sinon opencv).
 # Le définir explicitement force le modèle.

@@ -4,6 +4,7 @@
 # ============================================================================
 # 7. Slurm uniquement
 # ============================================================================
+# Partition Slurm (sbatch --partition) ; vide = partition par défaut du cluster. Slurm uniquement.
 SLURM_PARTITION=""
 SLURM_MEMORY="64G"            # taille de mémoire Slurm, ex. 64G ou 128G
 SLURM_TIME_LIMIT="48:00:00"   # limite PAR job, pas durée garantie

@@ -73,7 +73,9 @@ TRAIN_SP_WARP_SPHERICAL="true"
 # Filtre de forme/isolement (export_ply.py). Vide = désactivé ; les deux vont ensemble.
 # Rejet si splat allongé (rapport d'axes > MAX_ASPECT_RATIO) ET isolé
 # (distance moyenne à 8 voisins > ISOLATION_FACTOR x médiane). Ex. 20 et 5.
+# Seuil du rapport d'axes au-delà duquel un splat est considéré allongé (nombre > 1).
 EXPORT_SHAPE_MAX_ASPECT_RATIO=""
+# Seuil d'isolement : distance moyenne à 8 voisins / médiane (nombre > 1). Utilisé avec EXPORT_SHAPE_MAX_ASPECT_RATIO.
 EXPORT_SHAPE_ISOLATION_FACTOR=""
 
 # Défaut : 10. Nombre fini > 1, sans unité.

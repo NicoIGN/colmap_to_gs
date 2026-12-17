@@ -3,7 +3,9 @@
 # Mêmes variables que tools/panoramax.
 
 # on|off pour chaque étape. Politiques identiques : un seul calcul réutilisé.
+# Masques pour le SfM : on = génère et applique des masques à l'extraction/appariement.
 SFM_MASKS="off"
+# Masques pour l'entraînement : on = pixels masqués exclus de la perte (ou appris comme vides).
 TRAIN_MASKS="off"
 # Masque commun optionnel : 0 = masqué, toute valeur non nulle = gardé.
 # Appliqué au SfM et à l'entraînement, même sans segmentation.
@@ -18,10 +20,13 @@ TRAIN_MASKS_SPIRULA_MODEL=""
 # IGNORE : pixels exclus de la perte (ex. person,car). EMPTY : appris comme espace vide (ex. sky,clouds).
 # Un label ne peut pas être dans les deux groupes. Spirula : masques 0/128/255 (255 garder, 128 vide, 0 ignorer).
 TRAIN_MASKS_IGNORE_LABELS=""
+# Actif uniquement si TRAIN_MASKS=on. Labels SAM (liste séparée par des virgules) appris comme espace vide, ex. sky,clouds.
 TRAIN_MASKS_EMPTY_LABELS="sky"
 # Nécessite TRAIN_MASKS=on. Vide : désactivé. 0 ou 255 : les pixels de bord de chaque image
 # ayant cette valeur de gris sont exclus de la perte (ignore), comme MASKS_IMAGE.
+# Même règle que TRAIN_MASKS_EDGE_VALUE, appliquée aux masques du SfM. Actif uniquement si SFM_MASKS=on.
 SFM_MASKS_EDGE_VALUE=""
+# Actif uniquement si TRAIN_MASKS=on. Valeur de gris des pixels de bord à exclure de la perte.
 TRAIN_MASKS_EDGE_VALUE=""
 TRAIN_MASKS_CONFIDENCE="0.5"     # [0,1]. Actif uniquement si TRAIN_MASKS=on.
 TRAIN_MASKS_DILATE="0.002"      # auto ou [0,0.1[, fraction de la diagonale. Actif uniquement si TRAIN_MASKS=on.

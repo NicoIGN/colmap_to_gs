@@ -92,6 +92,9 @@ def load_params(path):
                 block = []
                 continue
             text = stripped.lstrip("#").strip()
+            if re.fullmatch(r"=+", text):
+                block = []  # le titre de section qui précède n'appartient pas au paramètre suivant
+                continue
             if text and not re.match(r"^(=+|-{3,}.*)$", text):
                 block.append(text)
             continue
@@ -151,10 +154,10 @@ def phases_of(key):
         return ["train"]
     if key.startswith("SPLIT_"):
         return ["split"]
-    if key in {"EXPORT_SPLAT_NAME", "EXPORT_MERGE_STRENGTH"}:
-        return ["export"]
-    if key.startswith("POSTPROCESS_"):
+    if key.startswith(("EXPORT_FILTER_", "EXPORT_SHAPE_", "EXPORT_CLEANER")):
         return ["postprocess"]
+    if key.startswith("EXPORT_"):
+        return ["export"]
     if key.startswith("SLURM_"):
         return ["slurm"]
     return ["commun"]
@@ -215,7 +218,8 @@ def show_param(param):
     print(f"  Backends  : {', '.join(backends_of(param.key))}")
     print(f"  Défaut    : {param.default_text()}")
     print(f"  Condition : {condition or 'aucune (toujours actif)'}")
-    print(f"  Intervalle: {', '.join(intervals) if intervals else 'aucun intervalle explicite'}")
+    if intervals:
+        print(f"  Intervalle: {', '.join(intervals)}")
     print("  Rôle et valeurs :")
     for line in explanation.split(". "):
         print(f"    {line.rstrip('.')}.")
