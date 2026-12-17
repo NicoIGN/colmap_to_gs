@@ -242,6 +242,7 @@ class GridConfigTest(unittest.TestCase):
 
         result, root = self.run_grid(
             "images", self.merge_config()
+            + 'GRID_BBOX="651000,6861000,651200,6861100"\n'
             + 'SLURM_PARTITION=test\nPATH="$(dirname -- "${BASH_SOURCE[0]}"):$PATH"\n',
             "--merge-only", "--slurm", "--tile", "tile_000_000", "--tile", "tile_000_001", prepare=prepare,
         )
