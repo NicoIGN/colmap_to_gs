@@ -168,6 +168,25 @@ validate_sfm_spirula_config() {
   config_choice SFM_SP_PRESET "$SFM_SP_PRESET" 'video|individual|panoramax'
 }
 
+# SFM_COLMAP_DIR : modèle COLMAP réutilisé à la place du SfM.
+validate_sfm_colmap_dir_config() {
+  [[ -n "${SFM_COLMAP_DIR:-}" ]] || return 0
+  local name
+  if [[ "$SFM_COLMAP_DIR" != /* || ! -d "$SFM_COLMAP_DIR" ]]; then
+    config_error "SFM_COLMAP_DIR doit être un dossier existant, chemin absolu : $SFM_COLMAP_DIR"
+    return 0
+  fi
+  for name in cameras images points3D; do
+    [[ -s "$SFM_COLMAP_DIR/$name.bin" ]] ||
+      config_error "SFM_COLMAP_DIR : $name.bin absent ou vide dans $SFM_COLMAP_DIR (indiquer le dossier d'un seul modèle, par exemple <splats>/colmap/<nom>)."
+  done
+  [[ "${SFM_MVS_DENSIFY:-false}" != true ]] ||
+    config_error "SFM_COLMAP_DIR est incompatible avec SFM_MVS_DENSIFY=true : le SfM n'est pas recalculé."
+  if [[ "${SFM_METHOD:-}" == hloc && "${HLOC_CAMERA_MODEL:-}" == EQUIRECTANGULAR ]]; then
+    config_error "SFM_COLMAP_DIR n'est pas compatible avec la projection 360 (SFM_METHOD=hloc, HLOC_CAMERA_MODEL=EQUIRECTANGULAR)."
+  fi
+}
+
 validate_merge_config() {
   local name
   for name in SPLIT_OVERLAP_MAX_FRACTION EXPORT_MERGE_STRENGTH; do

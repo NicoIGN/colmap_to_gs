@@ -211,7 +211,7 @@ def _comparable_setting(key, value):
     return value
 
 
-PATH_SETTINGS = frozenset({"SFM_IMAGES_DIR", "SFM_SP_POSITIONS"})
+PATH_SETTINGS = frozenset({"SFM_IMAGES_DIR", "SFM_SP_POSITIONS", "SFM_COLMAP_DIR"})
 
 
 def _portable_value(value):

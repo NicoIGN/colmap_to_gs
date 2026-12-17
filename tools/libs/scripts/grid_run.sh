@@ -88,6 +88,7 @@ grid_run() {
     *) die "Source GRID inconnue : $grid_source" ;;
   esac
   [[ -n "${GRID_BBOX:-}" ]] || die "GRID_BBOX est requis (xmin,ymin,xmax,ymax)."
+  [[ -z "${SFM_COLMAP_DIR:-}" ]] || die "SFM_COLMAP_DIR n'est pas disponible en mode --grid."
   GEOREF_CRS="$(normalize_crs "$GEOREF_CRS")" || die "GEOREF_CRS doit être un code EPSG (ex. EPSG:2154)."
   [[ -n "${OUTPUT_DIR:-}" ]] || die "OUTPUT_DIR est requis."
   if [[ "$slurm" == true ]]; then

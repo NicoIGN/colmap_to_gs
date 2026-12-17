@@ -224,8 +224,28 @@ select_models_for_blocks() {
   exit 0
 }
 
+# SFM_COLMAP_DIR : saute tout le SfM ; images sélectionnées et masques d'entraînement restent produits.
+import_colmap_model() {
+  set_stage "import du modèle COLMAP (SFM_COLMAP_DIR)"
+  "$PYTHON_BIN" "$repo_root/tools/prepare/prepare_images.py"
+  rm -f -- "$OUTPUT_DIR/.prepare_done"
+  if [[ "${TRAIN_MASKS:-off}" == on || -n "${MASKS_IMAGE:-}" ]]; then
+    set_stage "masques d'entraînement"
+    "$PYTHON_BIN" "$repo_root/tools/masks/masks.py"
+  fi
+  "$PYTHON_BIN" "$repo_root/tools/sfm/reuse_colmap.py" --source "$SFM_COLMAP_DIR" --output-dir "$OUTPUT_DIR"
+  if [[ "$(georef_resolved_mode)" == reuse ]]; then
+    echo "[sfm-colmap] Modèle géoréférencé (gauge.txt) : géoréférencement sauté."
+  elif [[ "$(georef_resolved_mode)" == none ]]; then
+    echo "[sfm-colmap] Modèle sans gauge et aucun GEOREF_* configuré : repère local conservé."
+  fi
+}
+
 prepare() {
-  if [[ "${PIPELINE_MODEL_WORKSPACE:-false}" != true ]]; then
+  if [[ -n "${SFM_COLMAP_DIR:-}" ]]; then
+    [[ "${PIPELINE_MODEL_WORKSPACE:-false}" != true ]] || die "SFM_COLMAP_DIR incompatible avec les sous-workspaces de modèles."
+    import_colmap_model
+  elif [[ "${PIPELINE_MODEL_WORKSPACE:-false}" != true ]]; then
     set_stage "production COLMAP"
     bash "$repo_root/tools/sfm/run_standard_images.sh" "$config" --images "$SFM_IMAGES_DIR"
     select_models_for_blocks
@@ -282,6 +302,7 @@ elif [[ "$phase" == georef ]]; then
   # Refait uniquement le géoréférencement sur le SfM existant, sans filtrage, découpage ni entraînement.
   set_stage "vérification des entrées du géoréférencement"
   "$PYTHON_BIN" "$repo_root/tools/prepare/prepare_images.py" --check --phase georef
+  [[ "$(georef_resolved_mode)" != reuse ]] || die "Modèle SFM_COLMAP_DIR déjà géoréférencé (gauge.txt) : rien à refaire."
   [[ "$(georef_resolved_mode)" != none ]] || die "Aucun géoréférencement configuré (GEOREF_MODE)."
   if [[ -d "$sfm/sparse/1" && "${PIPELINE_MODEL_WORKSPACE:-false}" != true ]]; then
     [[ -f "$sfm/representative_models.json" ]] || die "Modèles non sélectionnés : lancer d'abord --phase prepare."

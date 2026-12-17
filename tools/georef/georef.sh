@@ -9,7 +9,10 @@
 # Sortie commune : $OUTPUT_DIR/georef/0.
 
 georef_resolved_mode() {
-  if [[ -n "$GEOREF_GPX_FILE" ]]; then
+  # SFM_COLMAP_DIR avec gauge métrique : modèle déjà géoréférencé, importé par tools/sfm/reuse_colmap.py.
+  if [[ -f "$OUTPUT_DIR/.georef_reused" ]]; then
+    echo reuse
+  elif [[ -n "$GEOREF_GPX_FILE" ]]; then
     echo gpx
   elif [[ -n "$SFM_SP_POSITIONS" && -f "$SFM_SP_POSITIONS" ]]; then
     echo positions

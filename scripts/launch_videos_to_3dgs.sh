@@ -58,6 +58,7 @@ command -v scancel >/dev/null || { echo "[ERREUR] scancel introuvable." >&2; exi
 mkdir -p "$frames_dir"
 source "$repo_root/tools/libs/common.sh"
 load_config "$config" "$frames_dir"
+[[ -z "${SFM_COLMAP_DIR:-}" ]] || { echo "[ERREUR] SFM_COLMAP_DIR n'est pas disponible pour le pipeline vidéos." >&2; exit 1; }
 mkdir -p "$OUTPUT_DIR/logs"
 source "$repo_root/tools/libs/scripts/pipeline_slurm.sh"
 PIPELINE_SUBMITTED_JOBS=()

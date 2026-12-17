@@ -166,6 +166,10 @@ def policies():
             edge = edge_value(prefix)
             if edge is not None:
                 fixed["edge_value"] = edge
+        # SFM_COLMAP_DIR remplace le SfM : aucun masque SfM n'est utile.
+        if prefix == "SFM_MASKS" and os.environ.get("SFM_COLMAP_DIR"):
+            result[prefix] = None
+            continue
         if os.environ.get(prefix, "off") != "on":
             result[prefix] = fixed or None
             continue

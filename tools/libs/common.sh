@@ -94,6 +94,11 @@ load_config() {
   TRAIN_MASKS_IGNORE_LABELS="${TRAIN_MASKS_IGNORE_LABELS-}"
   TRAIN_MASKS_EMPTY_LABELS="${TRAIN_MASKS_EMPTY_LABELS-sky}"
   inherit_sfm_masks_config
+  if [[ -n "${SFM_COLMAP_DIR:-}" ]]; then
+    [[ "${SFM_MASKS:-off}" != on ]] ||
+      echo "[AVERTISSEMENT] SFM_COLMAP_DIR : SFM_MASKS ignoré, le SfM n'est pas recalculé." >&2
+    SFM_MASKS=off
+  fi
   EXPORT_SPLAT_NAME="${EXPORT_SPLAT_NAME:-scene.splat}"
   set +a
   [[ "$SFM_IMAGES_DIR" == /* && -d "$SFM_IMAGES_DIR" ]] ||
@@ -107,6 +112,7 @@ load_config() {
 
   reject_legacy_config || exit 1
   validate_bbox_config
+  validate_sfm_colmap_dir_config
   validate_sfm_geometry_config
   validate_spirula_photometric_config "$TRAIN_BACKEND" "$SFM_METHOD"
   for name in SFM_MAX_IMAGE_SIZE SFM_ALIKED_MAX_FEATURES NUM_CPUS \

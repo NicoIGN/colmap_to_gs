@@ -6,6 +6,32 @@
 # hloc : SfM complet via Hierarchical-Localization + pycolmap (voir HLOC_*).
 SFM_METHOD="spirula"
 
+# ============================================================================
+# Réutilisation d'un modèle COLMAP existant (saute tout le SfM)
+# ============================================================================
+# Vide (défaut) : le SfM est calculé normalement.
+# Renseigné : dossier d'un modèle COLMAP déjà calculé (chemin absolu), contenant directement
+# cameras.bin, images.bin et points3D.bin (gauge.txt facultatif). Typiquement le dossier
+# <splats>/colmap/<nom du splat>/ écrit à la fin d'un run précédent (même après
+# PIPELINE_CLEANUP_ON_SUCCESS=true).
+#
+# ATTENTION : quand SFM_COLMAP_DIR est renseigné, le pipeline SAUTE ces étapes :
+#   - production COLMAP/SfM (SFM_METHOD et tous les SFM_SP_*, SFM_COLMAP_*, HLOC_* sont sans effet),
+#   - masques SfM (SFM_MASKS et SFM_MASKS_* sont ignorés),
+#   - sélection des modèles partiels et densification MVS (SFM_MVS_DENSIFY=true est refusé),
+#   - géoréférencement SI le modèle contient un gauge.txt métrique (repère déjà géoréférencé).
+# Il exécute ensuite normalement : sélection des images, masques d'entraînement (si TRAIN_MASKS,
+# MASKS_IMAGE ou TRAIN_MASKS_EDGE_VALUE le demandent), géoréférencement (seulement si le modèle n'a pas de
+# gauge.txt métrique et si GEOREF_* est configuré), filtrage de densité, découpage en blocs (SPLIT_*),
+# entraînement, fusion et export.
+#
+# Contrôles avant tout calcul : les trois fichiers .bin sont valides, et chaque image du modèle existe dans
+# SFM_IMAGES_DIR (mêmes noms relatifs que lors du calcul d'origine). Le contenu de SFM_COLMAP_DIR est mémorisé
+# dans OUTPUT_DIR : le changer exige un nouvel OUTPUT_DIR.
+# Refusé en mode --grid, pour Panoramax et pour les vidéos. Pour un dossier multi-blocs (block_NNN),
+# indiquer un bloc précis.
+SFM_COLMAP_DIR=""
+
 # --- SFM_METHOD=hloc uniquement ---
 # Extraction de points : superpoint_aachen | superpoint_max | superpoint_inloc | r2d2 |
 # d2net-ss | sift | sosnet | disk | dir | netvlad | openibl | cosplace (globaux, non utilisables ici).

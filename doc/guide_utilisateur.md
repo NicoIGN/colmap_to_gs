@@ -226,6 +226,7 @@ Définition et valeurs par défaut des paramètres : `bash scripts/helper.sh <PA
 - `GEOREF_CRS` : CRS commun, défini avec `BBOX` ci-dessus (`EPSG:2154` par défaut). Il exprime aussi l'origine projetée du rapport.
 
 **Masques**
+- `SFM_COLMAP_DIR` : vide (défaut) ; dossier d'un modèle COLMAP existant (`cameras.bin`, `images.bin`, `points3D.bin`, `gauge.txt` facultatif, par ex. `<splats>/colmap/<nom>/`). **Saute tout le SfM** (calcul, masques SfM, MVS) et le géoréférencement si `gauge.txt` est métrique ; sinon le géoréférencement `GEOREF_*` est exécuté. Les masques d'entraînement, le découpage, l'entraînement et l'export suivent la configuration. Les images doivent être celles du calcul d'origine. Changer le modèle exige un nouvel `OUTPUT_DIR`. Refusé en `--grid`, Panoramax, vidéos et avec `SFM_MVS_DENSIFY=true`.
 - `SFM_MASKS` et `TRAIN_MASKS` : `on` ou `off`, pour le SfM et l'entraînement.
 - `TRAIN_MASKS_BACKEND` : `spirula` ou `segmentation` (modèle local).
 - `TRAIN_MASKS_SPIRULA_MODEL` : chemin du modèle SAM Spirula (`.ggml`).

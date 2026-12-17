@@ -6,6 +6,7 @@ validate_config() {
   local config_errors=0 name value train_backend="${TRAIN_BACKEND:-spirula}"
   config_choice PIPELINE_CLEANUP_ON_SUCCESS "${PIPELINE_CLEANUP_ON_SUCCESS:?}" 'true|false'
   reject_legacy_config || return 1
+  [[ -z "${SFM_COLMAP_DIR:-}" ]] || config_error "SFM_COLMAP_DIR n'est pas disponible pour Panoramax."
   config_choice SFM_METHOD "${SFM_METHOD:?}" 'spirula|hloc'
   if [[ "${SFM_METHOD:?}" == hloc ]]; then
     [[ "${HLOC_CAMERA_MODEL:?}" == EQUIRECTANGULAR && "${PANORAMAX_PICTURE_TYPE:?}" == 360 ]] ||
