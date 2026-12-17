@@ -1762,6 +1762,7 @@ function navigationIsActive() {
     navigation.heldButtons.size > 0 ||
     navigation.pressedKeys.size > 0 ||
     isPrincipalOrbitActive() ||
+    navigation?.isAutoOrbit?.() ||
     sceneTools.isAutoEnabled() ||
     sceneTools.isFollowEnabled()
   );
@@ -2316,11 +2317,16 @@ async function initialize() {
           signature: cameraCaptureSignature(),
           continuous:
             isPrincipalOrbitActive() ||
+            navigation?.isAutoOrbit?.() ||
             sceneTools.isAutoEnabled(),
-          realtime: sceneTools.isAutoEnabled(),
+          realtime: sceneTools.isAutoEnabled() || Boolean(navigation?.isAutoOrbit?.()),
           cameraQuaternion: camera.quaternion,
           cameraPosition: camera.position,
         });
+    });
+
+    $("autoOrbitEnabled").addEventListener("change", (event) => {
+      navigation.setAutoOrbit(event.target.checked);
     });
 
     app.start();
