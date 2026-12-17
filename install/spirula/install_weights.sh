@@ -79,7 +79,7 @@ for id in "${all_ids[@]}"; do
     continue
   fi
   file=""
-  for found in "$models_dir/$id".*; do [[ -e "$found" && "$found" != *.part ]] && file="$found"; done
+  for found in "$models_dir/$id".*; do [[ -e "$found" && "$found" != *.part* ]] && file="$found"; done
   if [[ -z "$file" ]]; then
     read -r extension url sha <<< "$(weights_spec "$id")"
     file="$models_dir/$id.$extension"
