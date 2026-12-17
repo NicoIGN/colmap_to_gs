@@ -39,13 +39,13 @@ Depuis n'importe quel dossier :
 bash /chemin/vers/colmap_to_gs/install/spirula/install_spirula.sh
 ```
 
-Poids optionnels (géométrie `TRAIN_SP_GEOMETRY=true`, matching LoMa) : Spirula exige d'enregistrer le fichier de poids, par compte et par `HOME`. L'installateur appelle `install/spirula/install_weights.sh`, sans paramètre : il télécharge tous les poids gérés (SHA-256 vérifié, plusieurs Go) dans `<spirula-studio>/models/`, à côté du modèle SAM3, sous le nom `<modèle>.<extension>`, puis les enregistre avec `spirula weights set`. Un fichier déjà présent n'est pas retéléchargé. Il est utilisable seul, par exemple pour un autre compte :
+Poids optionnels (géométrie `TRAIN_SP_GEOMETRY=true`, matching LoMa) : Spirula exige d'enregistrer le fichier de poids, par compte et par `HOME`. L'installateur appelle `install/spirula/install_weights.sh`, sans paramètre : il télécharge les poids retenus (SHA-256 vérifié) dans `<spirula-studio>/models/`, à côté du modèle SAM3, sous le nom `<modèle>.<extension>`, puis les enregistre avec `spirula weights set`. Un fichier déjà présent n'est pas retéléchargé. Il est utilisable seul, par exemple pour un autre compte :
 
 ```bash
 bash install/spirula/install_weights.sh
 ```
 
-Poids installés : `moge2-vits|vitb|vitl`, `metric3d-vit-small|large`, `loma-dad`, `loma-dedode-b|g`, `loma-b128|b|r|l|g`. ALIKED, SAM 2.1 et Marigold utilisent le téléchargement intégré de Spirula. Il revient à l'utilisateur de vérifier que la licence d'un fichier autorise son usage.
+Poids installés : `moge2-vits|vitb|vitl`. Metric3D et LoMa (`loma-dad`, `loma-dedode-b|g`, `loma-b128|b|r|l|g`) sont connus du script mais commentés dans `all_ids` : décommenter une ligne pour les reprendre. ALIKED, SAM 2.1 et Marigold utilisent le téléchargement intégré de Spirula. Il revient à l'utilisateur de vérifier que la licence d'un fichier autorise son usage.
 
 Version compilée : `SPIRULA_GIT_TAG` (défaut `v2026.12.15`). Une branche ou un tag est accepté :
 

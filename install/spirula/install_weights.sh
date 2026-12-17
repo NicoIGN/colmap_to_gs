@@ -3,8 +3,8 @@
 # Spirula exige cet enregistrement par compte et par HOME. Fichiers placés à côté du modèle SAM3 :
 # <spirula-studio>/models/<modèle>.<extension>. Un fichier déjà présent n'est pas retéléchargé.
 #
-# Poids installés : moge2-vits, moge2-vitb, moge2-vitl, metric3d-vit-small, metric3d-vit-large (géométrie),
-#   loma-dad, loma-dedode-b, loma-dedode-g, loma-b128, loma-b, loma-r, loma-l, loma-g (matching LoMa).
+# Poids installés : moge2-vits, moge2-vitb, moge2-vitl (géométrie). Metric3D et LoMa (detector, descripteurs, matchers)
+# sont connus du script mais commentés dans all_ids : décommenter pour les reprendre.
 # Les autres modèles (ALIKED, SAM 2.1, Marigold...) utilisent le téléchargement intégré de Spirula.
 #
 # Usage : bash install/spirula/install_weights.sh
@@ -39,8 +39,23 @@ weights_spec() {
     *) return 1 ;;
   esac
 }
-all_ids=(moge2-vits moge2-vitb moge2-vitl metric3d-vit-small metric3d-vit-large
-         loma-dad loma-dedode-b loma-dedode-g loma-b128 loma-b loma-r loma-l loma-g)
+# Poids installés. Décommenter une ligne pour reprendre un modèle (sa source reste dans weights_spec).
+# Un matcher LoMa exige aussi loma-dad, plus loma-dedode-b (pour loma-b128) ou loma-dedode-g (pour les autres).
+all_ids=(
+  moge2-vits
+  moge2-vitb
+  moge2-vitl
+  # metric3d-vit-small
+  # metric3d-vit-large
+  # loma-dad
+  # loma-dedode-b
+  # loma-dedode-g
+  # loma-b128
+  # loma-b
+  # loma-r
+  # loma-l
+  # loma-g
+)
 
 sha256_of() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}'; else shasum -a 256 "$1" | awk '{print $1}'; fi
