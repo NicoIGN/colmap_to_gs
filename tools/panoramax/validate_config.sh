@@ -54,7 +54,7 @@ validate_config() {
   config_positive_integer SFM_MAX_IMAGE_SIZE "${SFM_MAX_IMAGE_SIZE:?}"
   config_positive_integer SFM_ALIKED_MAX_FEATURES "${SFM_ALIKED_MAX_FEATURES:?}"
   config_choice SFM_CAMERA_MODEL "${SFM_CAMERA_MODEL:?}" \
-    'opencv|pinhole|opencv-fisheye|equirectangular'
+    'opencv|pinhole|simple-pinhole|radial|full-opencv|opencv-fisheye|thin-prism-fisheye|equirectangular'
   if [[ "${SFM_CAMERA_MODEL:?}" == equirectangular && "$train_backend" != spirula && "${SFM_METHOD:?}" != hloc ]]; then
     config_error "SFM_CAMERA_MODEL=equirectangular exige TRAIN_BACKEND=spirula."
   fi

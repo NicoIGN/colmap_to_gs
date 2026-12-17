@@ -67,7 +67,8 @@ SFM_NS_PROCESS_DATA_BIN="ns-process-data"
 # (Spirula ou COLMAP direct). Les options spécifiques sont dans les groupes
 # SFM_SP_*, SFM_COLMAP_* et SFM_NS_*.
 SFM_MAX_IMAGE_SIZE="4096"
-# Valeurs : opencv | pinhole | simple_pinhole | opencv_fisheye (nerfstudio) ; equirectangular pour Spirula (panoramas 360°).
+# Valeurs nerfstudio : opencv | pinhole | simple_pinhole | opencv_fisheye (underscores).
+# Valeurs Spirula : opencv | pinhole | simple-pinhole | radial | full-opencv | opencv-fisheye | thin-prism-fisheye | equirectangular (tirets ; 360°).
 SFM_CAMERA_MODEL="opencv"
 # Spirula : focale initiale en pixels (nombre > 0). Vide = estimée par Spirula.
 # Sans effet avec equirectangular ; renseignée par panoramax_to_3dgs.sh depuis le champ de vue STAC.

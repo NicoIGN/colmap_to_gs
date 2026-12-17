@@ -42,6 +42,16 @@ class ValidateConfigTest(unittest.TestCase):
         result, _ = self.execute("validate_config.sh", extra, "slurm")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_spirula_camera_models_are_accepted_and_unknown_is_rejected(self):
+        base = ('SFM_MASKS=off\nTRAIN_MASKS=off\nTRAIN_BACKEND=spirula\n'
+                'SFM_METHOD=spirula\n')
+        for model in ("full-opencv", "opencv-fisheye", "thin-prism-fisheye"):
+            result, _ = self.execute("validate_config.sh", base + f'SFM_CAMERA_MODEL={model}\n', "slurm")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        result, _ = self.execute("validate_config.sh", base + 'SFM_CAMERA_MODEL=fisheye\n', "slurm")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("SFM_CAMERA_MODEL", result.stderr)
+
     def test_hloc_360_requires_projection_and_disallows_spirula_pair_filter(self):
         extra = ('SFM_METHOD=hloc\nPANORAMAX_PICTURE_TYPE=360\n'
                  'HLOC_CAMERA_MODEL=EQUIRECTANGULAR\nTRAIN_BACKEND=nerfstudio\n')

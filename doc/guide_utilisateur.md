@@ -218,7 +218,7 @@ Définition et valeurs par défaut des paramètres : `bash scripts/helper.sh <PA
 - `SFM_ALIKED_MAX_FEATURES` : nombre maximal de points par image (`8192` par défaut).
 - `SFM_SP_QUALITY` : préréglage Spirula, de `low` à `extreme` (`high` par défaut).
 - `SFM_CAMERA_MODE` : partage des intrinsèques, `folder` (défaut), `single` ou `image`.
-- `SFM_CAMERA_MODEL` : force le modèle de caméra (sinon détecté : `equirectangular` pour le 360°, `opencv` sinon).
+- `SFM_CAMERA_MODEL` : force le modèle de caméra (sinon détecté : `equirectangular` pour le 360°, `opencv` sinon). Spirula accepte `opencv`, `pinhole`, `simple-pinhole`, `radial`, `full-opencv`, `opencv-fisheye`, `thin-prism-fisheye` et `equirectangular` ; nerfstudio seulement `opencv`, `pinhole`, `simple_pinhole` et `opencv_fisheye`.
 - `SFM_CAMERA_SPLIT` : `true` relance le SfM avec une caméra par modèle si Spirula en détecte plusieurs.
 - `SFM_SP_PAIR_MAX_DISTANCE` : distance GPS maximale entre paires d'images, en mètres (vide = désactivé).
 - `SFM_SP_POSITIONS` : fichier de positions en mètres, qui remplace les GPS EXIF pour le SfM et sert ensuite de source au géoréférencement (mode `positions`, quel que soit le backend).
