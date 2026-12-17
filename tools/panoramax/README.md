@@ -19,13 +19,13 @@ Téléchargement Panoramax → préparation des images
         ↓
 [masques SfM optionnels] → [filtre optionnel des paires GPS]
         ↓
-SfM géoréférencé par EXIF → découpage COLMAP
+Sélection STAC + positions GPS → pipeline commun `images_to_3dgs.sh` (SfM, georef positions align/20 m, découpage)
         ↓
 Entraînement Spirula par bloc → recadrage bbox des blocs
         ↓
 Fusion voxelisée → filtre contextuel (diagnostic par défaut)
         ↓
-.splat + références .georef/
+.splat + <nom>.georef.json + <nom>.panoramax/
 ```
 
 Les splats alignés des blocs sont fusionnés en un unique fichier final. La
@@ -167,8 +167,7 @@ complètes, seul le plan horizontal est ancré : l'altitude locale est arbitrair
 et la verticale suppose les panoramas redressés. Contrôler les résidus dans
 `georef_stats.json` et vérifier visuellement ; les altitudes GPS brutes ne sont
 pas corrigées du géoïde. Les masques générés sont appliqués aux vues projetées.
-Le filtre `SFM_SP_PAIR_MAX_DISTANCE`, MVS et LiDAR ne sont pas disponibles dans
-ce mode. Les changements d'images ou de réglages exigent un nouveau workspace.
+MVS et LiDAR ne sont pas disponibles dans ce mode. Les changements d'images ou de réglages exigent un nouveau workspace.
 
 ### Corrections photométriques Spirula
 
@@ -267,9 +266,7 @@ bash tools/panoramax/validate_config.sh /chemin/vers/paris.sh slurm
 
 Les intermédiaires sont rangés sous `OUTPUT_DIR/panoramax/`. Le résultat est
 `OUTPUT_DIR/EXPORT_SPLAT_NAME`; son dossier adjacent `EXPORT_SPLAT_NAME` sans extension suivi
-de `.georef/` contient `georeference.json`, les métadonnées Panoramax, le
-modèle COLMAP métrique, le manifeste de blocs et les transformations
-d'entraînement. Le `.splat` est en coordonnées du repère métrique local de
+de `.panoramax/` contient `request.json`, `summary.json`, `manifest.jsonl`, `selection.json` et les métadonnées Panoramax ; le géoréférencement est dans `<nom>.georef.json` (pipeline commun). Le `.splat` est en coordonnées du repère métrique local de
 Spirula, aligné sur le GPS EXIF ; ce n'est pas un fichier de coordonnées EPSG
 directes. Ces éléments latéraux conservent les références nécessaires pour
 retrouver/interpréter ce repère.
@@ -442,7 +439,7 @@ Le workspace `panoramax/sfm/` conserve `matches.bin` original et
 `matches-gps.bin` filtré. Le marqueur `.gps_filter_done` enregistre la signature
 du filtrage (rayon, appariement, géométrie, empreinte des masques) : un SfM
 identique est réutilisé, tout autre réglage est refusé sur un workspace existant.
-Le marqueur est copié dans le dossier final `.georef/` sous
+Le marqueur est copié dans le dossier final `.panoramax/` sous
 `gps_filter_signature.txt`. Les formats VKMT v2, v3 et v4 sont reconnus ; un format inconnu
 ou tronqué provoque une erreur explicite, sans écraser l'original.
 Si aucune paire ne subsiste, la reconstruction ne démarre pas.
@@ -469,7 +466,7 @@ les dépendances et le suivi des jobs.
 bash scripts/launch_panoramax_to_3dgs.sh /chemin/partage/config.sh
 ```
 
-- Sorties : le `.splat` fusionné et son dossier `.georef/` restent dans `OUTPUT_DIR`.
+- Sorties : le `.splat` fusionné et son dossier `.panoramax/` restent dans `OUTPUT_DIR`.
 
 #### Récupération après SIGSEGV
 

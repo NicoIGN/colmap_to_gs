@@ -50,6 +50,8 @@ if [[ -n "${SFM_SP_PAIR_MAX_DISTANCE:-}" ]]; then
   pair_args=(--max-distance "$SFM_SP_PAIR_MAX_DISTANCE"
     --metadata-dir "${SFM_SP_METADATA_DIR:?SFM_SP_METADATA_DIR requis avec SFM_SP_PAIR_MAX_DISTANCE}")
 fi
+focal_args=()
+[[ -z "${SFM_SP_FOCAL:-}" ]] || focal_args=(--focal "$SFM_SP_FOCAL")
 positions_args=()
 if [[ -n "$SFM_SP_POSITIONS" && "${SFM_SP_POSITIONS_MODE:-prior}" == gauge ]]; then
   positions_args=(--metric-positions "$SFM_SP_POSITIONS")
@@ -99,6 +101,6 @@ bash "$repo_root/tools/sfm/spirula/sfm_spirula.sh" \
   ${reuse_features_args[@]+"${reuse_features_args[@]}"} \
   --camera-mode "$SFM_BACKEND_CAMERA_MODE" ${camera_model_args[@]+"${camera_model_args[@]}"} \
   --metric-gps "$metric_gps" ${sensor_args[@]+"${sensor_args[@]}"} \
-  ${positions_args[@]+"${positions_args[@]}"} ${pair_args[@]+"${pair_args[@]}"} \
+  ${positions_args[@]+"${positions_args[@]}"} ${focal_args[@]+"${focal_args[@]}"} ${pair_args[@]+"${pair_args[@]}"} \
   --threads "$NUM_CPUS" ${mask_args[@]+"${mask_args[@]}"} \
   ${exposure_args[@]+"${exposure_args[@]}"}

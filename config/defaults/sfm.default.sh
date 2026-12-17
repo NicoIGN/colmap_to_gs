@@ -44,6 +44,9 @@ LIDAR_PLY=""
 SFM_MAX_IMAGE_SIZE="4096"
 # Valeurs : opencv | pinhole | simple_pinhole | opencv_fisheye (nerfstudio) ; equirectangular pour Spirula (panoramas 360°).
 SFM_CAMERA_MODEL="opencv"
+# Spirula : focale initiale en pixels (nombre > 0). Vide = estimée par Spirula.
+# Sans effet avec equirectangular ; renseignée par panoramax_to_3dgs.sh depuis le champ de vue STAC.
+SFM_SP_FOCAL=""
 # Nombre maximal de points extraits par image (entier > 0), ALIKED.
 SFM_ALIKED_MAX_FEATURES="8192"
 # Seuils géométriques partagés avec COLMAP direct ; le SfM Nerfstudio garde

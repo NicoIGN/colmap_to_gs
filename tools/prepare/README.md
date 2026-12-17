@@ -71,8 +71,7 @@ Pour installer Spirula, consulter [son README](../../install/spirula/README.md).
 Depuis n'importe quel dossier, avec l'environnement Python du projet activé :
 
 ```bash
-DIR=/chemin/vers/panoramax SPLIT_NUM_BLOCKS=4 \
-  bash /chemin/vers/colmap_to_gs/tools/libs/scripts/run_panoramax.sh
+bash $GIT_ROOT/scripts/local/panoramax_to_3dgs.sh config.sh
 ```
 
 - **SfM :** réutilise `DIR/sfm` s'il est complet et si les seuils géométriques

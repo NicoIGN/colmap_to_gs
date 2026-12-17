@@ -1,7 +1,7 @@
 import json
 import os
 from pathlib import Path
-import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,21 +12,20 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "local" / "panoramax_to_3dgs.sh"
 
 
-def write_harness(root, extra_config=""):
-    """Écrit un faux python3, un faux spirula et une config ; renvoie (output, dataset, config, log, execute)."""
+def write_harness(root, extra_config="", selection=None):
+    """Faux python3 et faux bash (qui intercepte images_to_3dgs.sh) ; renvoie (output, config, log, execute)."""
     output = root / "output"
-    dataset = output / "panoramax"
-
+    selection = {"selected": 1, "focal_px": 1234.5, "camera_model": None} if selection is None else selection
     tools = root / "bin"
     tools.mkdir()
     fake_python = tools / "python3"
     fake_python.write_text(
         f"#!{sys.executable}\n"
-        "import json, os, runpy, sys\n"
+        "import json, os, sys\n"
         "args = sys.argv[1:]\n"
-        "if args and args[0] != '-' and not args[0].endswith(('pipeline_report.py', 'pipeline_lock.py')):\n"
+        "if args and args[0] not in ('-', '-c') and not args[0].endswith(('pipeline_report.py', 'pipeline_lock.py')):\n"
         "  with open(os.environ['COMMAND_LOG'], 'a') as log:\n"
-        "    log.write(os.path.basename(args[0]) + '\\n')\n"
+        "    log.write(os.path.basename(args[0]) + ' ' + ' '.join(args[1:]) + '\\n')\n"
         "if args and args[0].endswith('download.py'):\n"
         "  root = args[args.index('--output-dir') + 1]\n"
         "  bbox = [float(x) for x in args[args.index('--bbox') + 1].split(',')]\n"
@@ -35,111 +34,57 @@ def write_harness(root, extra_config=""):
         "  json.dump({'bbox':bbox,'api_url':args[args.index('--api-url')+1],"
         "    'datetime':None,'quality':args[args.index('--quality')+1],"
         "    'image_max':int(args[args.index('--image-max')+1]),"
-        "    'bbox_epsg':int(args[args.index('--crs')+1].split(':')[1]),"
-        "    'bbox_crs':args[args.index('--crs')+1]},"
+        "    'bbox_epsg':int(args[args.index('--crs')+1].split(':')[1])},"
         "    open(os.path.join(root,'request.json'),'w'))\n"
         "  json.dump({'available':1,'selected':1}, open(os.path.join(root,'summary.json'),'w'))\n"
         "  open(os.path.join(root,'images','photo.jpg'),'wb').write(b'jpeg')\n"
         "  json.dump({'download':{}}, open(os.path.join(root,'metadata','photo.json'),'w'))\n"
         "  json.dump({'image':'images/photo.jpg','status':'downloaded'},"
         "    open(os.path.join(root,'manifest.jsonl'),'w'))\n"
-        "elif args and args[0].endswith('sfm_filter_matches_gps.py'):\n"
-        "  import shutil\n"
-        "  shutil.copyfile(args[args.index('--input')+1],args[args.index('--output')+1])\n"
         "elif args and args[0].endswith('prepare_panoramax.py'):\n"
-        "  out=args[args.index('--output-dir')+1]; imgs=args[args.index('--images-dir')+1] if '--images-dir' in args else os.path.join(out,'images'); os.makedirs(imgs,exist_ok=True)\n"
-        "  json.dump({'available':1,'selected':1},open(os.path.join(out,'selection.json'),'w'))\n"
-        "  print('images_dir='+imgs)\n"
-        "elif args and args[0].endswith('/masks.py'):\n"
-        "  root=os.path.join(os.environ['OUTPUT_DIR'],'sfm'); os.makedirs(root,exist_ok=True)\n"
-        "  json.dump({k:v for k,v in os.environ.items() if k.startswith('SFM_MASKS') or k=='MASKS_ACCEPT_LICENSE'},"
-        "    open(os.path.join(root,'mask_env.json'),'w'))\n"
-        "elif args and args[0].endswith('colmap_split_blocks.py'):\n"
-        "  out=args[args.index('--output')+1]; n=int(args[args.index('--num-blocks')+1]); os.makedirs(out,exist_ok=True); blocks=[]\n"
-        "  for i in range(n):\n"
-        "    name=f'block_{i:03d}'; folder=os.path.join(out,name); os.makedirs(folder)\n"
-        "    [open(os.path.join(folder,x),'wb').write(b'colmap') for x in ('cameras.bin','points3D.bin')]\n"
-        "    open(os.path.join(folder,'images.bin'),'wb').write((3+i).to_bytes(8,'little'))\n"
-        "    blocks.append({'block_id':i})\n"
-        "  json.dump({'blocks':blocks},open(os.path.join(out,'manifest.json'),'w'))\n"
-        "elif args and args[0].endswith('export_ply.py'):\n"
-        "  assert args[args.index('--filter-mode')+1]=='apply'\n"
-        "  out=args[args.index('--output')+1]; os.makedirs(os.path.dirname(out),exist_ok=True); open(out,'wb').write(b'splat')\n"
-        "elif args and args[0].endswith('merge_splats.py'):\n"
-        "  out=args[args.index('--output')+1]; open(out,'wb').write(b'merged-splat')\n"
-        "elif args and args[0].endswith('filter_sparse_density.py'):\n"
-        "  import pathlib, shutil\n"
-        "  if '--version' in args: print(1)\n"
-        "  else:\n"
-        "    src=pathlib.Path(args[args.index('--input')+1]); clean=pathlib.Path(args[args.index('--output')+1]+'_clean'); clean.mkdir(parents=True)\n"
-        "    for n in ('cameras.bin','images.bin','points3D.bin'): shutil.copyfile(src/n, clean/n)\n"
-        "    (clean/'density_report.json').write_text('{}')\n"
-        "elif args and args[0].endswith('resume.py'):\n"
-        "  pass\n"
+        "  out=args[args.index('--output-dir')+1]; imgs=args[args.index('--images-dir')+1]\n"
+        "  os.makedirs(imgs,exist_ok=True); open(os.path.join(imgs,'photo.jpg'),'wb').write(b'jpeg')\n"
+        f"  json.dump({selection!r},open(os.path.join(out,'selection.json'),'w'))\n"
+        "elif args and args[0].endswith('gps_positions_file.py'):\n"
+        "  open(args[args.index('--output')+1],'w').write('photo.jpg 0 0 0\\n')\n"
         "else:\n"
         "  os.execv(sys.executable,[sys.executable,*args])\n"
     )
     fake_python.chmod(0o755)
-    spirula = tools / "spirula"
-    spirula.write_text(
-        f"#!{sys.executable}\n"
-        "import json, os, sys\n"
-        "args=sys.argv[1:]\n"
-        "if args[0]=='train':\n"
-        "  get=lambda k: args[args.index(k)+1]\n"
-        "  assert get('--cap-max') in ('600','800'), args\n"
-        "  assert get('--quality')=='high', args\n"
-        "  assert get('--distraction-robustness')=='mild', args\n"
-        "  assert get('--num-iterations')=='3', args\n"
-        "  assert (get('--growth-factor'),get('--refine-stop-iter'),get('--refine-stop-num-iter'),get('--floater-suppression'))==('1.03','2','1','mild'), args\n"
-        "  root=args[args.index('--output-dir-prefix')+1]; name=args[args.index('--output-dir-name')+1]; n=int(args[args.index('--num-iterations')+1]); chkpt=os.path.join(root,name); os.makedirs(chkpt,exist_ok=True)\n"
-        "  open(os.path.join(chkpt,f'chkpt_step-{n:09d}.ply'),'wb').write(b'ply')\n"
-        "  json.dump({'format':'spirula-scene-transform','version':1,'train_from_world':{'matrix_4x4':[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]]}},open(os.path.join(chkpt,'scene_transform.json'),'w'))\n"
-        "elif args[0]=='sfm':\n"
-        "  stage=args[1]; out=args[args.index('--output')+1]\n"
-        "  with open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[0])),'sfm-args.jsonl'),'a') as f: f.write(json.dumps(args)+'\\n')\n"
-        "  if stage=='extract': os.makedirs(out,exist_ok=True)\n"
-        "  elif stage=='match': open(out,'wb').write(b'matches')\n"
-        "  elif stage=='map':\n"
-        "    sparse=os.path.join(out,'0'); os.makedirs(sparse,exist_ok=True)\n"
-        "    [open(os.path.join(sparse,n),'wb').write(b'colmap') for n in ('cameras.bin','images.bin','points3D.bin')]\n"
+    real_bash = shutil.which("bash")
+    fake_bash = tools / "bash"
+    fake_bash.write_text(
+        f"#!{real_bash}\n"
+        'if [[ "${1:-}" == */images_to_3dgs.sh ]]; then\n'
+        '  printf "images_to_3dgs %s\\n" "${*:2}" >> "$COMMAND_LOG"\n'
+        '  cp "$2" "$(dirname "$COMMAND_LOG")/images_config.sh"\n'
+        '  exit "${CHILD_STATUS:-0}"\n'
+        "fi\n"
+        'exec "' + real_bash + '" "$@"\n'
     )
-    spirula.chmod(0o755)
+    fake_bash.chmod(0o755)
     config = root / "dataset.sh"
     config.write_text(
         f'OUTPUT_DIR="{output}"\n'
         'BBOX="651000,6861000,652000,6862000"\n'
         'GEOREF_CRS="4326"\n'
         'PANORAMAX_API_URL="https://example.test/api"\n'
-        'PANORAMAX_QUALITY="hd"\n'
         'PANORAMAX_IMAGE_MAX="5"\n'
-        f'SPIRULA_BIN="{spirula}"\n'
-        'SPIRULA_DEVICE="0"\n'
         f'PYTHON_BIN="{fake_python}"\n'
-        'SPLIT_NUM_BLOCKS="2"\nTRAIN_NUM_ITER="3"\nTRAIN_SP_CAP_MAX="1000"\n'
-        'TRAIN_SP_PRESET="3dgs"\nTRAIN_SP_QUALITY="high"\nTRAIN_SP_DISTRACTION_ROBUSTNESS="mild"\nSFM_MAX_IMAGE_SIZE="1600"\n'
-        'SFM_ALIKED_MAX_FEATURES="2048"\nSFM_SP_PAIRS="prefilter"\n'
-        'SFM_SP_PAIR_MAX_DISTANCE="30"\nSFM_SP_MATCHER="bruteforce"\nNUM_CPUS="6"\n'
-        'SFM_MAX_ERROR="1.5"\nSFM_MIN_INLIERS="40"\nSFM_MIN_TRI_ANGLE="4"\n'
-        'SFM_SP_BA_LOSS="cauchy"\nSFM_SP_BA_LOSS_PARAM="1"\n'
-        'SPLIT_OVERLAP_MAX_FRACTION="0.05"\nTRAIN_CLEAN="false"\n'
-        'EXPORT_SPLAT_NAME="test.splat"\nMERGE_STRENGTH="1.0"\n'
-        'POSTPROCESS_FILTER_MODE="apply"\nPOSTPROCESS_FILTER_SIZE_FACTOR="12"\n'
-        'TRAIN_SP_SPLATS_PER_IMAGE="200"\nTRAIN_SP_GROWTH_FACTOR="1.03"\n'
-        'TRAIN_SP_REFINE_STOP_NUM_ITER="1"\nTRAIN_SP_FLOATER_SUPPRESSION="mild"\n'
+        'SPLIT_NUM_BLOCKS="2"\nTRAIN_NUM_ITER="3"\nTRAIN_SP_CAP_MAX="1000"\nTRAIN_SP_PRESET="3dgs"\n'
+        'EXPORT_SPLAT_NAME="test.splat"\n'
         + extra_config
     )
     log = root / "commands.log"
 
-    def execute(*phase):
+    def execute(*phase, **env):
         return subprocess.run(
             ["bash", str(SCRIPT), str(config), *phase], cwd=root,
-            env=dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}",
-                     COMMAND_LOG=str(log)),
-            capture_output=True, text=True, timeout=30,
+            env=dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}", COMMAND_LOG=str(log), **env),
+            capture_output=True, text=True, timeout=60,
         )
 
-    return output, dataset, config, log, execute
+    return output, config, log, execute
 
 
 class PanoramaxPipelineTest(unittest.TestCase):
@@ -256,154 +201,85 @@ class PanoramaxPipelineTest(unittest.TestCase):
             self.assertTrue((archives[0] / "images" / "old.jpg").is_file())
             self.assertFalse((dataset / "images" / "old.jpg").exists())
 
-    def test_config_drives_download_blocks_merge_and_georef_sidecar(self):
+    def test_phases_go_through_images_pipeline_with_derived_options(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            output, dataset, config, log, execute = write_harness(root)
+            output, _, log, execute = write_harness(root)
+            selected = output / "panoramax_images"
 
-            result = execute("prepare")
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            request_metadata = json.loads((dataset / "request.json").read_text())
-            self.assertEqual(request_metadata["bbox_epsg"], 4326)
-            self.assertEqual(request_metadata["bbox_crs"], "EPSG:4326")
-            self.assertFalse((output / "gs").exists())
-            self.assertFalse((output / "test.splat").exists())
-            sfm_calls = [json.loads(line) for line in (root / "bin/sfm-args.jsonl").read_text().splitlines()]
-            def last_call(stage):
-                return next(call for call in reversed(sfm_calls) if call[1] == stage)
-            extract_args, match_args, map_args = last_call("extract"), last_call("match"), last_call("map")
-            self.assertTrue((dataset.parent / "sfm/.gps_filter_done").read_text().startswith("|30|"))
-            for args, flag, value in ((extract_args, "--max-image-size", "1600"),
-                                      (extract_args, "--aliked-max-features", "2048"),
-                                      (match_args, "--matcher", "bruteforce"),
-                                      (match_args, "--threads", "6"),
-                                      (match_args, "--max-error", "1.5"),
-                                      (match_args, "--min-inliers", "40"),
-                                      (map_args, "--max-error", "1.5"),
-                                      (map_args, "--min-tri-angle", "4"),
-                                      (map_args, "--ba-loss", "cauchy"),
-                                      (map_args, "--ba-loss-param", "1")):
-                self.assertEqual(args[args.index(flag) + 1], value, flag)
-            # The versioned pipeline must forward independent SfM mask settings,
-            # even when training masks are disabled.
-            with config.open("a") as stream:
-                stream.write(
-                    'SFM_MASKS=on\nSFM_MASKS_BACKEND=spirula\n'
-                    'SFM_MASKS_SPIRULA_MODEL=/models/sam3.ggml\n'
-                    'SFM_MASKS_LABELS=sky,car,person\nSFM_MASKS_CONFIDENCE=0.6\n'
-                    'SFM_MASKS_DILATE=0.003\nTRAIN_MASKS=off\nMASKS_ACCEPT_LICENSE=true\n'
-                    'SFM_MASKS_DIR=/external/sfm_masks\n')
-            # Changing SfM masks on an existing workspace is refused: move the mask-free SfM aside first.
-            (dataset.parent / "sfm").rename(dataset.parent / "sfm-without-masks")
-            result = execute("prepare")
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            mask_env = json.loads((dataset.parent / "sfm/mask_env.json").read_text())
-            self.assertEqual(mask_env["SFM_MASKS_LABELS"], "sky,car,person")
-            self.assertEqual(mask_env["SFM_MASKS_BACKEND"], "spirula")
-            self.assertEqual(mask_env["SFM_MASKS_CONFIDENCE"], "0.6")
-            self.assertEqual(mask_env["SFM_MASKS_DILATE"], "0.003")
-            self.assertEqual(mask_env["MASKS_ACCEPT_LICENSE"], "true")
-            self.assertEqual(mask_env["SFM_MASKS_DIR"], "/external/sfm_masks")
-            sfm_calls = [json.loads(line) for line in (root / "bin/sfm-args.jsonl").read_text().splitlines()]
-            extract_args = last_call("extract")
-            self.assertEqual(extract_args[extract_args.index("--masks") + 1],
-                             str(dataset.parent / "feature_masks"))
-            result = execute("train-block", "0")
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertFalse((output / "gs/block_001").exists())
-            result = execute("merge")
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("Splat brut absent", result.stderr)
-            self.assertFalse((output / "test.splat").exists())
-            result = execute("train-block", "1")
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            result = execute("merge")
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            commands = log.read_text().splitlines()
-            self.assertEqual(commands.count("download.py"), 2)
-            # Once per SfM build: the mask-free workspace is rebuilt after masks are enabled.
-            self.assertEqual(commands.count("colmap_split_blocks.py"), 2)
-            self.assertEqual(commands.count("merge_splats.py"), 1)
-            self.assertEqual(commands.count("filter_splats.py"), 0)
-            self.assertFalse((output / "test.unfiltered.splat").exists())
-            self.assertEqual((output / "test.splat").read_bytes(), b"merged-splat")
-            georef = output / "test.georef"
-            self.assertTrue((georef / "georeference.json").is_file())
-            self.assertTrue((georef / "metadata/photo.json").is_file())
-            self.assertTrue((georef / "sparse/images.bin").is_file())
-            self.assertTrue((georef / "blocks_manifest.json").is_file())
-            self.assertTrue((georef / "gps_filter_signature.txt").read_text().startswith("|30|"))
-            self.assertTrue((georef / "scene_transforms/block_001.json").is_file())
-            metadata = json.loads((georef / "georeference.json").read_text())
-            self.assertEqual(metadata["coordinate_frame"], "Spirula SfM metric frame aligned from Panoramax EXIF GPS")
-            self.assertEqual(metadata["source_bbox_crs"], "EPSG:4326")
-            result = execute()
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertFalse((georef / "sparse/0").exists())
-            result = execute("train-block", "2")
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("hors de", result.stderr)
-            before = len(log.read_text().splitlines())
-            result = execute("merge")
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertEqual(log.read_text().splitlines()[before:], [
-                "merge_splats.py", "splat_metadata.py"])
-            for index in range(2):
-                splats = output / f"gs/block_{index:03d}/splats"
-                self.assertEqual((splats / f"block_{index:03d}.splat").read_bytes(),
-                                 b"splat")
-            with config.open("a") as stream:
-                stream.write('SFM_SP_PAIR_MAX_DISTANCE=""\n')
-            result = execute("prepare")
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("Ce SfM a été filtré par GPS", result.stderr)
-            with config.open("a") as stream:
-                stream.write('SFM_SP_PAIR_MAX_DISTANCE="30"\n')
-            (dataset.parent / "sfm").rename(dataset.parent / "sfm-backup")
-            result = execute("prepare")
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("anciens entraînements", result.stderr)
-
-    def test_sparse_density_filter_runs_before_block_split(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            _, dataset, _, log, execute = write_harness(
-                root, 'SFM_FILTER_DENSITY="true"\nSFM_DENSITY_VOTE_FRACTION="0.5"\n'
-                      'SFM_DENSITY_FAR_SUPPORT_RATE="0.5"\n')
             result = execute("prepare")
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             commands = log.read_text().splitlines()
-            self.assertIn("filter_sparse_density.py", commands)
-            self.assertLess(commands.index("filter_sparse_density.py"),
-                            commands.index("colmap_split_blocks.py"))
-            self.assertTrue((dataset.parent / "sfm/sparse_clean/density_report.json").is_file())
+            self.assertEqual([c.split()[0] for c in commands],
+                             ["download.py", "prepare_panoramax.py", "gps_positions_file.py", "images_to_3dgs"])
+            self.assertIn(f"--images {selected} --phase prepare", commands[-1])
+            config = (root / "images_config.sh").read_text()
+            self.assertIn("unset BBOX ${!PANORAMAX_@}", config)
+            self.assertIn(f"SFM_SP_POSITIONS={output / 'panoramax_positions.txt'}", config)
+            self.assertIn("SFM_SP_FOCAL=1234.5", config)
+            self.assertIn(f"SFM_SP_METADATA_DIR={output / 'panoramax/metadata'}", config)
+            self.assertFalse((output / "test.panoramax").exists())
 
-    def test_single_block_export_uses_sparse_clean_directly(self):
+            log.write_text("")
+            result = execute("train-block", "1", "--redo")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual([c.split()[0] for c in log.read_text().splitlines()], ["images_to_3dgs"])
+            self.assertIn("--phase train-block --block 1 --redo", log.read_text())
+
+            log.write_text("")
+            result = execute("merge")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("--phase merge", log.read_text())
+            provenance = output / "test.panoramax"
+            self.assertTrue((provenance / "request.json").is_file())
+            self.assertTrue((provenance / "manifest.jsonl").is_file())
+            self.assertTrue((provenance / "metadata/photo.json").is_file())
+            self.assertTrue((provenance / "selection.json").is_file())
+
+    def test_360_selection_forces_equirectangular_without_focal(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            output, _, _, _, execute = write_harness(
-                root, 'SFM_FILTER_DENSITY=true\nSPLIT_NUM_BLOCKS=1\n',
+            _, _, _, execute = write_harness(
+                root, selection={"selected": 1, "focal_px": None, "camera_model": "equirectangular"})
+            result = execute("prepare")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            config = (root / "images_config.sh").read_text()
+            self.assertIn("SFM_CAMERA_MODEL=equirectangular", config)
+            self.assertNotIn("SFM_SP_FOCAL", config)
+
+    def test_user_positions_replace_stac_positions(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "mine.txt").write_text("photo.jpg 0 0 0\n")
+            _, _, log, execute = write_harness(root, f'SFM_SP_POSITIONS="{root / "mine.txt"}"\n')
+            result = execute("prepare")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertNotIn("gps_positions_file.py", log.read_text())
+            self.assertIn(f"SFM_SP_POSITIONS={root / 'mine.txt'}", (root / "images_config.sh").read_text())
+
+    def test_failed_images_pipeline_status_is_propagated(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            output, _, _, execute = write_harness(root)
+            result = execute("all", CHILD_STATUS="7")
+            self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+            self.assertFalse((output / "test.panoramax").exists())
+
+    def test_generated_config_is_accepted_by_images_pipeline(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            output, _, _, execute = write_harness(root, 'SFM_SP_PAIR_MAX_DISTANCE="30"\n')
+            self.assertEqual(execute("prepare").returncode, 0)
+            result = subprocess.run(
+                ["bash", str(REPO_ROOT / "scripts/local/images_to_3dgs.sh"), str(output / "panoramax_images_config.sh"),
+                 "--images", str(output / "panoramax_images"), "--validate-only"],
+                cwd=root, capture_output=True, text=True, timeout=60,
             )
-            result = execute("all")
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            export = shlex.split((output / "gs/block_000/export_command.sh").read_text())
-            self.assertEqual(export[export.index("--points") + 1],
-                             str(output / "sfm/sparse_clean/points3D.bin"))
-
-    def test_redo_merge_checks_block_exports_before_cleaning_outputs(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            output, _dataset, _config, _log, execute = write_harness(root)
-            output.mkdir(parents=True, exist_ok=True)
-            (output / "test.splat").write_bytes(b"stale")
-            result = execute("merge", "--redo")
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("Splat brut absent", result.stderr)
-            self.assertEqual((output / "test.splat").read_bytes(), b"stale")
 
     def test_redo_rejects_phases_other_than_merge_and_train_block(self):
         with tempfile.TemporaryDirectory() as temporary:
-            _output, _dataset, _config, _log, execute = write_harness(Path(temporary))
+            _output, _config, _log, execute = write_harness(Path(temporary))
             result = execute("prepare", "--redo")
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("--redo nécessite", result.stderr)

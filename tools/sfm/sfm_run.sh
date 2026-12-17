@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cœur SfM partagé par run_standard_images.sh (images, vidéo) et run_panoramax.sh.
+# Cœur SfM partagé par run_standard_images.sh (images, vidéo, Panoramax).
 # Gère la reprise et la vérification des sorties. Chaque méthode est un backend
 # tools/sfm/backends/$COLMAP_METHOD.sh appelé selon trois étapes (SFM_BACKEND_STEP) :
 #   recover     réparation d'une interruption précédente (sans objet pour la plupart)

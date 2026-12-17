@@ -24,7 +24,7 @@ Préparation    prepare_video_frames.py    prepare_images.py          download.p
                │                          │                          prepare_equirect_views.py
                │                          │                          │
                ├──────────────────────────┘                          ▼
-               ▼                                                     run_panoramax.sh
+               ▼                                                     images_to_3dgs.sh (via panoramax_to_3dgs.sh)
 Pilotes        run_standard_images.sh                                │
                │                                                     │
                ├─────────────────────────────────────────────────────┘

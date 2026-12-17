@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 script_dir="$repo_root/tools/panoramax"
-source "$repo_root/tools/export/export.sh"
+source "$repo_root/tools/libs/scripts/shell_helpers.sh"
 source "$repo_root/tools/libs/scripts/redo.sh"
 
 usage() {
@@ -17,13 +17,12 @@ It defines the Panoramax bbox and its EPSG code, output directory, SfM/block/tra
 and final .splat name.
 Default: all. prepare downloads, reconstructs and partitions; train-block trains
 only one prepared zero-based block; merge requires every block to be exported.
+
+Après le téléchargement et la sélection des photos, tout passe par images_to_3dgs.sh
+(mêmes étapes, mêmes phases) : ce script ne porte que le propre de Panoramax.
 EOF
 }
 
-source "$repo_root/tools/libs/scripts/spirula_common.sh"
-
-# Résout SPIRULA_DEVICE=auto une seule fois : premier GPU « ok » discret, puis intégré.
-# Colonnes de `spirula sam devices` : no, nom (espaces possibles), type, VRAM (2 mots), uuid, état.
 pipeline_stage="configuration et validation des paramètres"
 pipeline_error() {
   local status="$1" line="$2"
@@ -32,9 +31,6 @@ pipeline_error() {
   if [[ "$pipeline_stage" == *"photos"* && -n "${DATASET_DIR:-}" ]]; then
     printf '[ERREUR] Diagnostic téléchargement : %s/summary.json et %s/manifest.jsonl\n' \
       "$DATASET_DIR" "$DATASET_DIR" >&2
-  elif [[ -n "${SFM_DIR:-}" ]]; then
-    printf '[ERREUR] Workspace SfM : %s ; modèles des blocs : %s\n' \
-      "$SFM_DIR" "$GS_ROOT" >&2
   fi
   exit "$status"
 }
@@ -66,7 +62,7 @@ case "$phase" in
 esac
 [[ "$redo" != true ]] || redo_check_phase "$phase"
 [[ -f "$config_path" ]] || die "Configuration introuvable : $config_path"
-source "$repo_root/tools/libs/scripts/shell_helpers.sh"
+config_path="$(resolve_path "$config_path")"
 reject_grid_params "$config_path"
 source "$repo_root/tools/libs/scripts/pipeline_config.sh"
 set -a
@@ -76,55 +72,21 @@ set +a
 source "$script_dir/validate_config.sh"
 validate_config || exit 1
 
-
 : "${OUTPUT_DIR:?OUTPUT_DIR doit être défini dans la configuration}"
 : "${BBOX:?BBOX doit être défini dans la configuration}"
-: "${SPLIT_NUM_BLOCKS:?SPLIT_NUM_BLOCKS doit être défini dans la configuration}"
-: "${TRAIN_NUM_ITER:?TRAIN_NUM_ITER doit être défini dans la configuration}"
 
-source "$repo_root/tools/georef/georef.sh"
-source "$repo_root/tools/libs/scripts/pipeline_lidar.sh"
-load_lidar_config
-export LIDAR_WORKSPACE="$OUTPUT_DIR"
-lidar_pipeline_hook preflight
 source "$repo_root/tools/libs/scripts/pipeline_report.sh"
 pipeline_report_start "$OUTPUT_DIR" "panoramax_to_3dgs:$phase"
 pipeline_exit() {
   local status=$?
   trap - EXIT
   pipeline_report_finish "$status" || { [[ "$status" != 0 ]] || status=1; }
-  [[ -z "${FINAL_SPLAT:-}" ]] || pipeline_report_export "$FINAL_SPLAT" || echo "[AVERTISSEMENT] Rapport de pipeline non exporté." >&2
   exit "$status"
 }
 trap pipeline_exit EXIT
 set_pipeline_stage() { pipeline_stage="$1"; pipeline_report_phase "$pipeline_stage"; }
 set_pipeline_stage "initialisation"
-export TRAIN_BACKEND="${TRAIN_BACKEND:-spirula}"
-if [[ "$TRAIN_BACKEND" == spirula ]]; then
-  : "${TRAIN_SP_CAP_MAX:?TRAIN_SP_CAP_MAX doit être défini pour TRAIN_BACKEND=spirula}"
-  : "${TRAIN_SP_PRESET:?TRAIN_SP_PRESET doit être défini pour TRAIN_BACKEND=spirula}"
-fi
-export TRAIN_NS_TRAIN_BIN="${TRAIN_NS_TRAIN_BIN:-ns-train}"
-export TRAIN_NS_EXPORT_BIN="${TRAIN_NS_EXPORT_BIN:-ns-export}"
-export TRAIN_NS_DOWNSCALE_FACTOR="${TRAIN_NS_DOWNSCALE_FACTOR:-1}"
-# Child scripts (run_panoramax.sh, masks.py) only see exported variables.
-export SFM_MASKS_DIR="${SFM_MASKS_DIR:-}" TRAIN_MASKS_DIR="${TRAIN_MASKS_DIR:-}" IMAGE_MASK="${IMAGE_MASK:-}"
-if [[ "$TRAIN_BACKEND" == nerfstudio && ( "$phase" == all || "$phase" == train-block ) ]]; then
-  "$PYTHON_BIN" "$repo_root/tools/libs/python/nerfstudio_runtime.py"
-fi
-init_sfm_geometry_config
-export POSTPROCESS_FILTER_MODE
-TRAIN_MASKS_PYTHON="${TRAIN_MASKS_PYTHON:-$PYTHON_BIN}"
-TRAIN_MASKS_IGNORE_LABELS="${TRAIN_MASKS_IGNORE_LABELS-}"
-TRAIN_MASKS_EMPTY_LABELS="${TRAIN_MASKS_EMPTY_LABELS-sky}"
 
-[[ "$SPLIT_NUM_BLOCKS" =~ ^[1-9][0-9]*$ ]] || die "SPLIT_NUM_BLOCKS doit être un entier positif."
-[[ "$TRAIN_NUM_ITER" =~ ^[1-9][0-9]*$ ]] || die "TRAIN_NUM_ITER doit être un entier positif."
-if [[ "$TRAIN_BACKEND" == spirula ]]; then
-  [[ "$TRAIN_SP_CAP_MAX" =~ ^[1-9][0-9]*$ ]] || die "TRAIN_SP_CAP_MAX doit être un entier positif."
-fi
-[[ "$SFM_MAX_IMAGE_SIZE" =~ ^[1-9][0-9]*$ ]] || die "SFM_MAX_IMAGE_SIZE doit être un entier positif."
-[[ "$SFM_ALIKED_MAX_FEATURES" =~ ^[1-9][0-9]*$ ]] || die "SFM_ALIKED_MAX_FEATURES doit être un entier positif."
 [[ -z "$PANORAMAX_IMAGE_MAX" || "$PANORAMAX_IMAGE_MAX" =~ ^[1-9][0-9]*$ ]] ||
   die "PANORAMAX_IMAGE_MAX doit être vide ou un entier positif."
 [[ "$PANORAMAX_QUALITY" == hd || "$PANORAMAX_QUALITY" == sd || "$PANORAMAX_QUALITY" == thumb ]] ||
@@ -134,29 +96,20 @@ fi
 if [[ "$PANORAMAX_PICTURE_TYPE" == 360 && "${COLMAP_METHOD:-spirula}" == spirula && "${SFM_CAMERA_MODEL:-opencv}" != equirectangular ]]; then
   echo "[config] PANORAMAX_PICTURE_TYPE=360 : SFM_CAMERA_MODEL=equirectangular (au lieu de ${SFM_CAMERA_MODEL:-opencv})." >&2
   SFM_CAMERA_MODEL=equirectangular
-  export SFM_CAMERA_MODEL
 fi
-[[ "$EXPORT_SPLAT_NAME" != */* && "$EXPORT_SPLAT_NAME" != .* && ( "$EXPORT_SPLAT_NAME" != *.* || "$EXPORT_SPLAT_NAME" == *.splat ) ]] ||
-  die "EXPORT_SPLAT_NAME doit être un nom sans chemin, avec ou sans extension .splat."
-EXPORT_SPLAT_NAME="${EXPORT_SPLAT_NAME%.splat}.splat"
-[[ "$MERGE_STRENGTH" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
-  awk -v value="$MERGE_STRENGTH" 'BEGIN { exit !(value > 0) }' ||
-  die "MERGE_STRENGTH doit être un nombre positif."
-
 command -v "$PYTHON_BIN" >/dev/null 2>&1 || die "Python introuvable : $PYTHON_BIN"
 
 mkdir -p "$OUTPUT_DIR"
 OUTPUT_DIR="$(cd -- "$OUTPUT_DIR" && pwd)"
 DATASET_DIR="$OUTPUT_DIR/panoramax"
-SFM_DIR="$OUTPUT_DIR/sfm"
-IMAGES_DIR="$OUTPUT_DIR/images"
-BLOCKS_DIR="$OUTPUT_DIR/blocks"
-GS_ROOT="$OUTPUT_DIR/gs"
-[[ "$TRAIN_BACKEND" != nerfstudio ]] || GS_ROOT="$OUTPUT_DIR/gs-nerfstudio"
+SELECTED_DIR="$OUTPUT_DIR/panoramax_images"
+SELECTION_DIR="$OUTPUT_DIR/panoramax_selection"
+POSITIONS_FILE="$OUTPUT_DIR/panoramax_positions.txt"
+IMAGES_CONFIG="$OUTPUT_DIR/panoramax_images_config.sh"
 download_done="$DATASET_DIR/.download_done"
 download_lock="$DATASET_DIR/.download.lock"
 download_lock_helper="$repo_root/tools/libs/python/pipeline_lock.py"
-prepare_images() {
+download_images() {
   local bbox_args request_status=0 archive download_status=0
   if [[ -e "$DATASET_DIR/request.json" ]]; then
     "$PYTHON_BIN" - \
@@ -304,197 +257,77 @@ if not expected:
 PY
 }
 
-if [[ "$phase" == all || "$phase" == prepare ]]; then
-  prepare_images
-fi
-
-if [[ "$phase" == merge ]]; then
-  redo_check_blocks "$GS_ROOT" "$SPLIT_NUM_BLOCKS"
-fi
-if [[ "$redo" == true ]]; then
-  set_pipeline_stage "nettoyage des sorties de fusion à refaire ($phase)"
-  redo_clean_merge_outputs "$OUTPUT_DIR" "$GS_ROOT" "$EXPORT_SPLAT_NAME" "$SPLIT_NUM_BLOCKS"
-fi
-
-train_clean="$TRAIN_CLEAN"
-[[ "$redo" != true ]] || train_clean=true
-if [[ "$phase" != merge ]]; then
-  if [[ "$phase" == prepare ]]; then
-    phase_args=(--prepare-only)
-    set_pipeline_stage "reconstruction SfM et découpage COLMAP"
-  elif [[ "$phase" == train-block ]]; then
-    set_pipeline_stage "entraînement du bloc ${args[2]}"
-  else
-    set_pipeline_stage "reconstruction SfM, découpage COLMAP et entraînement des blocs"
+# Sélection des photos (taille majoritaire, multi-caméras, focale et 360 déduits du STAC) et positions GPS
+# des métadonnées STAC : seules ces entrées sont propres à Panoramax, la suite est le pipeline images.
+select_images() {
+  set_pipeline_stage "sélection des photos Panoramax"
+  mkdir -p -- "$SELECTION_DIR"
+  "$PYTHON_BIN" "$repo_root/tools/sfm/prepare_panoramax.py" --dataset "$DATASET_DIR" \
+    --output-dir "$SELECTION_DIR" --images-dir "$SELECTED_DIR" --shell >/dev/null
+  if [[ -z "${SFM_SP_POSITIONS:-}" && -z "${GEOREF_GPX_FILE:-}" ]]; then
+    "$PYTHON_BIN" "$repo_root/tools/georef/gps_positions_file.py" --images "$SELECTED_DIR" \
+      --panoramax-dataset "$DATASET_DIR" --output "$POSITIONS_FILE"
   fi
-  printf '[pipeline] Étape : %s\n' "$pipeline_stage"
-  if [[ "$SPIRULA_DEVICE" == auto && -n "$SPIRULA_BIN" &&
-        ( "${COLMAP_METHOD:-spirula}" == spirula || "$TRAIN_BACKEND" == spirula ||
-          ( "${SFM_MASKS:-off}" == on && "${SFM_MASKS_BACKEND:-$TRAIN_MASKS_BACKEND}" == spirula ) ||
-          ( "$TRAIN_MASKS" == on && "$TRAIN_MASKS_BACKEND" == spirula ) ) ]]; then
-    SPIRULA_DEVICE="$(resolve_spirula_device "$SPIRULA_BIN" "$SPIRULA_DEVICE")"
-    [[ "$SPIRULA_DEVICE" != auto ]] ||
-      die "Aucun GPU Vulkan prêt (discrete/integrated) ; définir SPIRULA_DEVICE explicitement (ex. index du CPU)"
-    printf '[pipeline] SPIRULA_DEVICE résolu : %s\n' "$SPIRULA_DEVICE"
-  fi
-  DIR="$DATASET_DIR" OUTPUT_DIR="$OUTPUT_DIR" \
-  COLMAP_METHOD="${COLMAP_METHOD:-spirula}" \
-  HLOC_CAMERA_MODEL="${HLOC_CAMERA_MODEL:-OPENCV}" \
-  SFM_EQUIRECTANGULAR_VIEW_SIZE="${SFM_EQUIRECTANGULAR_VIEW_SIZE:-1024}" \
-  HLOC_FEATURES="${HLOC_FEATURES:-superpoint_max}" \
-  HLOC_MATCHER="${HLOC_MATCHER:-superpoint+lightglue}" \
-  HLOC_PAIRS="${HLOC_PAIRS:-retrieval}" \
-  HLOC_RETRIEVAL="${HLOC_RETRIEVAL:-netvlad}" \
-  HLOC_NUM_NEIGHBORS="${HLOC_NUM_NEIGHBORS:-20}" \
-  GEOREF_CRS="$GEOREF_CRS" \
-  SPIRULA_BIN="$SPIRULA_BIN" \
-  PYTHON_BIN="$PYTHON_BIN" \
-  TRAIN_NUM_ITER="$TRAIN_NUM_ITER" \
-  SPLIT_NUM_BLOCKS="$SPLIT_NUM_BLOCKS" \
-  TRAIN_SP_CAP_MAX="$TRAIN_SP_CAP_MAX" \
-  TRAIN_SP_SPLATS_PER_IMAGE="$TRAIN_SP_SPLATS_PER_IMAGE" \
-  TRAIN_SP_GROWTH_FACTOR="$TRAIN_SP_GROWTH_FACTOR" \
-  TRAIN_SP_CONTROLLED_GROWTH="$TRAIN_SP_CONTROLLED_GROWTH" \
-  TRAIN_SP_MAX_RESOLUTION="$TRAIN_SP_MAX_RESOLUTION" \
-  TRAIN_SP_GEOMETRY="$TRAIN_SP_GEOMETRY" \
-  TRAIN_SP_GEOMETRY_MODEL="$TRAIN_SP_GEOMETRY_MODEL" \
-  TRAIN_SP_DEPTH_SUPERVISION_WEIGHT="$TRAIN_SP_DEPTH_SUPERVISION_WEIGHT" \
-  TRAIN_SP_NORMAL_SUPERVISION_WEIGHT="$TRAIN_SP_NORMAL_SUPERVISION_WEIGHT" \
-  TRAIN_SP_REFINE_STOP_NUM_ITER="$TRAIN_SP_REFINE_STOP_NUM_ITER" \
-  TRAIN_SP_FLOATER_SUPPRESSION="$TRAIN_SP_FLOATER_SUPPRESSION" \
-  TRAIN_SP_PRESET="$TRAIN_SP_PRESET" \
-  TRAIN_SP_QUALITY="$TRAIN_SP_QUALITY" \
-  TRAIN_SP_DISTRACTION_ROBUSTNESS="$TRAIN_SP_DISTRACTION_ROBUSTNESS" \
-  TRAIN_SP_USE_PPISP="$TRAIN_SP_USE_PPISP" \
-  TRAIN_SP_PPISP_PARAM_TYPE="$TRAIN_SP_PPISP_PARAM_TYPE" \
-  TRAIN_SP_PPISP_EXPOSURE_FROM_EXIF="$TRAIN_SP_PPISP_EXPOSURE_FROM_EXIF" \
-  TRAIN_SP_USE_BILATERAL_GRID="$TRAIN_SP_USE_BILATERAL_GRID" \
-  TRAIN_SP_BILAGRID_TYPE="$TRAIN_SP_BILAGRID_TYPE" \
-  SFM_SP_IMAGE_EXPOSURE="$SFM_SP_IMAGE_EXPOSURE" \
-  SFM_SP_POSITIONS="$SFM_SP_POSITIONS" \
-  SFM_MAX_IMAGE_SIZE="$SFM_MAX_IMAGE_SIZE" \
-  SFM_FILTER_DENSITY="$SFM_FILTER_DENSITY" \
-  SFM_DENSITY_VOTE_FRACTION="$SFM_DENSITY_VOTE_FRACTION" \
-  SFM_DENSITY_FAR_SUPPORT_RATE="$SFM_DENSITY_FAR_SUPPORT_RATE" \
-  SFM_ALIKED_MAX_FEATURES="$SFM_ALIKED_MAX_FEATURES" \
-  SFM_SP_PAIRS="$SFM_SP_PAIRS" \
-  SFM_SP_PREFILTER_NEIGHBORS="$SFM_SP_PREFILTER_NEIGHBORS" \
-  SFM_SP_FEATURES="$SFM_SP_FEATURES" \
-  SFM_SP_MATCHER="$SFM_SP_MATCHER" \
-  NUM_CPUS="$NUM_CPUS" \
-  SFM_MAX_ERROR="$SFM_MAX_ERROR" \
-  SFM_MIN_INLIERS="$SFM_MIN_INLIERS" \
-  SFM_MIN_TRI_ANGLE="$SFM_MIN_TRI_ANGLE" \
-  SFM_SP_BA_LOSS="$SFM_SP_BA_LOSS" \
-  SFM_SP_BA_LOSS_PARAM="$SFM_SP_BA_LOSS_PARAM" \
-  SFM_SP_PAIR_MAX_DISTANCE="$SFM_SP_PAIR_MAX_DISTANCE" \
-  SPLIT_OVERLAP_MAX_FRACTION="$SPLIT_OVERLAP_MAX_FRACTION" \
-  TRAIN_CLEAN="$train_clean" \
-  SPIRULA_DEVICE="$SPIRULA_DEVICE" \
-  SFM_MASKS="${SFM_MASKS:-off}" \
-  SFM_MASKS_BACKEND="${SFM_MASKS_BACKEND:-$TRAIN_MASKS_BACKEND}" \
-  SFM_MASKS_PYTHON="${SFM_MASKS_PYTHON:-$TRAIN_MASKS_PYTHON}" \
-  SFM_MASKS_MODEL="${SFM_MASKS_MODEL:-$TRAIN_MASKS_MODEL}" \
-  SFM_MASKS_SPIRULA_MODEL="${SFM_MASKS_SPIRULA_MODEL:-$TRAIN_MASKS_SPIRULA_MODEL}" \
-  SFM_MASKS_LABELS="${SFM_MASKS_LABELS:-$TRAIN_MASKS_IGNORE_LABELS,$TRAIN_MASKS_EMPTY_LABELS}" \
-  SFM_MASKS_CONFIDENCE="${SFM_MASKS_CONFIDENCE:-$TRAIN_MASKS_CONFIDENCE}" \
-  SFM_MASKS_DILATE="${SFM_MASKS_DILATE:-0.002}" \
-  SFM_MASKS_MAX_FRACTION="${SFM_MASKS_MAX_FRACTION:-$TRAIN_MASKS_MAX_FRACTION}" \
-  SFM_MASKS_DEVICE="${SFM_MASKS_DEVICE:-$TRAIN_MASKS_DEVICE}" \
-  TRAIN_MASKS="$TRAIN_MASKS" \
-  TRAIN_MASKS_BACKEND="$TRAIN_MASKS_BACKEND" \
-  TRAIN_MASKS_SPIRULA_MODEL="$TRAIN_MASKS_SPIRULA_MODEL" \
-  MASKS_ACCEPT_LICENSE="$MASKS_ACCEPT_LICENSE" \
-  TRAIN_MASKS_PYTHON="$TRAIN_MASKS_PYTHON" \
-  TRAIN_MASKS_MODEL="$TRAIN_MASKS_MODEL" \
-  TRAIN_MASKS_IGNORE_LABELS="$TRAIN_MASKS_IGNORE_LABELS" \
-  TRAIN_MASKS_EMPTY_LABELS="$TRAIN_MASKS_EMPTY_LABELS" \
-  SFM_MASKS_EDGE_VALUE="${SFM_MASKS_EDGE_VALUE:-}" \
-  TRAIN_MASKS_EDGE_VALUE="${TRAIN_MASKS_EDGE_VALUE:-}" \
-  TRAIN_MASKS_CONFIDENCE="$TRAIN_MASKS_CONFIDENCE" \
-  TRAIN_MASKS_DILATE="$TRAIN_MASKS_DILATE" \
-  TRAIN_MASKS_MAX_FRACTION="$TRAIN_MASKS_MAX_FRACTION" \
-  TRAIN_MASKS_DEVICE="$TRAIN_MASKS_DEVICE" \
-  NUM_CPUS="$NUM_CPUS" \
-  bash "$repo_root/tools/libs/scripts/run_panoramax.sh" "${phase_args[@]}"
-fi
-if [[ "$phase" == prepare || "$phase" == train-block ]]; then
-  printf '[pipeline] Étape %s terminée.\n' "$phase"
-  exit 0
-fi
-LIDAR_SPARSE="$SFM_DIR/sparse/0"
-[[ "$LIDAR_COLMAP_ALIGN" != true ]] || LIDAR_SPARSE="$OUTPUT_DIR/colmap_lidar"
-lidar_pipeline_hook check --workspace "$OUTPUT_DIR" --model "$SFM_DIR/sparse/0" --images "$IMAGES_DIR"
+}
 
-FINAL_SPLAT="$OUTPUT_DIR/$EXPORT_SPLAT_NAME"
-# Keep the georeferencing evidence alongside the final world-coordinate splat.
-GEOREF_DIR="$OUTPUT_DIR/${EXPORT_SPLAT_NAME%.splat}.georef"
-set_pipeline_stage "copie des références de géoréférencement"
-mkdir -p "$GEOREF_DIR"
-cp "$DATASET_DIR/request.json" "$DATASET_DIR/summary.json" \
-  "$DATASET_DIR/manifest.jsonl" "$GEOREF_DIR/"
-mkdir -p "$GEOREF_DIR/metadata"
-for metadata_dir in "$DATASET_DIR/metadata" "$DATASET_DIR"/*/metadata; do
-  [[ -d "$metadata_dir" ]] || continue
-  cp -R "$metadata_dir/." "$GEOREF_DIR/metadata/"
-done
-mkdir -p "$GEOREF_DIR/sparse"
-cp -R "$LIDAR_SPARSE/." "$GEOREF_DIR/sparse/"
-cp "$BLOCKS_DIR/manifest.json" "$GEOREF_DIR/blocks_manifest.json"
-if [[ -f "$SFM_DIR/.gps_filter_done" ]]; then
-  cp "$SFM_DIR/.gps_filter_done" "$GEOREF_DIR/gps_filter_signature.txt"
-fi
-if [[ -f "$SFM_DIR/projection.json" ]]; then
-  cp "$SFM_DIR/projection.json" "$GEOREF_DIR/"
-fi
-for ((index = 0; index < SPLIT_NUM_BLOCKS; index++)); do
-  block_id="$(printf '%03d' "$index")"
-  transform="$GS_ROOT/block_$block_id/splats/scene_transform.json"
-  [[ -s "$transform" ]] || die "Transformation d'entraînement absente : $transform"
-  mkdir -p "$GEOREF_DIR/scene_transforms"
-  cp "$transform" "$GEOREF_DIR/scene_transforms/block_${block_id}.json"
-done
-"$PYTHON_BIN" - "$GEOREF_DIR/georeference.json" "$FINAL_SPLAT" \
-  "$EXPORT_SPLAT_NAME" "$SPLIT_NUM_BLOCKS" "$TRAIN_NUM_ITER" \
-  "$GEOREF_CRS" <<'PY'
+# Configuration du pipeline images : la configuration utilisateur, sans les paramètres Panoramax
+# (refusés par images_to_3dgs.sh), plus les valeurs déduites de la sélection.
+write_images_config() {
+  local selection="$SELECTION_DIR/selection.json" focal="" camera_model="" positions="${SFM_SP_POSITIONS:-}"
+  if [[ -f "$selection" ]]; then
+    { IFS= read -r focal; IFS= read -r camera_model; } < <("$PYTHON_BIN" - "$selection" <<'PY'
 import json
 import sys
-from pathlib import Path
 
-output, splat_path, splat_name, blocks, iterations, bbox_epsg = sys.argv[1:]
-data = {
-    "splat": Path(splat_path).name,
-    "format": "splat",
-    "coordinate_frame": "Spirula SfM metric frame aligned from Panoramax EXIF GPS",
-    "crs": "local ENU; not projected EPSG coordinates",
-    "source_gps": "Panoramax image metadata and JPEG EXIF; WGS84 longitude/latitude and EXIF altitude",
-    "source_bbox_crs": bbox_epsg,
-    "references": {
-        "request": "request.json",
-        "download_summary": "summary.json",
-        "photo_manifest": "manifest.jsonl",
-        "photo_metadata": "metadata/",
-        "colmap_sparse_model": "sparse/",
-        "block_partition": "blocks_manifest.json",
-        "training_transforms": "scene_transforms/",
-    },
-    "num_blocks": int(blocks),
-    "num_iterations_per_block": int(iterations),
-}
-reference_path = Path(output).parent / "sparse/georef_stats.json"
-if reference_path.is_file():
-    stats = json.loads(reference_path.read_text())
-    reference = stats["output_reference"]
-    data["output_reference"] = reference
-    data["coordinate_frame"] = ("COLMAP GPS-aligned local ENU frame"
-                                if stats.get("status") == "georeferenced"
-                                else "COLMAP LiDAR-aligned local ENU frame")
-Path(output).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+print(data.get("focal_px") or "")
+print(data.get("camera_model") or "")
 PY
+)
+  fi
+  [[ -n "$positions" || ! -f "$POSITIONS_FILE" ]] || positions="$POSITIONS_FILE"
+  {
+    printf '# Généré par panoramax_to_3dgs.sh depuis %s ; ne pas éditer.\n' "$config_path"
+    printf 'source %q\n' "$script_dir/config.default.sh"
+    printf 'source %q\n' "$config_path"
+    printf '%s\n' 'unset BBOX ${!PANORAMAX_@}'
+    [[ -z "$positions" ]] || printf 'SFM_SP_POSITIONS=%q\n' "$positions"
+    if [[ "$camera_model" == equirectangular && "${COLMAP_METHOD:-spirula}" == spirula ]]; then
+      printf 'SFM_CAMERA_MODEL=equirectangular\n'
+    elif [[ -n "$focal" ]]; then
+      printf 'SFM_SP_FOCAL=%q\n' "$focal"
+    fi
+    [[ ! -d "$DATASET_DIR/metadata" ]] || printf 'SFM_SP_METADATA_DIR=%q\n' "$DATASET_DIR/metadata"
+  } > "$IMAGES_CONFIG"
+}
 
-finish_block_splats "$GS_ROOT" "$SPLIT_NUM_BLOCKS" "$FINAL_SPLAT" panoramax_to_3dgs \
-  "$GEOREF_DIR/sparse/georef_stats.json"
-printf '[pipeline] Terminé.\n'
-printf '[pipeline] Splat final : %s\n' "$FINAL_SPLAT"
-printf '[pipeline] Géoréférencement et références : %s\n' "$GEOREF_DIR"
-cleanup_pipeline_artifacts "$OUTPUT_DIR" "$FINAL_SPLAT"
+# Provenance de la requête Panoramax, à côté du splat final ; le géoréférencement est dans <splat>.georef.json.
+copy_provenance() {
+  local target="$OUTPUT_DIR/${EXPORT_SPLAT_NAME%.splat}.panoramax" metadata_dir
+  set_pipeline_stage "copie de la provenance Panoramax"
+  mkdir -p -- "$target/metadata"
+  cp "$DATASET_DIR/request.json" "$DATASET_DIR/summary.json" "$DATASET_DIR/manifest.jsonl" "$target/"
+  for metadata_dir in "$DATASET_DIR/metadata" "$DATASET_DIR"/*/metadata; do
+    [[ -d "$metadata_dir" ]] || continue
+    cp -R "$metadata_dir/." "$target/metadata/"
+  done
+  [[ ! -f "$SELECTION_DIR/selection.json" ]] || cp "$SELECTION_DIR/selection.json" "$target/"
+}
+
+if [[ "$phase" == all || "$phase" == prepare ]]; then
+  download_images
+  select_images
+fi
+write_images_config
+
+set_pipeline_stage "pipeline images_to_3dgs"
+printf '[pipeline] Photos Panoramax sélectionnées : passage au pipeline images (étape %s).\n' "$phase"
+child_args=(--images "$SELECTED_DIR" --phase "$phase")
+child_args+=(${phase_args[@]+"${phase_args[@]}"})
+[[ "$redo" != true ]] || child_args+=(--redo)
+bash "$repo_root/scripts/local/images_to_3dgs.sh" "$IMAGES_CONFIG" "${child_args[@]}"
+
+if [[ "$phase" == all || "$phase" == merge ]]; then
+  copy_provenance
+  printf '[pipeline] Provenance Panoramax : %s\n' "$OUTPUT_DIR/${EXPORT_SPLAT_NAME%.splat}.panoramax"
+fi

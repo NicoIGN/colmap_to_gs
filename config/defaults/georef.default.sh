@@ -3,7 +3,7 @@
 
 # Spirula uniquement : fichier texte « nom_image X Y Z » (X, Y, Z en mètres, 4 champs par ligne),
 # une ligne par image. Le nom doit correspondre à celui du modèle SfM (avec ou sans extension).
-# Remplace le GPS EXIF ; incompatible avec SFM_SP_PAIR_MAX_DISTANCE. Vide = désactivé.
+# Remplace le GPS EXIF ; incompatible avec SFM_SP_PAIR_MAX_DISTANCE en mode gauge. Vide = désactivé.
 # Format décrit dans tools/sfm/README.md ; produit par tools/sfm/spirula/gps_to_metric_positions.py.
 SFM_SP_POSITIONS=""
 # Mode d'usage de SFM_SP_POSITIONS : prior (défaut) écrit un sidecar XMP GPS par image
