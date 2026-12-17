@@ -148,7 +148,7 @@ aux deux moteurs.
 
 #### Paramètres utiles par phase
 
-Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
+Définition et valeurs par défaut des paramètres : `bash scripts/helper.sh <PARAMÈTRE>`.
 
 **Commun**
 - `SFM_IMAGES_DIR` : dossier source des photos (`--images` peut le remplacer).
