@@ -75,7 +75,7 @@ class ImagesPipelineTest(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
-        self.root = Path(self.temporary.name)
+        self.root = Path(self.temporary.name).resolve()
         self.images = self.root / "source images"
         for name in ("root.jpg", "h00/photo.jpg", "h01/photo.jpg"):
             path = self.images / name
@@ -87,7 +87,7 @@ class ImagesPipelineTest(unittest.TestCase):
         self.bin.mkdir()
         self.events = self.root / "events.jsonl"
         self.jobs = self.root / "jobs.json"
-        self.model = self.root / "sam3.ggml"
+        self.model = (self.root / "sam3.ggml").resolve()
         self.model.write_bytes(b"model")
         self.config = self.root / "config with spaces.sh"
         self.config.write_text(
@@ -96,7 +96,7 @@ class ImagesPipelineTest(unittest.TestCase):
             'SFM_METHOD="spirula"\n'
             'SFM_MASKS=on\nTRAIN_MASKS=on\n'
             f'TRAIN_MASKS_SPIRULA_MODEL="{self.model}"\nMASKS_ACCEPT_LICENSE=true\n'
-            'NUM_GPUS=2\nSPLIT_NUM_BLOCKS=4\n'
+            'NUM_GPUS=2\nSPLIT_NUM_BLOCKS=4\nTRAIN_SP_ROI_SPARSE_DILATE=""\n'
         )
         self.env = dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}",
                         TEST_EVENTS=str(self.events), TEST_JOBS=str(self.jobs),

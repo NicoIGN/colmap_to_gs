@@ -87,12 +87,12 @@ if [[ "$parallel_masks" == true ]]; then
   submit prepare --job-name=images-prepare "--gres=$gres" \
     "--dependency=afterok:${mask_jobs[0]}:${mask_jobs[1]}" --kill-on-invalid-dep=yes \
     "--output=$OUTPUT_DIR/logs/prepare-%j.out" "--error=$OUTPUT_DIR/logs/prepare-%j.err" \
-    "${prepare_wait_args[@]}"
+    ${prepare_wait_args[@]+"${prepare_wait_args[@]}"}
   prepare_job="$job"
 else
   submit prepare --job-name=images-prepare "--gres=$gres" \
     "--output=$OUTPUT_DIR/logs/prepare-%j.out" "--error=$OUTPUT_DIR/logs/prepare-%j.err" \
-    "${prepare_wait_args[@]}"
+    ${prepare_wait_args[@]+"${prepare_wait_args[@]}"}
   prepare_job="$job"
 fi
 if [[ "$prepare_only" == true ]]; then
