@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Lance tous les tests du dépôt, un par un, dans l'ordre alphabétique.
 # Usage : tests/run_all.sh [--phase NOM]   (ex. tests/run_all.sh --phase sfm)
-# tests/legacy est ignoré sauf avec --phase legacy.
+# tests/legacy est toujours ignoré.
 # --phase limite la suite au dossier tests/NOM (même nom que la phase dans tools/).
 set -uo pipefail
 
@@ -29,9 +29,9 @@ search_dir="$tests_dir"
 [[ -z "$phase" ]] || search_dir="$tests_dir/$phase"
 [[ -d "$search_dir" ]] || { echo "[ERREUR] Phase introuvable : $phase" >&2; exit 2; }
 
-# tests/legacy (outils legacy) n'est exécuté que sur demande explicite : --phase legacy
+# tests/legacy (outils legacy gelés) est toujours ignoré
+[[ "$phase" != legacy* ]] || { echo "[ERREUR] tests/legacy est ignoré" >&2; exit 2; }
 exclude_legacy=(-not -path "$tests_dir/legacy/*")
-[[ "$phase" != legacy* ]] || exclude_legacy=()
 mapfile -t files < <(find "$search_dir" -name 'test_*.py' -not -path '*/__pycache__/*' "${exclude_legacy[@]}" | sort)
 [[ ${#files[@]} -gt 0 ]] || { echo "[ERREUR] Aucun test trouvé dans $search_dir" >&2; exit 2; }
 

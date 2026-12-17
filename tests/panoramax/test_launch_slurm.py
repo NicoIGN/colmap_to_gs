@@ -210,7 +210,7 @@ if "--wait" in args:
             self.assertIn(flag, blocks)
         for name in ("prepare-none", "train-block-0", "train-block-1", "merge-none"):
             lines = (self.output / f"{name}.txt").read_text().splitlines()
-            self.assertEqual(lines[:5], [str(self.config), str(self.root), "6", "yes", "gsplat"])
+            self.assertEqual(lines[:5], [str(self.config), str(self.root.resolve()), "6", "yes", "gsplat"])
             self.assertFalse(Path(lines[5]).exists())
         self.assertIn("Pipeline terminé avec succès", result.stdout)
         for index in range(2):

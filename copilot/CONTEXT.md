@@ -26,7 +26,7 @@ Pour commencer :
 
 ## Structure du dépôt
 - `scripts/` : points d'entrée (`launch_images_to_3dgs.sh`, `launch_videos_to_3dgs.sh`, `launch_panoramax_to_3dgs.sh`), paramètres dans `scripts/helper.sh`, scripts locaux dans `scripts/local/`.
-- `tools/` : code métier par domaine (sfm, georef, grid, panoramax, export, viewer, libs). `tools/legacy/` (lidar, con_laz_to_orientations) est du code gelé : ne plus lancer ni écrire de tests dessus ; `tests/legacy/` n'est exécuté que par `tests/run_all.sh --phase legacy`.
+- `tools/` : code métier par domaine (sfm, georef, grid, panoramax, export, viewer, libs). `tools/legacy/` (lidar, con_laz_to_orientations) est du code gelé : ne plus lancer ni écrire de tests dessus ; `tests/legacy/` est toujours ignoré par `tests/run_all.sh`.
 - `config/defaults/` : défauts par domaine (`*.default.sh`) ; `config/` : configurations utilisateur. L'intégration LiDAR et la méthode `COLMAP_METHOD=orientations` ont été retirées des pipelines et de `tools/libs` : aucune référence LiDAR dans `tools/libs` ni dans les tests hors `tests/legacy` ; `tools/legacy/lidar/default.sh` documente les défauts legacy mais n'est plus chargé.
 - `tests/` : miroir de `tools/` (voir `tests/README.md`).
 - Ajouter une clé de configuration : défaut dans `config/defaults/`, validation dans `tools/libs/common.sh` ou `tools/libs/scripts/pipeline_config.sh`, documentation dans `doc/guide_utilisateur.md`.
