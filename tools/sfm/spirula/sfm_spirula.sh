@@ -45,7 +45,7 @@ Usage :
 
 Entrées :
   --spirula-bin PATH         Exécutable Spirula ; défaut : spirula du PATH,
-                             sinon <dépôt>/../spirula-studio/build/spirula
+                             sinon <dépôt>/../spirula-studio/build_vulkan/spirula (Linux) ou build/spirula (macOS)
   --dataset PATH             Dossier d'images ou dataset contenant images/
   --output-dir PATH          Workspace SFM
 
