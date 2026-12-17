@@ -265,7 +265,7 @@ Valeurs par défaut exactes : `bash scripts/helper.sh <PARAMÈTRE>`.
 - **Choix du producteur COLMAP et conversion orientations/LiDAR** :
   [tools/sfm](../tools/sfm/README.md).
 - **Conversion des poses caméra IGNF `.CON` et du LiDAR `.LAZ`** :
-  [tools/con_laz_to_orientations](../tools/con_laz_to_orientations/README.md).
+  [tools/legacy/con_laz_to_orientations](../tools/legacy/con_laz_to_orientations/README.md).
 - **Masques de segmentation** :
   [tools/masks](../tools/masks/README.md), notamment `IMAGE_MASK` pour un
   masque commun aux images, avec ou sans segmentation.

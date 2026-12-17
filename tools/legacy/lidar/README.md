@@ -8,13 +8,13 @@ Pour les modèles sparse COLMAP, voir [recalage et injection LiDAR avec tracks](
 Le script chapeau `colmap_lidar_pipeline.py` conserve le LAZ partagé dans
 `workspace/lidar/` pour le réutiliser ensuite avec le splat final.
 Voir [les paramètres d'intégration des pipelines images/vidéos/Panoramax et Slurm](PIPELINES.md).
-Les maîtres conservent aussi les [dates et durées de leurs phases](../libs/python/PIPELINE_REPORT.md)
+Les maîtres conservent aussi les [dates et durées de leurs phases](../../libs/python/PIPELINE_REPORT.md)
 dans `pipeline_report.json`.
 
 Installer les dépendances dans l'environnement Python utilisé :
 
 ```bash
-python -m pip install -r tools/lidar/requirements.txt
+python -m pip install -r tools/legacy/lidar/requirements.txt
 ```
 
 ## Classes LiDAR
@@ -44,7 +44,7 @@ le maître convertit une copie du LAZ en ENU sans modifier le fichier partagé.
 Sans `--georef`, les coordonnées projetées et `--origin` restent utilisées.
 
 ```bash
-python tools/lidar/lidar_pipeline.py \
+python tools/legacy/lidar/lidar_pipeline.py \
   --input scene.splat --output-dir lidar_result \
   --crs EPSG:2154 --origin 650000,6860000,0 \
   --margin 10 --max-correspondence-distance 2 --max-distance 0.5
@@ -97,7 +97,7 @@ Les classes ne sont pas filtrées lors de la récupération.
 La récupération peut aussi être utilisée seule :
 
 ```bash
-python tools/lidar/fetch_ign_lidar.py \
+python tools/legacy/lidar/fetch_ign_lidar.py \
   --bbox 650000,6860000,650100,6860100 \
   --crs EPSG:2154 --output zone.laz
 ```
@@ -107,7 +107,7 @@ lancé dans `lidar-pdal` automatiquement. Le Python du script doit avoir `numpy`
 Pour exécuter le script lui-même dans `lidar-pdal`, sans activer l'env :
 
 ```bash
-mamba run -n lidar-pdal python $GIT_ROOT/tools/lidar/fetch_ign_lidar.py \
+mamba run -n lidar-pdal python $GIT_ROOT/tools/legacy/lidar/fetch_ign_lidar.py \
   --bbox xmin,ymin,xmax,ymax --crs EPSG:2154 --output zone.laz
 ```
 
@@ -157,7 +157,7 @@ float32 : la précision perdue ne peut pas être récupérée après export.
 ## Recalage
 
 ```bash
-python tools/lidar/align_splats_to_lidar.py \
+python tools/legacy/lidar/align_splats_to_lidar.py \
   --lidar terrain.laz --input scene.splat --output scene_aligned.splat \
   --origin 650000,6860000,0 \
   --max-correspondence-distance 2 --voxel-size 0.2
@@ -260,7 +260,7 @@ L'ancien test de proximité peut être demandé explicitement avec
 le ciel et n'est pas recommandé pour un nettoyage général de scènes vélo.
 
 ```bash
-python tools/lidar/filter_splats_by_lidar.py \
+python tools/legacy/lidar/filter_splats_by_lidar.py \
   --lidar terrain.laz --input scene_aligned.splat --output scene_clean.splat \
   --origin 650000,6860000,0 --max-distance 0.5 \
   --rejected-output scene_rejected.splat
@@ -356,7 +356,7 @@ règle 1 s'applique, plus le nettoyage planimétrique :
    splat conservé, pour ne garder que les zones isolées.
 
 ```bash
-python tools/lidar/fuse_lidar_splats.py \
+python tools/legacy/lidar/fuse_lidar_splats.py \
   --lidar terrain.laz --input scene.ply --output scene_fused.ply \
   --origin 650000,6860000,0 --z-margin 0.5 --voxel 0.5 --fill-holes
 ```
@@ -367,6 +367,6 @@ propagées ou grises. `--dry-run` écrit uniquement le rapport.
 ## Tests
 
 ```bash
-cd tools/lidar
+cd tools/legacy/lidar
 python -m unittest test_lidar test_ign_pipeline
 ```

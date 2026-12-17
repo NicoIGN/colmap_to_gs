@@ -12,7 +12,7 @@ from urllib.request import Request, urlopen
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "libs" / "python"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "libs" / "python"))
 from crs import normalize_crs  # noqa: E402
 from common import load_lidar, write_report
 from pdal_runtime import pdal_command

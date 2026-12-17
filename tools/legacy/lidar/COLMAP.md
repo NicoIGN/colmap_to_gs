@@ -1,7 +1,7 @@
 # Recaler et enrichir un modèle COLMAP avec du LiDAR
 
 ```bash
-python -m pip install -r tools/lidar/requirements-colmap.txt
+python -m pip install -r tools/legacy/lidar/requirements-colmap.txt
 ```
 
 L'outil lit un modèle sparse COLMAP (dossier contenant cameras/images/points3D,
@@ -13,7 +13,7 @@ Le dossier de sortie doit être absent ; les entrées ne sont pas modifiées.
 ## Script chapeau et LAZ partagé dans le workspace
 
 ```bash
-python tools/lidar/colmap_lidar_pipeline.py \
+python tools/legacy/lidar/colmap_lidar_pipeline.py \
   --workspace reconstruction \
   --model reconstruction/georef/0 \
   --images reconstruction/images --inject --margin 20
@@ -53,7 +53,7 @@ d'une sphère couvrant les points sparse à l'échelle maximale et tous les caps
 autour de `--terrain-center`, avec rayon de recherche et marge :
 
 ```bash
-python tools/lidar/colmap_lidar_pipeline.py \
+python tools/legacy/lidar/colmap_lidar_pipeline.py \
   --workspace reconstruction --model reconstruction/sfm/sparse/0 \
   --terrain-center 650050,6860050,120 --origin 650000,6860000,0 \
   --scale-min 0.5 --scale-max 2 --images reconstruction/images --inject
@@ -69,7 +69,7 @@ Pour un splat entraîné à partir du modèle COLMAP ENU recalé, conserver sa
 référence et lancer :
 
 ```bash
-python tools/lidar/lidar_pipeline.py \
+python tools/legacy/lidar/lidar_pipeline.py \
   --input reconstruction/scene.splat \
   --output-dir reconstruction/lidar_clean \
   --crs EPSG:2154 \
@@ -93,7 +93,7 @@ au lieu de nettoyer avec une couverture tronquée.
 ## Modèle déjà géoréférencé (GPX ou EXIF)
 
 ```bash
-python tools/lidar/align_colmap_to_lidar.py \
+python tools/legacy/lidar/align_colmap_to_lidar.py \
   --model reconstruction/georef/0 --lidar zone.laz --output colmap_lidar
 ```
 
@@ -128,7 +128,7 @@ Ne pas l'utiliser pour un modèle déjà exprimé en ENU.
 Pour un modèle déjà ancré par GPX/EXIF ou `--already-projected` :
 
 ```bash
-python tools/lidar/colmap_lidar_pipeline.py \
+python tools/legacy/lidar/colmap_lidar_pipeline.py \
   --workspace reconstruction --model reconstruction/georef/0 \
   --alignment-mode trajectory-ground --ground-corridor 10 --max-tilt 5
 ```
@@ -165,7 +165,7 @@ ces débords ne sont pas des correspondances fiables avec les façades vues du v
 ### Recherche générale sans ancrage
 
 ```bash
-python tools/lidar/align_colmap_to_lidar.py \
+python tools/legacy/lidar/align_colmap_to_lidar.py \
   --model sparse/0 --lidar zone.laz --output colmap_lidar \
   --terrain-center 650050,6860050,120 --origin 650000,6860000,0 \
   --scale-min 0.5 --scale-max 2 \
@@ -242,7 +242,7 @@ et les murs verticaux (classe 6, |n_z| ≤ 0,5). Les toits sont donc écartés. 
 ENU vient de `georef_stats.json` du modèle (ou `--georef`).
 
 ```bash
-python tools/lidar/align_sfm_points_to_lidar.py \
+python tools/legacy/lidar/align_sfm_points_to_lidar.py \
   --model workspace/sparse/0 --lidar aerien.laz --output workspace/sparse_lidar
 ```
 
@@ -253,6 +253,6 @@ donne les valeurs propres relatives de la contrainte.
 ## Tests
 
 ```bash
-cd tools/lidar
+cd tools/legacy/lidar
 python -m unittest test_colmap_lidar test_colmap_pipeline
 ```

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Défauts LiDAR optionnels (images, vidéos et Slurm) ; détails : tools/lidar/PIPELINES.md.
+# Défauts LiDAR optionnels (images, vidéos et Slurm) ; détails : tools/legacy/lidar/PIPELINES.md.
 
 LIDAR_COLMAP_ALIGN=false       # true|false : aligne le SfM COLMAP sur le LiDAR
 # Actif uniquement si LIDAR_COLMAP_ALIGN=true. all : alignement complet ; trajectory-ground : sol proche, hauteur/inclinaison seules.

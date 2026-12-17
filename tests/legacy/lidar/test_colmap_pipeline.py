@@ -9,7 +9,7 @@ import laspy
 import numpy as np
 from PIL import Image
 
-LIDAR_DIR = Path(__file__).resolve().parents[2] / "tools/lidar"
+LIDAR_DIR = Path(__file__).resolve().parents[3] / "tools/legacy/lidar"
 sys.path.insert(0, str(LIDAR_DIR))
 sys.path.insert(0, str(LIDAR_DIR.parent / "export"))
 import colmap_lidar_pipeline as master

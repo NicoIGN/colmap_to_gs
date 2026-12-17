@@ -18,7 +18,7 @@ def pdal_command(executable="pdal"):
         raise ValueError("Mamba, micromamba ou conda requis pour créer l'environnement lidar-pdal")
     prefix = Path.home() / ".cache/colmap_to_gs/lidar-pdal"
     prefix.parent.mkdir(parents=True, exist_ok=True)
-    definition = Path(__file__).resolve().parents[2] / "environment/ign.slurm/pdal_env.yml"
+    definition = Path(__file__).resolve().parents[3] / "environment/ign.slurm/pdal_env.yml"
     # Several Slurm jobs may request their first extraction at the same time.
     with prefix.with_suffix(".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)

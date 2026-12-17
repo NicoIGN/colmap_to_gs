@@ -11,7 +11,7 @@ import numpy as np
 from plyfile import PlyData, PlyElement
 from scipy.spatial.transform import Rotation
 
-LIDAR_DIR = Path(__file__).resolve().parents[2] / "tools/lidar"
+LIDAR_DIR = Path(__file__).resolve().parents[3] / "tools/legacy/lidar"
 sys.path.insert(0, str(LIDAR_DIR))
 sys.path.insert(0, str(LIDAR_DIR.parent / "export"))
 from common import (Scene, class_codes, fit_similarity, load_lidar, register, sh_basis, sh_transform,

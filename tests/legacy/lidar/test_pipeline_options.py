@@ -8,8 +8,8 @@ from unittest.mock import patch
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/lidar"))
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/export"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools/legacy/lidar"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools/export"))
 import pipeline_options as options
 from fetch_ign_lidar import CRS, file_signature
 from merge_splats import SPLAT_DTYPE

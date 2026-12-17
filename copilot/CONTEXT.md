@@ -26,7 +26,7 @@ Pour commencer :
 
 ## Structure du dépôt
 - `scripts/` : points d'entrée (`launch_images_to_3dgs.sh`, `launch_videos_to_3dgs.sh`, `launch_panoramax_to_3dgs.sh`), paramètres dans `scripts/helper.sh`, scripts locaux dans `scripts/local/`.
-- `tools/` : code métier par domaine (sfm, georef, grid, panoramax, lidar, export, viewer, libs).
+- `tools/` : code métier par domaine (sfm, georef, grid, panoramax, export, viewer, libs). `tools/legacy/` (lidar, con_laz_to_orientations) est du code gelé : ne plus lancer ni écrire de tests dessus ; `tests/legacy/` n'est exécuté que par `tests/run_all.sh --phase legacy`.
 - `config/defaults/` : défauts par domaine (`*.default.sh`) ; `config/` : configurations utilisateur.
 - `tests/` : miroir de `tools/` (voir `tests/README.md`).
 - Ajouter une clé de configuration : défaut dans `config/defaults/`, validation dans `tools/libs/common.sh` ou `tools/libs/scripts/pipeline_config.sh`, documentation dans `doc/guide_utilisateur.md`.
@@ -50,17 +50,17 @@ Il contient `fiona` (requis par `tools/georef/georef_colmap_from_gpx.py`) mais p
 
 Paquets utilisés par les tests et le pipeline :
 - Tests images/Spirula : `pillow numpy opencv-python-headless tqdm scipy plyfile`
-- Lidar / panoramax : `pyproj laspy lazrs` (`tools/lidar/requirements.txt`, `tools/panoramax/requirements.txt`)
-- Tests `tests/lidar/*` et `test_lidar_colmap_is_partition_source_and_cleanup_is_after_merge` (`tests/libs/test_pipeline.py`) : `laspy` et `lazrs` sont requis (absents du venv gsplat) ; sans eux, échec `No module named 'laspy'`, ce n'est pas un bug du code : `pip install laspy lazrs`.
-- HLOC / COLMAP : `pycolmap>=4.2` (`tools/lidar/requirements-colmap.txt`)
+- Lidar / panoramax : `pyproj laspy lazrs` (`tools/legacy/lidar/requirements.txt`, `tools/panoramax/requirements.txt`)
+- Tests `tests/legacy/lidar/*` (hors suite par défaut) et `test_lidar_colmap_is_partition_source_and_cleanup_is_after_merge` (`tests/libs/test_pipeline.py`) : `laspy` et `lazrs` sont requis (absents du venv gsplat) ; sans eux, échec `No module named 'laspy'`, ce n'est pas un bug du code : `pip install laspy lazrs`.
+- HLOC / COLMAP : `pycolmap>=4.2` (`tools/legacy/lidar/requirements-colmap.txt`)
 
 Sans `numpy`, `scipy`, `plyfile`, `cv2`, `PIL`, `tqdm`, `pyproj` : les suites et scripts échouent avec `ModuleNotFoundError`, ce ne sont pas des bugs du code. Vérifier d'abord : `python -c "import numpy, scipy, plyfile, tqdm, cv2, PIL"`.
 
 ### pyproj (projections CRS)
 - Rôle : conversions WGS84 ↔ projection (Lambert-93 EPSG:2154 par défaut, ou CRS GRID/Panoramax). Import `from pyproj import Transformer`, parfois `CRS`, `Geod`, `ProjError`.
-- Utilisé par : `tools/georef/georef_gps.py` et `tools/georef/positions_to_geojson.py`, `tools/sfm/spirula/gps_to_metric_positions.py` (ENU), `tools/georef/georef_colmap_from_gpx.py` (import tardif, avec fiona), `tools/grid/grid_tiles.py` (emprises GRID), `tools/export/filter_splat_by_bbox.py` (clip), `tools/panoramax/download.py` et `sfm_filter_matches_gps.py`, `tools/lidar/*`, `tools/vector/fetch_vector.py`, `tools/prepare/prepare_image_info.py`.
+- Utilisé par : `tools/georef/georef_gps.py` et `tools/georef/positions_to_geojson.py`, `tools/sfm/spirula/gps_to_metric_positions.py` (ENU), `tools/georef/georef_colmap_from_gpx.py` (import tardif, avec fiona), `tools/grid/grid_tiles.py` (emprises GRID), `tools/export/filter_splat_by_bbox.py` (clip), `tools/panoramax/download.py` et `sfm_filter_matches_gps.py`, `tools/legacy/lidar/*`, `tools/vector/fetch_vector.py`, `tools/prepare/prepare_image_info.py`.
 - Version : `pyproj>=3.4,<4` (`tools/panoramax/requirements.txt`) ; `pyproj==3.8.0` dans `copilot/conda_env.yml`.
-- Pièges : les modules qui l'importent en tête (ex. `tools/grid/grid_tiles.py`, `tools/sfm/spirula/gps_to_metric_positions.py`) échouent dès l'import si `pyproj` manque, même pour une commande qui n'en a pas besoin à l'exécution. Les imports tardifs (`georef_colmap_from_gpx.py`, `tools/lidar/pipeline_options.py`) ne l'exigent que pour leur option.
+- Pièges : les modules qui l'importent en tête (ex. `tools/grid/grid_tiles.py`, `tools/sfm/spirula/gps_to_metric_positions.py`) échouent dès l'import si `pyproj` manque, même pour une commande qui n'en a pas besoin à l'exécution. Les imports tardifs (`georef_colmap_from_gpx.py`, `tools/legacy/lidar/pipeline_options.py`) ne l'exigent que pour leur option.
 - Ordre des axes : `Transformer.from_crs(..., always_xy=True)` donne (lon, lat) → (x, y). Sans `always_xy`, EPSG:4326 est lu en (lat, lon) et les points tombent au mauvais endroit.
 - Vérification : `python -c "import pyproj; print(pyproj.__version__)"` dans `~/.venvs/colmap_to_gs`.
 
@@ -139,7 +139,7 @@ python -m unittest discover -s tests/masks -p 'test_*.py'       # masques
 
 ## Annexe macOS : HLOC et OpenMP
 - HLOC s'installe avec `install/colmap/install-hloc.sh` (contraintes : torch/torchvision figés, `numpy<2`, pins dans `environment/macos/conda_env.yml`). Ne pas installer hloc à la main avec pip : il réécrit numpy/torch et casse les imports (`torchvision::nms`, numpy 2.x).
-- LiDAR macOS : même env PDAL que Slurm, défini par `environment/ign.slurm/pdal_env.yml`. Créer une fois : `conda env create --yes --name lidar-pdal --file $GIT_ROOT/environment/ign.slurm/pdal_env.yml`, puis `conda activate lidar-pdal` et lancer `python $GIT_ROOT/tools/lidar/fetch_ign_lidar.py ...`. `tools/lidar/pdal_runtime.py` crée aussi cet env automatiquement dans `~/.cache/colmap_to_gs/lidar-pdal` pour les sous-processus PDAL.
+- LiDAR macOS : même env PDAL que Slurm, défini par `environment/ign.slurm/pdal_env.yml`. Créer une fois : `conda env create --yes --name lidar-pdal --file $GIT_ROOT/environment/ign.slurm/pdal_env.yml`, puis `conda activate lidar-pdal` et lancer `python $GIT_ROOT/tools/legacy/lidar/fetch_ign_lidar.py ...`. `tools/legacy/lidar/pdal_runtime.py` crée aussi cet env automatiquement dans `~/.cache/colmap_to_gs/lidar-pdal` pour les sous-processus PDAL.
 - macOS : plusieurs `libomp.dylib` (torch, pycolmap, conda) provoquent un SIGSEGV dans `hloc_reconstruct.py`. Correctif : `bash environment/macos/fix-libomp.sh` remplace les `*/.dylibs/libomp*.dylib` pip par des liens vers `$CONDA_PREFIX/lib/libomp.dylib` (appelé par `install-hloc.sh`). `KMP_DUPLICATE_LIB_OK` ne fait que masquer le problème. Un venv ou un conteneur ne règle rien : hloc importe torch et pycolmap dans le même processus.
 - HLOC ne sélectionne que `cuda` ou `cpu` (jamais `mps`). Les runs Mac sont donc CPU. Pour le GPU, passer par Slurm (`scripts/launch_videos_to_3dgs.sh CONFIG`, variables `SLURM_*`).
 - Vérifier le backend réel : `python -c "import torch; print(torch.cuda.is_available(), torch.backends.mps.is_available())"`.

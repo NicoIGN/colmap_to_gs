@@ -10,8 +10,8 @@ from urllib.parse import parse_qs, urlsplit
 import laspy
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/lidar"))
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/export"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools/legacy/lidar"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools/export"))
 import fetch_ign_lidar as fetcher
 import lidar_pipeline as master
 from merge_splats import SPLAT_DTYPE

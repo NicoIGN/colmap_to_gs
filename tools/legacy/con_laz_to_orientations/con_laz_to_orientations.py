@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image
 from scipy.spatial.transform import Rotation
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sfm" / "colmap"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "sfm" / "colmap"))
 from las_to_ply import convert as convert_las  # noqa: E402
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".tif", ".tiff"}

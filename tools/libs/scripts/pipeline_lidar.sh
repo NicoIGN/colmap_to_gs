@@ -25,7 +25,7 @@ load_lidar_config() {
     }
     return 0
   fi
-  defaults="$("${PYTHON_BIN:-python3}" - "$repo_root/tools/lidar/pipeline_options.py" <<'PY'
+  defaults="$("${PYTHON_BIN:-python3}" - "$repo_root/tools/legacy/lidar/pipeline_options.py" <<'PY'
 import runpy, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(sys.argv[1]).parent))
@@ -37,7 +37,7 @@ PY
     [[ "${!name+x}" == x ]] || printf -v "$name" '%s' "$default"
     export "$name"
   done <<< "$defaults"
-  "${PYTHON_BIN:-python3}" "$repo_root/tools/lidar/pipeline_options.py" validate
+  "${PYTHON_BIN:-python3}" "$repo_root/tools/legacy/lidar/pipeline_options.py" validate
 }
 
 lidar_pipeline_hook() {
@@ -47,5 +47,5 @@ lidar_pipeline_hook() {
     preflight)
       [[ "${LIDAR_COLMAP_ALIGN:-false}" == true || "${LIDAR_CLEAN:-false}" == true ]] || return 0 ;;
   esac
-  "${PYTHON_BIN:-python3}" "$repo_root/tools/lidar/pipeline_options.py" "$@"
+  "${PYTHON_BIN:-python3}" "$repo_root/tools/legacy/lidar/pipeline_options.py" "$@"
 }

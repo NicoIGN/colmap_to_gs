@@ -1,15 +1,15 @@
 # Orientations IGNF `.CON` + LiDAR `.LAZ` → entrées COLMAP
 
-[Retour à la documentation générale](../../doc/guide_utilisateur.md)
+[Retour à la documentation générale](../../../doc/guide_utilisateur.md)
 
 **Objectif.** Convertir des poses caméra IGNF (fichiers XML `.CON`) et un
 nuage LiDAR coloré `.LAS`/`.LAZ` vers les deux entrées de la méthode
-`COLMAP_METHOD=orientations` de [images → COLMAP](../sfm/README.md) :
+`COLMAP_METHOD=orientations` de [images → COLMAP](../../sfm/README.md) :
 `orientations.json` (poses caméra OpenCV monde → caméra et calibrations) et
 `points.ply`. Aucune estimation photogrammétrique n'est effectuée.
 
 ```bash
-python tools/con_laz_to_orientations/con_laz_to_orientations.py \
+python tools/legacy/con_laz_to_orientations/con_laz_to_orientations.py \
   --images /chemin/images --laz /chemin/lidar.laz --output-dir /chemin/ori \
   --stride 10 --crs EPSG:2154
 ```
@@ -67,7 +67,7 @@ Refus explicites, car non représentables en `PINHOLE` :
 ## Sorties
 
 - `orientations.json` : format version 1 décrit dans
-  [images → COLMAP](../sfm/README.md#orientations-et-lidar) ;
+  [images → COLMAP](../../sfm/README.md#orientations-et-lidar) ;
   `reference.origin` et `reference.crs` permettent de revenir aux coordonnées
   source (`source = local + origin`). Ce champ est recopié dans
   `sfm/sparse/0/orientation_reference.json`.

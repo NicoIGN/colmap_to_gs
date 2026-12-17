@@ -10,7 +10,7 @@ from PIL import Image
 from plyfile import PlyData
 from scipy.spatial.transform import Rotation
 
-HERE = Path(__file__).resolve().parents[2] / "tools/con_laz_to_orientations"
+HERE = Path(__file__).resolve().parents[3] / "tools/legacy/con_laz_to_orientations"
 sys.path.insert(0, str(HERE))
 from con_laz_to_orientations import convert, parse_con  # noqa: E402
 

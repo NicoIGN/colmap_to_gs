@@ -55,13 +55,13 @@ Valider visuellement les projections ; réduire les gros nuages avant conversion
 
 | Données source | Outil |
 |---|---|
-| Poses caméra IGNF `.CON` + LiDAR `.LAZ` | [`tools/con_laz_to_orientations`](../con_laz_to_orientations/README.md) |
+| Poses caméra IGNF `.CON` + LiDAR `.LAZ` | [`tools/legacy/con_laz_to_orientations`](../legacy/con_laz_to_orientations/README.md) |
 | `transforms.json` Nerfstudio | `colmap/transforms_to_orientations.py` (ci-dessous) |
 | LAS/LAZ coloré seul | `las_to_ply.py` (ci-dessous) |
 
 ```bash
 # .CON + .LAZ : poses caméra et nuage, avec origine locale commune.
-python tools/con_laz_to_orientations/con_laz_to_orientations.py \
+python tools/legacy/con_laz_to_orientations/con_laz_to_orientations.py \
   --images /chemin/images --laz /chemin/lidar.laz --output-dir /chemin/ori --stride 10
 ```
 

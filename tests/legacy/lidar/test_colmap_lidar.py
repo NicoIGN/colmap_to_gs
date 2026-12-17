@@ -14,7 +14,7 @@ from PIL import Image
 from pyproj import Transformer
 from scipy.spatial.transform import Rotation
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/lidar"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools/legacy/lidar"))
 import align_colmap_to_lidar as tool
 
 if not hasattr(pycolmap.Reconstruction, "add_camera_with_trivial_rig"):

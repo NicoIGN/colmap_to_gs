@@ -77,12 +77,12 @@ Depuis l'interface web, on importe une scène 3DGS, à laquelle on peut ajouter 
 ### Acquisition et préparation
 
 - [Préparation des images et modèles COLMAP](tools/prepare/README.md).
-- [Poses caméra IGNF `.CON` + LiDAR `.LAZ` vers orientations](tools/con_laz_to_orientations/README.md).
+- [Poses caméra IGNF `.CON` + LiDAR `.LAZ` vers orientations](tools/legacy/con_laz_to_orientations/README.md).
 
 ### Reconstruction
 
 - [Images, orientations et LiDAR vers COLMAP](tools/sfm/README.md).
-- [Recalage et nettoyage des gaussiennes avec un LiDAR LAS/LAZ](tools/lidar/README.md).
+- [Recalage et nettoyage des gaussiennes avec un LiDAR LAS/LAZ](tools/legacy/lidar/README.md).
 - [Masques](tools/masks/README.md).
 
 ### Entraînement

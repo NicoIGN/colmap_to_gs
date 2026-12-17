@@ -14,7 +14,7 @@ from common import validate_support_opacity
 from fetch_ign_lidar import CRS, fetch_lidar, validate_cached_lidar
 from geographic import local_laz, projected_enu, reference_metadata
 from pdal_runtime import pdal_command
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "libs" / "python"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "libs" / "python"))
 from crs import normalize_crs  # noqa: E402
 
 
