@@ -45,6 +45,8 @@ Poids de géométrie (`TRAIN_SP_GEOMETRY=true`) : Spirula exige d'enregistrer le
 SPIRULA_WEIGHTS="moge2-vitb=/chemin/fichier" bash install/spirula/install_spirula.sh
 ```
 
+L'installateur appelle `install/spirula/install_weights.sh`, utilisable seul : `bash install/spirula/install_weights.sh moge2-vitb=/chemin/fichier` (sans argument, il liste les poids enregistrés).
+
 Version compilée : `SPIRULA_GIT_TAG` (défaut `v2026.12.15`). Une branche ou un tag est accepté :
 
 ```bash

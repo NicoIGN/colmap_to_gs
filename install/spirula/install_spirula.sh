@@ -676,21 +676,7 @@ log "Taille : $(du -h "${SAM3_MODEL_PATH}" | awk '{print $1}')"
 # Poids des modèles de géométrie (MoGe-2, Metric3D...)
 # ===============================================================
 
-# Spirula exige d'enregistrer le fichier de poids de chaque modèle (par compte et par HOME).
-# SPIRULA_WEIGHTS="moge2-vitb=/chemin/moge2-vitb.pt moge2-vitl=/chemin/autre" les enregistre ;
-# sans cette variable, rien n'est fait (TRAIN_SP_GEOMETRY=true échouera tant qu'ils ne le sont pas).
-for entry in ${SPIRULA_WEIGHTS:-}; do
-    weights_id="${entry%%=*}"
-    weights_file="${entry#*=}"
-    [[ "${weights_id}" != "${entry}" && -s "${weights_file}" ]] ||
-        die "SPIRULA_WEIGHTS : entrée invalide ou fichier absent : ${entry} (attendu : <modèle>=<fichier>)."
-    log "Enregistrement des poids ${weights_id} : ${weights_file}"
-    "${SPIRULA_BIN}" weights set "${weights_id}" "${weights_file}" --yes
-done
-if [[ -z "${SPIRULA_WEIGHTS:-}" ]]; then
-    log "Poids de géométrie non enregistrés (SPIRULA_WEIGHTS vide) ; à faire avant TRAIN_SP_GEOMETRY=true :"
-    log "  \"${SPIRULA_BIN}\" weights set moge2-vitb <fichier>"
-fi
+SPIRULA_BIN="${SPIRULA_BIN}" bash "${SCRIPT_DIR}/install_weights.sh"
 
 # ===============================================================
 # Variables d'environnement
