@@ -466,7 +466,6 @@ if "--wait" in args:
         self.assert_ok(self.run_pipeline())
         self.assertEqual((self.output / "scene.splat").read_bytes(), b"merged")
         self.assertFalse((self.output / "georef").exists())
-        self.assertFalse((self.output / "scene.georef.json").exists())
         selected = self.output / "images"
         for name in ("root.jpg", "h00/photo.jpg", "h01/photo.jpg"):
             self.assertTrue((selected / name).is_symlink())
@@ -1533,7 +1532,7 @@ if name not in known:'''))
                 self.assertLess(georef, split)
                 self.assertTrue(any(cmd[:2] == ["spirula", "sfm"] for cmd in commands[:georef]))
                 self.assertTrue((output / "georef/source.gpx").exists())
-                reference = json.loads((output / "scene.georef.json").read_text())
+                reference = json.loads((output / "scene.metadata.json").read_text())
                 self.assertEqual(reference["output_reference"]["axes"], ["East", "North", "Up"])
                 self.assertEqual(reference["splat"], "scene.splat")
                 self.assertTrue((output / "sfm/sparse/0/points3D.bin").exists())

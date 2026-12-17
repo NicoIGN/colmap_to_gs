@@ -301,7 +301,7 @@ PY
   } > "$IMAGES_CONFIG"
 }
 
-# Provenance de la requête Panoramax, à côté du splat final ; le géoréférencement est dans <splat>.georef.json.
+# Provenance de la requête Panoramax, à côté du splat final ; le géoréférencement est dans <splat>.metadata.json.
 copy_provenance() {
   local target="$OUTPUT_DIR/${EXPORT_SPLAT_NAME%.splat}.panoramax" metadata_dir
   set_pipeline_stage "copie de la provenance Panoramax"

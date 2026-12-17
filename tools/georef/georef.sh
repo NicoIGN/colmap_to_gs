@@ -141,31 +141,6 @@ georef_check() {
   esac
 }
 
-# Exporte la référence géographique à côté du splat final.
-georef_export() {
-  local splat="$1" source
-  case "$(georef_stored_mode)" in
-    exif | gpx | positions)
-      case "$(georef_stored_mode)" in
-        exif) source=georef/gps_positions.txt ;;
-        gpx) source=georef/gpx_positions.txt ;;
-        *) source="$SFM_SP_POSITIONS" ;;
-      esac
-      "$PYTHON_BIN" - "$OUTPUT_DIR/georef/0/georef_stats.json" "$OUTPUT_DIR" "$splat" "$source" <<'PY'
-import json, sys
-from pathlib import Path
-stats, output, splat, source = sys.argv[1:]
-data = json.loads(Path(stats).read_text())
-data["splat"] = Path(splat).name
-data["source_positions"] = source
-if source.endswith("gpx_positions.txt"):
-    data["source_gpx"] = "georef/source.gpx"
-(Path(output) / (Path(splat).stem + ".georef.json")).write_text(json.dumps(data, indent=2) + "\n")
-PY
-      ;;
-  esac
-}
-
 # Vrai si georef/0 est référencé (recalage réussi, status georeferenced).
 georef_applied() {
   local mode stats="$OUTPUT_DIR/georef/0/georef_stats.json"

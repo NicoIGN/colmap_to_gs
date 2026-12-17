@@ -19,7 +19,7 @@ Le convertisseur externe [`3dgs-ply-3dtiles-converter`](https://github.com/razor
 
 ## 2. Entrées et sorties
 
-Cette première version vise les `.splat` produits par [`tools/export/export_ply.py`](../export/README.md) après le géoréférencement de [`tools/georef/georef_gps.py`](../georef/). Les positions doivent être en repère **local ENU (Est, Nord, Haut), en mètres**, et l'origine WGS84 `[latitude, longitude, hauteur]` doit provenir du `<nom-du-splat>.metadata.json` (ou `.georef.json`, `georef_stats.json`) du même traitement.
+Cette première version vise les `.splat` produits par [`tools/export/export_ply.py`](../export/README.md) après le géoréférencement de [`tools/georef/georef_gps.py`](../georef/). Les positions doivent être en repère **local ENU (Est, Nord, Haut), en mètres**, et l'origine WGS84 `[latitude, longitude, hauteur]` doit provenir du `<nom-du-splat>.metadata.json` (ou `georef_stats.json`) du même traitement.
 
 Le script valide ces métadonnées et les passe au convertisseur 3D Tiles. Il refuse les fichiers sans rapport géographique compatible au lieu de deviner le placement. Les données altimétriques du dépôt sont les altitudes GPX brutes, sans correction de géoïde ; le placement vertical dans Cesium hérite de cette limite.
 
@@ -50,7 +50,7 @@ Le premier lancement du convertisseur peut ouvrir son inspecteur ; la commande c
 Options de `export_3dtiles.py` :
 
 - `--input PATH` : fichier `.splat`, ou dossier de dalles `.splat` + `metadata.json` (voir section 2).
-- `--georef PATH` : `<nom-du-splat>.metadata.json`, `<nom-du-splat>.georef.json` ou `georef_stats.json` (fichier seulement). Facultatif : sans lui, le convertisseur lit `<nom-du-splat>.metadata.json`, puis `<nom-du-splat>.georef.json`, à côté du `.splat`.
+- `--georef PATH` : `<nom-du-splat>.metadata.json` ou `georef_stats.json` (fichier seulement). Facultatif : sans lui, le convertisseur lit `<nom-du-splat>.metadata.json` à côté du `.splat`.
 - `--converter COMMAND` : commande du convertisseur installé dans le `PATH` ; sans elle, l'exporteur utilise `PLY_3DTILES_CONVERTER_ROOT` (défaut `<colmap_to_gs>/../3dtiles`).
 - `--sampling-rate-per-level FLOAT` : taux de simplification des splats entre les niveaux de détail (LOD). Valeur par défaut : `0.5`.
 - `--leaf-limit INT` : nombre cible de splats par tuile terminale. Valeur par défaut : `1000000`.

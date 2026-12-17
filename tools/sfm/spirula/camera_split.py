@@ -146,7 +146,7 @@ def archive_downstream(output):
     export = os.environ.get("EXPORT_SPLAT_NAME", "")
     names = list(DOWNSTREAM)
     if export:
-        names += [export, f"{Path(export).stem}.georef.json"]
+        names += [export, f"{Path(export).stem}.metadata.json"]
     sources = [output / name for name in names if (output / name).exists()]
     if not sources:
         return

@@ -25,7 +25,7 @@ Entraînement Spirula par bloc → recadrage bbox des blocs
         ↓
 Fusion voxelisée → filtre contextuel (diagnostic par défaut)
         ↓
-.splat + <nom>.georef.json + <nom>.panoramax/
+.splat + <nom>.metadata.json + <nom>.panoramax/
 ```
 
 Les splats alignés des blocs sont fusionnés en un unique fichier final. La
@@ -266,7 +266,7 @@ bash tools/panoramax/validate_config.sh /chemin/vers/paris.sh slurm
 
 Les intermédiaires sont rangés sous `OUTPUT_DIR/panoramax/`. Le résultat est
 `OUTPUT_DIR/EXPORT_SPLAT_NAME`; son dossier adjacent `EXPORT_SPLAT_NAME` sans extension suivi
-de `.panoramax/` contient `request.json`, `summary.json`, `manifest.jsonl`, `selection.json` et les métadonnées Panoramax ; le géoréférencement est dans `<nom>.georef.json` (pipeline commun). Le `.splat` est en coordonnées du repère métrique local de
+de `.panoramax/` contient `request.json`, `summary.json`, `manifest.jsonl`, `selection.json` et les métadonnées Panoramax ; le géoréférencement est dans `<nom>.metadata.json` (pipeline commun). Le `.splat` est en coordonnées du repère métrique local de
 Spirula, aligné sur le GPS EXIF ; ce n'est pas un fichier de coordonnées EPSG
 directes. Ces éléments latéraux conservent les références nécessaires pour
 retrouver/interpréter ce repère.

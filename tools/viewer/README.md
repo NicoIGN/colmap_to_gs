@@ -71,7 +71,7 @@ de masquer ou d'afficher leurs éléments, et de naviguer dans la scène.
   rééchantillonnées depuis l'équirectangulaire) si la sphère déforme trop l'image.
 - Les fichiers `.splat`, `.ply`, `.sog` et `.ksplat` ajoutés par glisser-déposer s'ajoutent à la
   scène déjà ouverte. Le bouton d'ouverture remplace la scène. Déposés avec
-  `<nom>.metadata.json` (ou `<nom>.georef.json`), ils sont géoréférencés comme le
+  `<nom>.metadata.json`, ils sont géoréférencés comme le
   fichier de référence le décrit ; un fichier de métadonnées sans `output_reference` est ignoré.
   Le repère de la vue est fixé par la première donnée géographique importée (splat, gauge, LiDAR,
   CityJSON ou GeoJSON). Il est en grille projetée (EPSG du repère, axes Est/Nord, hauteur ellipsoïdale).
@@ -81,7 +81,7 @@ de masquer ou d'afficher leurs éléments, et de naviguer dans la scène.
   autre géoréférencement JSON ou gauge.txt déposé seul est alors ignoré : recharge la scène pour changer de repère.
 - Un dossier de splats peut être glissé dans la vue : tous ses splats, y compris ceux
   des sous-dossiers, sont ajoutés comme couches. Un `metadata.json` commun fournit leur
-  repère ; un `<nom>.metadata.json` ou `<nom>.georef.json` propre à un splat est prioritaire.
+  repère ; un `<nom>.metadata.json` propre à un splat est prioritaire.
   Un sous-dossier peut définir son propre `metadata.json`. Les métadonnées d'un autre
   dossier ne sont pas appliquées à un splat de même nom.
   La présence de `.splat`, `.sog` ou `.ksplat` donne priorité à cet import, même si

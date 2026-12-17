@@ -29,7 +29,7 @@ redo_clean_prepare_outputs() {
   rm -f -- "$output_dir/colmap_dataset.json" "$output_dir/.prepare_done" "$output_dir/.colmap_done" \
     "$output_dir/.georef_mode" "$output_dir/.georef_done" "$output_dir/.models_done" "$output_dir/.merge_done" \
     "$output_dir/$export_name" "$output_dir/$stem.unfiltered.splat" "$output_dir/$stem.filter.json" \
-    "$output_dir/$stem.metadata.json" "$output_dir/$stem.georef.json"
+    "$output_dir/$stem.metadata.json"
 }
 
 # Chaque bloc doit avoir un splat brut non vide et un export terminé avant fusion.
@@ -50,7 +50,7 @@ redo_clean_merge_outputs() {
   local stem="${export_name%.splat}" index id
   rm -f -- "$output_dir/.merge_done" "$output_dir/$export_name" \
     "$output_dir/$stem.unfiltered.splat" "$output_dir/$stem.filter.json" \
-    "$output_dir/$stem.metadata.json" "$output_dir/$stem.georef.json"
+    "$output_dir/$stem.metadata.json"
   rm -rf -- "$output_dir/$stem.panoramax"
   for ((index=0; index<count; index++)); do
     printf -v id 'block_%03d' "$index"

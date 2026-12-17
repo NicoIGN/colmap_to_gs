@@ -92,7 +92,7 @@ class RealGpxGeoreferenceTest(unittest.TestCase):
             self.assertEqual(stats["output_reference"]["units"], "meters")
             self.assertEqual((sparse / "points3D.bin").read_bytes()[16:40],
                              struct.pack("<ddd", *point))
-            sidecar = root / "scene.georef.json"
+            sidecar = root / "scene.metadata.json"
             sidecar.write_text(json.dumps(stats))
             converter_spec = importlib.util.spec_from_file_location(
                 "splat_convert", SOURCE.parent / "export/export_3dtiles.py")

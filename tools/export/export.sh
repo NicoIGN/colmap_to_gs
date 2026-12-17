@@ -24,7 +24,6 @@ finalize_splat() {
     printf '[ERREUR] Splat final absent ou vide : %s\n' "$splat" >&2
     return 1
   }
-  georef_export "$splat"
   "$PYTHON_BIN" "$repo_root/tools/libs/python/splat_metadata.py" \
     --splat "$splat" --pipeline "$pipeline" --stats "$stats"
   georef_lidar_env

@@ -310,7 +310,7 @@ le découpage. Après contrôle, `GEOREF_ALLOW_UNCERTAIN=true` permet d'accepter
 explicitement cette solution sans refaire le SfM ; les avertissements restent
 affichés. **Tout recalage demande une validation visuelle**, même sans alerte.
 
-Le résultat final est accompagné de `<nom-du-splat>.georef.json`, compatible
+Le résultat final est accompagné de `<nom-du-splat>.metadata.json`, compatible
 avec `tools/export/export_3dtiles.py --georef`, sans appliquer une
 seconde transformation aux coordonnées. Un `.splat` seul n'embarque pas de CRS :
 conserver le fichier de référence avec lui.
@@ -502,7 +502,7 @@ ni export. Les sous-workspaces `models/N` créés par un autre lancement doivent
 avec `--phase prepare`, il remplace la signature du workspace (avertissement) après suppression du SfM.
 
 Les entrées de fusion (brut et `.export_done` de chaque bloc) sont vérifiées avant tout
-nettoyage. `--redo merge` supprime le splat final, son `.metadata.json` et son `.georef.json`.
+nettoyage. `--redo merge` supprime le splat final, et son `.metadata.json`.
 `--redo train-block` appelle
 `--clean` sur le ou les blocs (`splats/`, `.train_done`, `.export_done`) et supprime
 en plus les sorties de fusion. Le SfM n'est jamais touché. Sans `--redo`, la fusion
