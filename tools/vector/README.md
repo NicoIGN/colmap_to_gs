@@ -37,6 +37,12 @@ Le fichier produit est `<output-dir>/<source>_<couche>.gpkg` (ex. `ign_building.
 
 Le proxy se configure via les variables `HTTPS_PROXY` / `HTTP_PROXY` (utilisées par `urllib`).
 
+## Autres outils
+
+- `positions_to_geojson.py` : convertit un fichier de positions GPS (WGS84 ou ENU) en GeoJSON projeté ; ses fonctions ENU sont aussi importées par `tools/prepare/prepare_images.py` et `tools/sfm/spirula/positions_to_xmp.py`.
+- `geojson_to_gpx.py` : convertit un GeoJSON en trace GPX (reprojection vers WGS84).
+- `set_altitudes.py` : corrige les altitudes d'un GeoJSON avec le MNT de l'IGN en ligne.
+
 ## Tests
 
 ```bash

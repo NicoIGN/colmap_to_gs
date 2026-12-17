@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 
-SCRIPT = Path(__file__).resolve().parents[2] / "tools/georef/positions_to_geojson.py"
+SCRIPT = Path(__file__).resolve().parents[2] / "tools/vector/positions_to_geojson.py"
 
 
 class PositionsToGeojsonTest(unittest.TestCase):

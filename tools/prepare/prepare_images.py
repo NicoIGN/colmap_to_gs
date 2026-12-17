@@ -26,7 +26,7 @@ GPS_IFD = 0x8825
 def filter_bbox(images, bbox, epsg, margin, metric_path):
     from pyproj import CRS, Transformer
 
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "georef"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "vector"))
     from positions_to_geojson import enu_to_geodetic, read_header_crs, read_header_origin, to_local_enu
 
     bounds = [float(value) for value in bbox.split(",")]
