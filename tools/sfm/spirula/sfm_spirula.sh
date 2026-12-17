@@ -45,7 +45,7 @@ Usage :
 
 Entrées :
   --spirula-bin PATH         Exécutable Spirula ; défaut : spirula du PATH,
-                             sinon <dépôt>/../spirula-studio/build/spirula
+                             sinon <dépôt>/../spirula-studio/build_vulkan/spirula (Linux) ou build/spirula (macOS)
   --dataset PATH             Dossier d'images ou dataset contenant images/
   --output-dir PATH          Workspace SFM
 
@@ -114,7 +114,7 @@ Masques et exposition :
   --feature-masks DIR        Masques supplémentaires réservés aux points
   --image-exposure VALUE     auto ou correction en diaphs, par exemple 2 ou -1
 
-Filtrage GPS des paires (remplace sfm auto ; nécessite --prepare) :
+Filtrage GPS des paires (remplace sfm auto) :
   --max-distance M           Rayon strict en mètres ; ne garde que les paires
                              dont les positions GPS sont plus proches.
                              Étapes : extract, match, sfm_filter_matches_gps.py, map.
@@ -409,12 +409,11 @@ if [[ -n "$max_distance" ]]; then
   [[ "$max_distance" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
     awk -v radius="$max_distance" 'BEGIN { exit !(radius > 0) }' ||
     die "max-distance doit être un nombre positif."
-  [[ -n "${prepared_images:-}" ]] || die "Le filtrage GPS nécessite --prepare (préréglage panoramax)."
   [[ ${#extra_args[@]} -eq 0 ]] || die "Options Spirula supplémentaires non prises en charge avec le filtrage GPS."
   metadata_dir="$(gps_option metadata-dir)"
   metadata_dir="${metadata_dir:-$source_dataset/metadata}"
 
-  images="${images_dir:-$output_dir/images}"
+  images="${images_dir:-$dataset}"
   features_dir="$output_dir/features"
   original="$output_dir/matches.bin"
   filtered="$output_dir/matches-gps.bin"
@@ -423,7 +422,11 @@ if [[ -n "$max_distance" ]]; then
 
   gps_pairs="$(gps_option pairs)"
   if [[ "$gps_pairs" == auto || -z "$gps_pairs" ]]; then
-    selected="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["selected"])' "$output_dir/selection.json")"
+    if [[ -f "$output_dir/selection.json" ]]; then
+      selected="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["selected"])' "$output_dir/selection.json")"
+    else
+      selected="$(find -L "$images" -type f \( -iname '*.jpg' -o -iname '*.jpeg' \) | wc -l | tr -d ' ')"
+    fi
     if [[ "$selected" -ge 100 ]]; then gps_pairs=prefilter; else gps_pairs=exhaustive; fi
   fi
   [[ "$gps_pairs" == prefilter || "$gps_pairs" == exhaustive ]] ||

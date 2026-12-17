@@ -28,7 +28,7 @@ def reconstruct():
             "Sortie COLMAP partielle : sauvegarder/déplacer sfm avant de relancer. "
             "La reprise incrémentale n'est disponible qu'avec Spirula."
         )
-    if env["COLMAP_METHOD"] == "nerfstudio":
+    if env["SFM_METHOD"] == "nerfstudio":
         sys.path.insert(0, str(ROOT / "tools/libs/python"))
         from nerfstudio_runtime import check_runtime
         check_runtime()
@@ -107,7 +107,7 @@ def raise_if_renamed(sfm, images):
             if not (images / image.name).is_file():
                 raise ValueError(
                     "ns-process-data a renommé les images : le modèle ne correspond pas "
-                    "à la sélection. Utiliser COLMAP_METHOD=colmap ou spirula."
+                    "à la sélection. Utiliser SFM_METHOD=colmap ou spirula."
                 )
 
 

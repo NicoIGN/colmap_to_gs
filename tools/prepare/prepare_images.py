@@ -26,7 +26,7 @@ GPS_IFD = 0x8825
 def filter_bbox(images, bbox, epsg, margin, metric_path):
     from pyproj import CRS, Transformer
 
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "georef"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "vector"))
     from positions_to_geojson import enu_to_geodetic, read_header_crs, read_header_origin, to_local_enu
 
     bounds = [float(value) for value in bbox.split(",")]
@@ -211,7 +211,7 @@ def _comparable_setting(key, value):
     return value
 
 
-PATH_SETTINGS = frozenset({"SFM_IMAGES_DIR", "SFM_SP_POSITIONS"})
+PATH_SETTINGS = frozenset({"SFM_IMAGES_DIR", "SFM_SP_POSITIONS", "SFM_COLMAP_DIR"})
 
 
 def _portable_value(value):
@@ -246,7 +246,7 @@ def portable_record(record):
 
 
 # Each rule maps a setting prefix to the stage that consumes it and, when given,
-# to the COLMAP_METHOD values for which it matters. Unmatched settings are SfM.
+# to the SFM_METHOD values for which it matters. Unmatched settings are SfM.
 SETTING_RULES = (
     ("SFM_MASKS", "masks_sfm", None),
     ("TRAIN_MASKS", "masks_train", None),
@@ -254,7 +254,7 @@ SETTING_RULES = (
     ("SFM_DENSITY_", "filter", None),
     ("SFM_SP_", "sfm_backend", frozenset({"spirula"})),
     ("SFM_NS_", "sfm_backend", frozenset({"nerfstudio"})),
-    ("SFM_COLMAP_", "sfm_backend", frozenset({"colmap", "hloc", "orientations", "nerfstudio"})),
+    ("SFM_COLMAP_", "sfm_backend", frozenset({"colmap", "hloc", "nerfstudio"})),
     ("SFM_EQUIRECTANGULAR_", "sfm_backend", frozenset({"hloc"})),
 )
 PHASE_STAGES = {
@@ -342,8 +342,8 @@ def prepare(check=False, phase="prepare"):
     source = Path(os.environ["SFM_IMAGES_DIR"]).resolve()
     output = Path(os.environ["OUTPUT_DIR"]).resolve()
     recursive = os.environ["SFM_IMAGES_RECURSIVE"] == "true"
-    project = (os.environ.get("COLMAP_METHOD", "spirula") == "hloc"
-               and os.environ.get("HLOC_CAMERA_MODEL", "OPENCV") == "EQUIRECTANGULAR")
+    project = (os.environ["SFM_METHOD"] == "hloc"
+               and os.environ["HLOC_CAMERA_MODEL"] == "EQUIRECTANGULAR")
     selected_dir = output / ("panoramas" if project else "images")
     print(f"[images] Inventaire des fichiers dans {source}...", flush=True)
     images = []
@@ -360,7 +360,7 @@ def prepare(check=False, phase="prepare"):
     bbox = os.environ.get("BBOX", "")
     if bbox:
         print("[BBOX] Sélection des images avant lecture de leur contenu...", flush=True)
-        images = filter_bbox(images, bbox, epsg_code(os.environ.get("GEOREF_CRS", "EPSG:2154")),
+        images = filter_bbox(images, bbox, epsg_code(os.environ["GEOREF_CRS"]),
                              os.environ.get("BBOX_MARGIN", "0"),
                              os.environ.get("SFM_SP_POSITIONS", ""))
     print(f"[images] Calcul des empreintes : 0/{len(images)}", flush=True)
@@ -369,7 +369,7 @@ def prepare(check=False, phase="prepare"):
         image.extend([path.stat().st_size, file_sha256(path)])
         if index % 100 == 0 or index == len(images):
             print(f"[images] Calcul des empreintes : {index}/{len(images)}", flush=True)
-    method = os.environ.get("COLMAP_METHOD", "spirula")
+    method = os.environ["SFM_METHOD"]
     settings = {key: value for key, value in os.environ.items()
                 if key.startswith(("SFM_", "TRAIN_MASKS")) and key not in RESOURCE_ENV}
     if not project:
@@ -408,7 +408,7 @@ def prepare(check=False, phase="prepare"):
                                      if key.startswith("TRAIN_") and not key.startswith("TRAIN_MASKS")))
     if bbox:
         record["bbox_selection"] = {
-            "bbox": bbox, "crs": normalize_crs(os.environ.get("GEOREF_CRS", "EPSG:2154")),
+            "bbox": bbox, "crs": normalize_crs(os.environ["GEOREF_CRS"]),
             "margin": os.environ.get("BBOX_MARGIN", "0"),
         }
         metric = os.environ.get("SFM_SP_POSITIONS", "")
@@ -427,13 +427,6 @@ def prepare(check=False, phase="prepare"):
                 key: os.environ[key] for key in
                 ("HLOC_FEATURES", "HLOC_MATCHER", "HLOC_PAIRS", "HLOC_RETRIEVAL", "HLOC_NUM_NEIGHBORS")
             }
-        for key in ("ORIENTATIONS_JSON", "LIDAR_PLY"):
-            if method == "orientations":
-                path = Path(os.environ[key]).resolve()
-                record["colmap_policy"][key] = {
-                    "path": str(path),
-                    "sha256": file_sha256(path),
-                }
     if os.environ.get("GEOREF_GPX_FILE"):
         gpx = Path(os.environ["GEOREF_GPX_FILE"]).resolve()
         record["georeference"] = {

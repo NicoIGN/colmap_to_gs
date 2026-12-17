@@ -46,7 +46,6 @@ if [[ "$redo" == true ]]; then
   redo_check_full_phase "$phase"
 fi
 command -v "$PYTHON_BIN" >/dev/null || die "Python introuvable : $PYTHON_BIN"
-lidar_pipeline_hook preflight
 if [[ "$TRAIN_BACKEND" == nerfstudio ]]; then
   if [[ "$phase" == all || "$phase" == train-block ]]; then
     "$PYTHON_BIN" "$repo_root/tools/libs/python/nerfstudio_runtime.py"
@@ -56,7 +55,6 @@ elif [[ "$phase" != merge ]]; then
 fi
 
 if [[ "$validate_only" == true ]]; then
-  lidar_pipeline_hook preflight
   for prefix in SFM_MASKS TRAIN_MASKS; do
     [[ "${!prefix}" == on ]] || continue
     dir_key="${prefix}_DIR"
@@ -130,8 +128,12 @@ trap 'status=$?; echo "[ERREUR] Étape $stage, code $status, ligne $LINENO" >&2;
 if [[ -z "${SLURM_JOB_ID:-}" ]]; then
   exec > >(tee -a "$OUTPUT_DIR/logs/${phase}-${block:-all}.log") 2>&1
 fi
+# Spirula enregistre les poids par HOME, et celui des nœuds Slurm diffère du login : enregistrer au démarrage du job.
+if [[ -n "${SLURM_JOB_ID:-}" && "${TRAIN_SP_GEOMETRY:-false}" == true ]]; then
+  SPIRULA_BIN="$SPIRULA_BIN" bash "$repo_root/install/spirula/install_weights.sh"
+fi
 export PYTHONUNBUFFERED=1
-export POSTPROCESS_FILTER_MODE
+export EXPORT_FILTER_MODE
 sfm="$OUTPUT_DIR/sfm"
 sfm_masks="$OUTPUT_DIR/feature_masks"
 train_masks="$OUTPUT_DIR/train_masks"
@@ -140,7 +142,7 @@ gs_root="$OUTPUT_DIR/gs"
 [[ "$TRAIN_BACKEND" != nerfstudio ]] || gs_root="$OUTPUT_DIR/gs-nerfstudio"
 selected="$OUTPUT_DIR/images"
 sfm_model="$sfm/sparse/0"
-[[ "$COLMAP_USE_MVS" != true ]] || sfm_model="$sfm/mvs/sparse/0"
+[[ "$SFM_MVS_DENSIFY" != true ]] || sfm_model="$sfm/mvs/sparse/0"
 # Modèle source du filtrage : géoréférencé si le recalage a réussi, sinon SfM.
 georef_input() {
   if georef_applied; then
@@ -149,23 +151,19 @@ georef_input() {
     echo "$sfm_model"
   fi
 }
-# Renseigne sparse (entrée du découpage) et lidar_input (entrée du recalage LiDAR).
+# Renseigne sparse (entrée du découpage).
 select_sparse() {
   sparse="$(georef_input)"
   if [[ "$SFM_FILTER_DENSITY" == true ]]; then
     sparse="$OUTPUT_DIR/sparse_clean"
   fi
-  lidar_input="$sparse"
-  if [[ "$LIDAR_COLMAP_ALIGN" == true ]]; then
-    sparse="$OUTPUT_DIR/colmap_lidar"
-  fi
 }
 select_sparse
 
 check_filtered_sparse() {
-  [[ -f "$lidar_input/.density_done" && -s "$lidar_input/density_report.json" ]] ||
+  [[ -f "$sparse/.density_done" && -s "$sparse/density_report.json" ]] ||
     die "Filtrage sparse incomplet : relancer --phase prepare."
-  "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$lidar_input"
+  "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$sparse"
 }
 
 merge_model_splats() {
@@ -190,7 +188,7 @@ merge_model_splats() {
   metadata="$OUTPUT_DIR/models/${indices[0]}/${EXPORT_SPLAT_NAME%.*}.metadata.json"
   [[ -s "$metadata" ]] || die "Métadonnées absentes pour le modèle ${indices[0]} : $metadata"
   set_stage "fusion des splats des modèles"
-  merge_pipeline_splats "$OUTPUT_DIR/$EXPORT_SPLAT_NAME" "$MERGE_STRENGTH" "${splats[@]}"
+  merge_pipeline_splats "$OUTPUT_DIR/$EXPORT_SPLAT_NAME" "$EXPORT_MERGE_STRENGTH" "${splats[@]}"
   "$PYTHON_BIN" "$repo_root/tools/libs/python/splat_metadata.py" \
     --splat "$OUTPUT_DIR/$EXPORT_SPLAT_NAME" --pipeline images_to_3dgs --stats "$metadata"
   for index in "${indices[@]}"; do
@@ -205,7 +203,7 @@ select_models_for_blocks() {
   [[ -d "$sfm/sparse/1" ]] || return 0
   set_stage "sélection des modèles SfM"
   local total georef_available=true largest_only=false selected_models configs_text ws_config
-  total="$(find "$selected" -mindepth 1 -maxdepth 1 \( -type f -o -type l \) | wc -l)"
+  total="$(find -L "$selected" -type f | wc -l | tr -d ' ')"
   [[ "$(georef_resolved_mode)" != none ]] || { georef_available=false; largest_only=true; }
   local args=(--sparse-root "$sfm/sparse" --total-images "$total"
               --min-fraction "$SFM_PARTIAL_MIN_FRACTION" --min-images "$SFM_PARTIAL_MIN_IMAGES"
@@ -230,31 +228,44 @@ select_models_for_blocks() {
   exit 0
 }
 
+# SFM_COLMAP_DIR : saute tout le SfM ; images sélectionnées et masques d'entraînement restent produits.
+import_colmap_model() {
+  set_stage "import du modèle COLMAP (SFM_COLMAP_DIR)"
+  "$PYTHON_BIN" "$repo_root/tools/prepare/prepare_images.py"
+  rm -f -- "$OUTPUT_DIR/.prepare_done"
+  if [[ "${TRAIN_MASKS:-off}" == on || -n "${MASKS_IMAGE:-}" ]]; then
+    set_stage "masques d'entraînement"
+    "$PYTHON_BIN" "$repo_root/tools/masks/masks.py"
+  fi
+  "$PYTHON_BIN" "$repo_root/tools/sfm/reuse_colmap.py" --source "$SFM_COLMAP_DIR" --output-dir "$OUTPUT_DIR"
+  if [[ "$(georef_resolved_mode)" == reuse ]]; then
+    echo "[sfm-colmap] Modèle géoréférencé (gauge.txt) : géoréférencement sauté."
+  elif [[ "$(georef_resolved_mode)" == none ]]; then
+    echo "[sfm-colmap] Modèle sans gauge et aucun GEOREF_* configuré : repère local conservé."
+  fi
+}
+
 prepare() {
-  if [[ "${PIPELINE_MODEL_WORKSPACE:-false}" != true ]]; then
+  if [[ -n "${SFM_COLMAP_DIR:-}" ]]; then
+    [[ "${PIPELINE_MODEL_WORKSPACE:-false}" != true ]] || die "SFM_COLMAP_DIR incompatible avec les sous-workspaces de modèles."
+    import_colmap_model
+  elif [[ "${PIPELINE_MODEL_WORKSPACE:-false}" != true ]]; then
     set_stage "production COLMAP"
     bash "$repo_root/tools/sfm/run_standard_images.sh" "$config" --images "$SFM_IMAGES_DIR"
     select_models_for_blocks
   fi
-  [[ "$COLMAP_USE_MVS" != true ]] || set_stage "densification MVS"
+  [[ "$SFM_MVS_DENSIFY" != true ]] || set_stage "densification MVS"
   mvs_stage "$sfm/sparse/0" "$selected" "$sfm/mvs"
   set_stage "géoréférencement"
   georef_run "$sfm_model"
   if [[ -n "${BBOX:-}" ]] && ! georef_applied; then
     die "BBOX exige un géoréférencement réussi ; vérifier les positions des images."
   fi
-  georef_lidar_env
   if [[ "$SFM_FILTER_DENSITY" == true ]]; then
     set_stage "filtrage de densité du sparse"
     sparse_density_stage "$(georef_input)" "$OUTPUT_DIR/sparse" "$blocks" "$gs_root"
   fi
   select_sparse
-  if [[ "$LIDAR_COLMAP_ALIGN" == true ]]; then
-    [[ ! -s "$blocks/manifest.json" || -f "$OUTPUT_DIR/lidar/colmap_inputs.json" ]] ||
-      die "Activer LiDAR nécessite un nouveau workspace avant découpage."
-    set_stage "recalage et enrichissement COLMAP LiDAR"
-    lidar_pipeline_hook prepare --workspace "$OUTPUT_DIR" --model "$lidar_input" --images "$selected"
-  fi
   "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$OUTPUT_DIR" --partition prepare
   if [[ "$SFM_GROUND_ENRICH" == true ]]; then
     set_stage "enrichissement sol expérimental"
@@ -295,6 +306,7 @@ elif [[ "$phase" == georef ]]; then
   # Refait uniquement le géoréférencement sur le SfM existant, sans filtrage, découpage ni entraînement.
   set_stage "vérification des entrées du géoréférencement"
   "$PYTHON_BIN" "$repo_root/tools/prepare/prepare_images.py" --check --phase georef
+  [[ "$(georef_resolved_mode)" != reuse ]] || die "Modèle SFM_COLMAP_DIR déjà géoréférencé (gauge.txt) : rien à refaire."
   [[ "$(georef_resolved_mode)" != none ]] || die "Aucun géoréférencement configuré (GEOREF_MODE)."
   if [[ -d "$sfm/sparse/1" && "${PIPELINE_MODEL_WORKSPACE:-false}" != true ]]; then
     [[ -f "$sfm/representative_models.json" ]] || die "Modèles non sélectionnés : lancer d'abord --phase prepare."
@@ -357,7 +369,6 @@ PY
   if [[ "$SFM_FILTER_DENSITY" == true ]]; then
     check_filtered_sparse
   fi
-  lidar_pipeline_hook check --workspace "$OUTPUT_DIR" --model "$lidar_input" --images "$selected"
 fi
 [[ "$phase" != prepare ]] || exit 0
 
@@ -375,17 +386,17 @@ if [[ "$phase" == all || "$phase" == train-block ]]; then
     set_stage "entraînement $id"
     args=(--sparse-dir "$blocks/$id" --images-dir "$selected" --output-dir "$gs_root/$id"
           --spirula-bin "$SPIRULA_BIN" --python-bin "$PYTHON_BIN"
-          --export-filter-mode "$POSTPROCESS_FILTER_MODE" --name "$id.splat")
+          --export-filter-mode "$EXPORT_FILTER_MODE" --name "$id.splat")
     if [[ "$TRAIN_BACKEND" == spirula && "$SFM_FILTER_DENSITY" == true &&
-          "$SPLIT_NUM_BLOCKS" == 1 && "$LIDAR_COLMAP_ALIGN" != true ]]; then
+          "$SPLIT_NUM_BLOCKS" == 1 ]]; then
       args+=(--export-points "$OUTPUT_DIR/sparse_clean/points3D.bin")
     fi
     [[ "$redo" != true ]] || args+=(--clean)
-    [[ -z "${POSTPROCESS_SHAPE_MAX_ASPECT_RATIO:-}" ]] ||
-      args+=(--shape-max-aspect-ratio "$POSTPROCESS_SHAPE_MAX_ASPECT_RATIO" --shape-isolation-factor "$POSTPROCESS_SHAPE_ISOLATION_FACTOR")
-    if [[ "$TRAIN_BACKEND" == spirula && ( "$TRAIN_MASKS" == on || -n "${IMAGE_MASK:-}" || -n "${TRAIN_MASKS_EDGE_VALUE:-}" ) ]]; then
+    [[ -z "${EXPORT_SHAPE_MAX_ASPECT_RATIO:-}" ]] ||
+      args+=(--shape-max-aspect-ratio "$EXPORT_SHAPE_MAX_ASPECT_RATIO" --shape-isolation-factor "$EXPORT_SHAPE_ISOLATION_FACTOR")
+    if [[ "$TRAIN_BACKEND" == spirula && ( "$TRAIN_MASKS" == on || -n "${MASKS_IMAGE:-}" || -n "${TRAIN_MASKS_EDGE_VALUE:-}" ) ]]; then
       args+=(--masks-dir "$OUTPUT_DIR/train_masks_ternary")
-    elif [[ "$TRAIN_MASKS" == on || -n "${IMAGE_MASK:-}" || -n "${TRAIN_MASKS_EDGE_VALUE:-}" ]]; then
+    elif [[ "$TRAIN_MASKS" == on || -n "${MASKS_IMAGE:-}" || -n "${TRAIN_MASKS_EDGE_VALUE:-}" ]]; then
       args+=(--masks-dir "$train_masks")
     fi
     bash "$repo_root/tools/training/train_block.sh" "${args[@]}"

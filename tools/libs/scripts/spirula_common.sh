@@ -2,15 +2,25 @@
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/shell_helpers.sh"
 
 # Exécutable Spirula par défaut, indépendant du dossier courant :
-# `spirula` dans le PATH, sinon ../spirula-studio/build/spirula à côté du dépôt.
+# `spirula` dans le PATH, sinon ../spirula-studio/build_vulkan/spirula (Linux) ou build/spirula (macOS)
+# à côté du dépôt : le dossier de compilation existant est choisi, build_vulkan d'abord sous Linux.
 default_spirula_bin() {
-  local repo_root
+  local repo_root root build
+  local -a builds=(build_vulkan build)
   repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
   if command -v spirula >/dev/null 2>&1; then
     printf 'spirula\n'
-  else
-    printf '%s\n' "$(dirname -- "$repo_root")/spirula-studio/build/spirula"
+    return
   fi
+  root="$(dirname -- "$repo_root")/spirula-studio"
+  [[ "$(uname -s)" == Linux ]] || builds=(build build_vulkan)
+  for build in "${builds[@]}"; do
+    if [[ -x "$root/$build/spirula" ]]; then
+      printf '%s\n' "$root/$build/spirula"
+      return
+    fi
+  done
+  printf '%s\n' "$root/${builds[0]}/spirula"
 }
 
 # Résout "auto" vers l'index du premier GPU ok : discrete, puis integrated,

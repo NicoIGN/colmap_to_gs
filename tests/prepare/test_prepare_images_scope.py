@@ -21,7 +21,7 @@ class PhaseScopedSignatureTest(unittest.TestCase):
         Image.new("RGB", (8, 8)).save(self.source / "one.jpg")
         self.env = dict(os.environ, SFM_IMAGES_DIR=str(self.source), OUTPUT_DIR=str(self.output),
                         SFM_IMAGES_RECURSIVE="false", SFM_MASKS="off", TRAIN_MASKS="off",
-                        COLMAP_METHOD="spirula", SFM_SP_PREFILTER_NEIGHBORS="16",
+                        SFM_METHOD="spirula", SFM_SP_PREFILTER_NEIGHBORS="16",
                         SFM_MIN_TRI_ANGLE="2", PIPELINE_RESUME="true", TRAIN_SP_GEOMETRY="false")
         self.assertEqual(self.run_script().returncode, 0)
         (self.output / ".prepare_done").touch()
@@ -79,8 +79,8 @@ class PhaseScopedSignatureTest(unittest.TestCase):
         self.assertIn("choisir un nouvel OUTPUT_DIR", result.stdout + result.stderr)
 
     def test_mask_change_does_not_block_merge_check(self):
-        changed = {"IMAGE_MASK": str(self.source.parent / "mask.png")}
-        Image.new("L", (8, 8), 255).save(changed["IMAGE_MASK"])
+        changed = {"MASKS_IMAGE": str(self.source.parent / "mask.png")}
+        Image.new("L", (8, 8), 255).save(changed["MASKS_IMAGE"])
         self.assertNotEqual(self.run_script("--check", "--phase", "train", **changed).returncode, 0)
         result = self.run_script("--check", "--phase", "merge", **changed)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -101,7 +101,7 @@ class PhaseScopedSignatureTest(unittest.TestCase):
         result = self.run_script("--phase", "prepare", SFM_NS_CAMERA_TYPE="fisheye")
         self.assertEqual(result.returncode, 0, result.stderr)
 
-        nerfstudio = {"COLMAP_METHOD": "nerfstudio", "SFM_COLMAP_MATCHING": "exhaustive",
+        nerfstudio = {"SFM_METHOD": "nerfstudio", "SFM_COLMAP_MATCHING": "exhaustive",
                       "SFM_COLMAP_USE_GPU": "false", "OUTPUT_DIR": str(self.output.parent / "ns")}
         self.assertEqual(self.run_script("--phase", "prepare", **nerfstudio).returncode, 0)
         (self.output.parent / "ns" / ".prepare_done").touch()

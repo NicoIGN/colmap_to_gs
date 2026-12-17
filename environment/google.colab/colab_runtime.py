@@ -308,17 +308,9 @@ def save_results_zip(output_dir, drive_dir, splat_name):
         raise ValueError("Le résultat doit être un simple nom de fichier .splat")
     splat = output_dir / splat_name
     sources = [splat]
-    sidecar = splat.with_suffix(".georef.json")
+    sidecar = splat.with_suffix(".metadata.json")
     if sidecar.is_file():
         sources.append(sidecar)
-        reference = json.loads(sidecar.read_text())
-        for key in ("georef_summary", "source_gpx"):
-            if key in reference:
-                relative = Path(reference[key])
-                path = output_dir / relative
-                if relative.is_absolute() or not path.resolve().is_relative_to(output_dir):
-                    raise ValueError(f"Référence géographique hors des résultats : {relative}")
-                sources.append(path)
     elif (output_dir / "georef").exists():
         raise ValueError(f"Géoréférencement final absent : {sidecar}")
     for path in sources:

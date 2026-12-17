@@ -15,7 +15,7 @@ OpenCV, NumPy et tqdm ; le nombre obtenu peut être inférieur à celui demandé
 ## Préparer un modèle COLMAP
 
 Après avoir préparé un fichier `config-images.sh` avec `SFM_IMAGES_DIR`,
-`OUTPUT_DIR` et la méthode `COLMAP_METHOD` souhaitée :
+`OUTPUT_DIR` et la méthode `SFM_METHOD` souhaitée :
 
 ```bash
 bash "$GIT_ROOT/tools/sfm/run_standard_images.sh" "$DATA_ROOT/config-images.sh"
@@ -31,7 +31,7 @@ bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh"
 Voir les [exemples des pipelines images et vidéo, en direct ou sur Slurm](../scripts/README.md).
 
 Pour des images 360 équirectangulaires avec HLOC, définir
-`COLMAP_METHOD=hloc` et `HLOC_CAMERA_MODEL=EQUIRECTANGULAR`. Les vues
+`SFM_METHOD=hloc` et `HLOC_CAMERA_MODEL=EQUIRECTANGULAR`. Les vues
 perspectives sont reconstruites en `PINHOLE`. Voir les prérequis et les
 restrictions de ce mode dans la
 [documentation du pipeline images](../tools/libs/README.md).

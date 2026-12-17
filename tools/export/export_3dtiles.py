@@ -74,48 +74,11 @@ end_header
 """
 
 
-def read_georeference(path, model=None):
+def read_georeference(path):
     with path.open(encoding="utf-8") as stream:
         metadata = json.load(stream)
 
     reference = metadata.get("output_reference")
-    if reference is None and isinstance(metadata.get("models"), list):
-        models = [
-            item
-            for item in metadata["models"]
-            if isinstance(item, dict)
-            and item.get("status") != "failed"
-            and item.get("stats_file")
-        ]
-        if model is not None:
-            models = [item for item in models if item.get("model") == model]
-            if not models:
-                raise ValueError(f"Modèle absent du résumé ou en échec : {model}")
-        elif len(models) != 1:
-            choices = ", ".join(str(item.get("model")) for item in models)
-            raise ValueError(
-                "Le résumé contient plusieurs modèles ; choisir explicitement "
-                f"avec --model. Modèles disponibles : {choices or 'aucun'}."
-            )
-        if len(models) != 1:
-            raise ValueError("Impossible de déterminer un modèle unique.")
-
-        model_record = models[0]
-        stats_path = Path(model_record["stats_file"]).expanduser()
-        if not stats_path.is_absolute():
-            stats_path = path.parent / stats_path
-        if not stats_path.is_file():
-            model_path = Path(str(model_record.get("model", ".")))
-            stats_path = path.parent / model_path / "georef_stats.json"
-        if not stats_path.is_file():
-            raise ValueError(
-                "Fichier georef_stats.json introuvable pour le modèle "
-                f"{model_record.get('model')}: {stats_path}"
-            )
-        with stats_path.open(encoding="utf-8") as stream:
-            metadata = json.load(stream)
-        reference = metadata.get("output_reference")
-
     if not isinstance(reference, dict) or reference.get("type") != "local_ENU":
         raise ValueError(
             "Le rapport de géoréférencement doit décrire un repère local_ENU."
@@ -280,13 +243,9 @@ def main():
         help="Fichier .splat en repère local ENU, ou dossier de .splat avec leur metadata.json (dalles grille)",
     )
     parser.add_argument(
-        "--georef-summary",
+        "--georef",
         type=Path,
-        help="georef_summary.json ; défaut : georef/georef_summary.json ou georef_summary.json à côté du .splat (fichier seulement)",
-    )
-    parser.add_argument(
-        "--model",
-        help="Modèle du résumé à utiliser (requis si le rapport en contient plusieurs ; fichier seulement)",
+        help="<nom>.metadata.json ou georef_stats.json ; défaut : <nom>.metadata.json à côté du .splat (fichier seulement)",
     )
     parser.add_argument("--output-dir", required=True, type=Path, help="Dossier de sortie 3D Tiles")
     parser.add_argument(
@@ -338,22 +297,21 @@ def main():
 
     try:
         if source.is_dir():
-            if args.georef_summary is not None or args.model is not None:
-                parser.error("--georef-summary et --model ne s'utilisent pas avec un dossier : chaque metadata.json porte son repère.")
+            if args.georef is not None:
+                parser.error("--georef ne s'utilise pas avec un dossier : chaque metadata.json porte son repère.")
             tiles, (latitude, longitude, height) = load_tiles(source)
         else:
             if not source.is_file():
                 parser.error(f"Fichier .splat introuvable : {source}")
             if source.suffix.lower() != ".splat":
                 parser.error("Le fichier d'entrée doit avoir l'extension .splat ou être un dossier.")
-            if args.georef_summary is not None:
-                georef_path = args.georef_summary.expanduser().resolve()
+            if args.georef is not None:
+                georef_path = args.georef.expanduser().resolve()
             else:
-                candidates = [source.parent / "georef" / "georef_summary.json", source.parent / "georef_summary.json"]
-                georef_path = next((path for path in candidates if path.is_file()), candidates[0])
+                georef_path = source.with_suffix(".metadata.json")
             if not georef_path.is_file():
                 parser.error(f"Fichier de géoréférencement introuvable : {georef_path}")
-            latitude, longitude, height = read_georeference(georef_path, args.model)
+            latitude, longitude, height = read_georeference(georef_path)
             tiles = [Tile(source, None, None)]
     except (OSError, json.JSONDecodeError, KeyError, ValueError) as exc:
         parser.error(str(exc))

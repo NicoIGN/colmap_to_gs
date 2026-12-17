@@ -383,6 +383,12 @@
         <output id="cityFacadeOpacityValue" for="cityFacadeOpacity">100 %</output>
       </label>
 
+      <label class="slider stacked" for="splatOpacity">
+        <span>Opacité des splats</span>
+        <input type="range" id="splatOpacity" min="0" max="100" step="5" value="100" />
+        <output id="splatOpacityValue" for="splatOpacity">100 %</output>
+      </label>
+
       <label class="check">
         <input type="checkbox" id="splatPoints" />
         Splats en points 3D
@@ -668,7 +674,8 @@
 
       <!-- GPS -->
       <details id="gpsSection">
-        <summary>Trajectoire GPS</summary>
+        <summary>Trajectoire</summary>
+        <div class="subsection">GPS</div>
 
         <label class="check">
           <input type="checkbox" id="gpsFollowEnabled" disabled />
@@ -677,7 +684,7 @@
 
         <label class="check">
           <input type="checkbox" id="gpsAutoEnabled" disabled />
-          Auto : début → fin
+          Début → fin GPS
         </label>
 
         <label class="check">
@@ -708,6 +715,13 @@
             value="1.0"
           />
           <output id="gpsAutoSpeedValue" for="gpsAutoSpeed">1.0</output>
+        </label>
+
+        <div class="subsection">Auto</div>
+        <label class="check">
+          <input type="checkbox" id="autoOrbitEnabled" />
+          Tourner autour de la scène
+          <span class="info" tabindex="0" data-tip="Rotation continue autour de l’axe principal, centrée sur la vue courante, un tour en 30 secondes.">ⓘ</span>
         </label>
       </details>
 

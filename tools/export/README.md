@@ -130,9 +130,9 @@ python3 tools/export/filter_splats.py \
 - [Pipeline Panoramax](../panoramax/README.md) : **les blocs sont exportés sans filtre géométrique** ;
   le filtre contextuel est évalué après fusion, sur l'ensemble de la scène, afin
   que les frontières internes des blocs ne soient pas traitées comme des bords de chantier.
-- `POSTPROCESS_FILTER_MODE="apply"` : défaut ; valeurs alternatives
+- `EXPORT_FILTER_MODE="apply"` : défaut ; valeurs alternatives
   `"apply"` ou `"off"`.
-- `POSTPROCESS_FILTER_SIZE_FACTOR="10"` : règle le rapport de taille locale ;
+- `EXPORT_FILTER_SIZE_FACTOR="10"` : règle le rapport de taille locale ;
   valeur de configuration `10`.
 - Sorties : fusion avant filtre dans `NOM.unfiltered.splat`, candidats dans
   `NOM.rejected.splat`, résumé dans `NOM.filter.json`.
@@ -147,9 +147,9 @@ python3 tools/export/filter_splats.py \
   rejeté s'il est plus allongé que R (rapport max/min des axes) ET isolé (distance
   moyenne à ses 8 voisins > F × médiane de la scène). Via `train_block_spirula.sh` :
   `--shape-max-aspect-ratio` / `--shape-isolation-factor`, ou
-  `POSTPROCESS_SHAPE_MAX_ASPECT_RATIO` / `POSTPROCESS_SHAPE_ISOLATION_FACTOR`.
-  Sans effet si le mode d'export est `off`. Le pipeline blocs Spirula (`run_panoramax.sh`)
-  transmet `POSTPROCESS_FILTER_MODE` (défaut `off`) et ces deux variables à chaque bloc.
+  `EXPORT_SHAPE_MAX_ASPECT_RATIO` / `EXPORT_SHAPE_ISOLATION_FACTOR`.
+  Sans effet si le mode d'export est `off`. Le pipeline blocs Spirula (`images_to_3dgs.sh`, aussi utilisé par Panoramax)
+  transmet `EXPORT_FILTER_MODE` (défaut `off`) et ces deux variables à chaque bloc.
 - `--points` fournit les points COLMAP de référence pour la BBOX ; `--max-points`
   limite leur lecture et `--outlier-percent` sélectionne ceux utilisés pour ses bornes.
   `--dist` ajoute une marge dans le repère d'entraînement et `--bbox-sigma`

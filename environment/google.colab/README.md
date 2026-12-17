@@ -111,8 +111,7 @@ Avec `SAVE_ON_SUCCESS=True`, le notebook prépare d'abord le SfM global et
 les blocs, puis copie le ZIP COLMAP sur Drive **avant l'entraînement**.
 En phase `all`, le pipeline réutilise cette préparation pour entraîner et
 fusionner les blocs. Après succès, un second ZIP contient **uniquement**
-le `.splat` final, son `.georef.json` si disponible et les fichiers géographiques
-qu'il référence (résumé et GPX source). Sans géoréférencement, il contient
+le `.splat` final, son `.metadata.json` si disponible. Sans lui, il contient
 seulement le `.splat`. La phase `prepare` n'exporte pas de résultat 3DGS.
 
 Les checkpoints, masques, logs, vidéo et autres artefacts de calcul ne sont

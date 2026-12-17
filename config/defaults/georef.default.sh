@@ -3,7 +3,7 @@
 
 # Spirula uniquement : fichier texte « nom_image X Y Z » (X, Y, Z en mètres, 4 champs par ligne),
 # une ligne par image. Le nom doit correspondre à celui du modèle SfM (avec ou sans extension).
-# Remplace le GPS EXIF ; incompatible avec SFM_SP_PAIR_MAX_DISTANCE. Vide = désactivé.
+# Remplace le GPS EXIF ; incompatible avec SFM_SP_PAIR_MAX_DISTANCE en mode gauge. Vide = désactivé.
 # Format décrit dans tools/sfm/README.md ; produit par tools/sfm/spirula/gps_to_metric_positions.py.
 SFM_SP_POSITIONS=""
 # Mode d'usage de SFM_SP_POSITIONS : prior (défaut) écrit un sidecar XMP GPS par image
@@ -16,9 +16,13 @@ SFM_SP_POSITIONS_GPS="full"
 # ============================================================================
 # Géoréférencement GPX OPTIONNEL, avant découpage
 # ============================================================================
+# Trace GPS (suite de points) SANS lien avec les images, à la différence de SFM_SP_POSITIONS (une position par image).
 # Vide/absent : GPS EXIF utilisé automatiquement s'il est présent sur plusieurs images.
-# Sinon chemin absolu de la trace ; le SfM brut est conservé dans sfm/sparse/0.
-# Le GPX est prioritaire sur l'EXIF ; le modèle transformé est dans georef/0.
+# Sinon chemin absolu de la trace. Après le SfM, gpx_to_positions.py retrouve la portion de trace parcourue
+# (forme de la trajectoire, images ordonnées par _fXXXXX) et écrit georef/gpx_positions.txt (même format que
+# SFM_SP_POSITIONS) ; le recalage commun georef_gps.py (--mode align) produit alors georef/0.
+# Les GEOREF_POSITIONS_*, GEOREF_ALIGN_METHOD et GEOREF_VERTICAL_METHOD ne s'appliquent pas au GPX.
+# Le GPX est prioritaire sur l'EXIF ; le SfM brut est conservé dans sfm/sparse/0.
 GEOREF_GPX_FILE=""
 # Dossier de vues pour construire la trajectoire, ex. h00_y0 ; vide = auto.
 # Images ordonnées par _fXXXXX (ex. paris9_f002160.jpg), sans FPS ni horodatage.
@@ -51,11 +55,11 @@ GEOREF_VERTICAL_METHOD="tilt"
 # Décalage médian maximal (mètres) toléré en check avant refus.
 GEOREF_POSITIONS_MAX_SHIFT="${GEOREF_POSITIONS_MAX_SHIFT:-0.5}"
 # Erreur maximale admise par image (mètres) pour le recalage par positions ; au-delà, l'image est un outlier, retiré en align.
-GEOREF_POSITIONS_MAX_ERROR="${GEOREF_POSITIONS_MAX_ERROR:-0.5}"
+GEOREF_POSITIONS_MAX_ERROR="${GEOREF_POSITIONS_MAX_ERROR:-1}"
 # Valeurs : true | false. Corrige le décalage temporel entre le GPS et les images avant le recalage par positions :
 # le décalage (en nombre d'images, fractionnaire, ±5 max) est estimé sur le SfM, d'après le numéro de frame
 # (dernier nombre du nom d'image), et n'est adopté que s'il réduit nettement l'écart. Sans effet sans SFM_SP_POSITIONS.
-GEOREF_POSITIONS_TIME_OFFSET="${GEOREF_POSITIONS_TIME_OFFSET:-true}"
+GEOREF_POSITIONS_TIME_OFFSET="${GEOREF_POSITIONS_TIME_OFFSET:-false}"
 # Valeurs : true | false. false évalue le consensus, le décalage temporel, les inliers et le RMS en horizontal seulement
 # (l'altitude GPS, peu fiable, n'écarte alors plus d'image ; elle sert encore à la translation verticale).
 GEOREF_POSITIONS_USE_ALTITUDE="${GEOREF_POSITIONS_USE_ALTITUDE:-true}"
@@ -68,6 +72,5 @@ GEOREF_ALIGN_METHOD="${GEOREF_ALIGN_METHOD:-offset-mode}"
 # true : continuer APRÈS contrôle visuel des rapports et acceptation explicite.
 # Toute solution reste approximative et doit être contrôlée sur la trace.
 GEOREF_ALLOW_UNCERTAIN="false"
-# Dépendances supplémentaires seulement si GPX : fiona et pyproj.
 # Altitudes GPX brutes, sans correction géoïde. Rigs/frames COLMAP non supportés.
 # Changer de GPX implique un nouveau OUTPUT_DIR, même avec TRAIN_CLEAN=true.

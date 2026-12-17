@@ -26,7 +26,7 @@ source "$config_path"
 source "$repo_root/tools/panoramax/validate_config.sh"
 reject_legacy_config || exit 1
 : "${OUTPUT_DIR:?OUTPUT_DIR requis}"
-export POSTPROCESS_CLEANER="${POSTPROCESS_CLEANER:-contextual}"
+export EXPORT_CLEANER="${EXPORT_CLEANER:-contextual}"
 
 # Site-specific modules (Vulkan, drivers, Conda) must be loaded on the node.
 if [[ -n "${SLURM_ENV_SETUP:-}" ]]; then
@@ -47,11 +47,11 @@ if [[ -n "${SLURM_CONDA_ENV:-}" ]]; then
   set -u
 fi
 
-PYTHON_BIN="${PYTHON_BIN:-python3}"
+PYTHON_BIN="${PYTHON_BIN:?}"
 command -v "$PYTHON_BIN" >/dev/null 2>&1 || die "Python introuvable : $PYTHON_BIN"
 command -v srun >/dev/null 2>&1 || die "srun introuvable."
 export PYTHONUNBUFFERED=1
-export OMP_NUM_THREADS="${NUM_CPUS:-1}"
+export OMP_NUM_THREADS="${NUM_CPUS:?}"
 runtime_parent="${SLURM_TMPDIR:-${TMPDIR:-/tmp}}"
 XDG_RUNTIME_DIR="$(mktemp -d "$runtime_parent/panoramax-${SLURM_JOB_ID}-XXXXXXXX")"
 export XDG_RUNTIME_DIR
@@ -70,7 +70,7 @@ printf '[slurm] Étape=%s bloc=%s\n' "$phase" "${SLURM_ARRAY_TASK_ID:-sans objet
 exec_status=0
 srun --unbuffered --export=ALL bash -c '
   set -euo pipefail
-  if [[ "$3" != merge || "${POSTPROCESS_CLEANER:-contextual}" == cleangs ]]; then
+  if [[ "$3" != merge ]]; then
     command -v nvidia-smi >/dev/null 2>&1 || {
       echo "[ERREUR] nvidia-smi introuvable ; GPU NVIDIA requis." >&2
       exit 1

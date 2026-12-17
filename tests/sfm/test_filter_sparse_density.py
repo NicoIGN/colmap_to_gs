@@ -264,7 +264,7 @@ class SparseDensityTest(unittest.TestCase):
     def test_default_output_names_and_input_protection(self):
         positions = np.tile([0, 0, 10.0], (20, 1))
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
+            root = Path(temporary).resolve()
             source = root / "model"
             write_model(source, positions)
             original = (source / "points3D.bin").read_bytes()

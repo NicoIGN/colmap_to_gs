@@ -1,34 +1,30 @@
 #!/usr/bin/env bash
-# Caller supplies repo_root, PYTHON_BIN and OUTPUT_DIR, and sources georef.sh and pipeline_lidar.sh.
+# Caller supplies repo_root, PYTHON_BIN and OUTPUT_DIR, and and sources georef.sh.
 # Coordinate-frame selection stays upstream.
 
 cleanup_pipeline_artifacts() {
-  [[ "${PIPELINE_CLEANUP_ON_SUCCESS:-false}" == true && "${PIPELINE_DEFER_CLEANUP:-false}" != true ]] || return 0
+  [[ "${PIPELINE_CLEANUP_ON_SUCCESS:?}" == true && "${PIPELINE_DEFER_CLEANUP:-false}" != true ]] || return 0
   local workspace="$1" final="$2" config_file="${config:-${config_path:-}}" key
   local args=(--workspace "$workspace" --final "$final")
   [[ "${3:-false}" != true ]] || args+=(--grid-tile)
   [[ -z "$config_file" ]] || args+=(--protect "$config_file")
-  for key in SFM_IMAGES_DIR SFM_MASKS_DIR TRAIN_MASKS_DIR IMAGE_MASK SFM_SP_POSITIONS \
-    GRID_POSITIONS GEOREF_GPX_FILE ORIENTATIONS_JSON LIDAR_PLY LIDAR_COLMAP_GEOREF \
-    LIDAR_CLEAN_GEOREF SFM_MASKS_MODEL TRAIN_MASKS_MODEL SFM_MASKS_SPIRULA_MODEL \
+  for key in SFM_IMAGES_DIR SFM_MASKS_DIR TRAIN_MASKS_DIR MASKS_IMAGE SFM_SP_POSITIONS \
+    GRID_POSITIONS GEOREF_GPX_FILE SFM_MASKS_MODEL TRAIN_MASKS_MODEL SFM_MASKS_SPIRULA_MODEL \
     TRAIN_MASKS_SPIRULA_MODEL SPIRULA_ROOT VIDEO; do
     [[ -z "${!key:-}" ]] || args+=(--protect "${!key}")
   done
-  "${PYTHON_BIN:-python3}" "$repo_root/tools/libs/python/pipeline_cleanup.py" "${args[@]}"
+  "${PYTHON_BIN:?}" "$repo_root/tools/libs/python/pipeline_cleanup.py" "${args[@]}"
 }
 
-# Tail commun : référence géographique puis nettoyage LiDAR du splat final.
+# Tail commun : métadonnées du splat final.
 finalize_splat() {
   local splat="$1" pipeline="$2" stats="$3"
   [[ -s "$splat" ]] || {
     printf '[ERREUR] Splat final absent ou vide : %s\n' "$splat" >&2
     return 1
   }
-  georef_export "$splat"
   "$PYTHON_BIN" "$repo_root/tools/libs/python/splat_metadata.py" \
     --splat "$splat" --pipeline "$pipeline" --stats "$stats"
-  georef_lidar_env
-  lidar_pipeline_hook clean --workspace "$OUTPUT_DIR" --splat "$splat"
 }
 
 # Tail commun images, vidéo et Panoramax : les blocs sont déjà filtrés par export_ply
@@ -84,8 +80,8 @@ finish_block_splats() {
     inputs+=("$gs_root/$id/splats/$id.splat")
   done
   pipeline_report_phase "fusion des splats des blocs"
-  merge_pipeline_splats "$final" "$MERGE_STRENGTH" "${inputs[@]}"
-  pipeline_report_phase "référence géographique et nettoyage LiDAR"
+  merge_pipeline_splats "$final" "$EXPORT_MERGE_STRENGTH" "${inputs[@]}"
+  pipeline_report_phase "référence géographique"
   finalize_splat "$final" "$pipeline" "$stats"
   export_init_sparse "$(dirname -- "$gs_root")/blocks" "$final" "" "$(dirname -- "$gs_root")/georef/0/gauge.txt"
   export_inputs_marker "$(dirname -- "$gs_root")/inputs.json" "$final"

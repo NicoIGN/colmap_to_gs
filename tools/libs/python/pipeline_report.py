@@ -59,7 +59,6 @@ def counters(workspace):
         if isinstance(data.get("images"), list):
             stats["selected_images"] = len(data["images"])
     manifests = [workspace/"blocks/manifest.json"]
-    manifests.extend(sorted(workspace.glob("panoramax/sfm/blocks-*/manifest.json")))
     for manifest in manifests:
         if manifest.is_file():
             try:
@@ -77,17 +76,7 @@ def counters(workspace):
         if path.stat().st_size % 32 == 0:
             stats.setdefault("splats", {})[path.name] = {
                 "count": path.stat().st_size//32, "size_bytes": path.stat().st_size}
-    laz = workspace/"lidar/lidar.laz"
-    if laz.is_file():
-        stats["lidar_size_bytes"] = laz.stat().st_size
-        manifest = laz.with_suffix(".laz.json")
-        if manifest.is_file():
-            data = json.loads(manifest.read_text())
-            if "points" in data:
-                stats["lidar_points"] = data["points"]
-    models = [workspace/"colmap_lidar", workspace/"sfm/sparse/0"]
-    models.extend(sorted(workspace.glob("panoramax/sfm/sparse/0")))
-    for model in models:
+    for model in (workspace/"sfm/sparse/0",):
         points = model/"points3D.bin"
         if points.is_file():
             with points.open("rb") as stream:

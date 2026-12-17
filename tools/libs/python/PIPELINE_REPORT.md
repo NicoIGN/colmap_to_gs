@@ -1,7 +1,6 @@
 # Rapports de durée
 
-Les pipelines images, vidéos et Panoramax, leurs soumissions Slurm et les
-maîtres LiDAR écrivent automatiquement **`pipeline_report.json` dans leur
+Les pipelines images, vidéos et Panoramax et leurs soumissions Slurm écrivent automatiquement **`pipeline_report.json` dans leur
 dossier de travail**. Aucun paramètre d'activation n'est nécessaire.
 La prévalidation seule (`--validate-only`) ne crée pas de rapport.
 
@@ -23,10 +22,10 @@ unique, son nom, son parent éventuel, les identifiants Slurm et :
 - `phases` : début, fin, durée et statut de chaque phase ;
 - `status`, `exit_code` : succès ou échec ;
 - `statistics` : nombre d'images/blocs/points sparse, tailles et nombres de
-  splats, taille/nombre de points LiDAR, lorsque ces artefacts sont disponibles.
+  splats, lorsque ces artefacts sont disponibles.
 
 Les phases incluent notamment extraction vidéo, sélection des images, masques,
-SfM, GPX, découpage, entraînement par bloc, fusion, recalage/enrichissement LiDAR
+SfM, GPX, découpage, entraînement par bloc, fusion
 et nettoyage final selon les options utilisées.
 Un parent peut inclure le temps d'un enfant : **ne pas additionner leurs durées**
 comme si elles étaient indépendantes. Une phase réutilisant un cache est

@@ -1036,8 +1036,28 @@ export function createNavigationSystem({
     });
   }
 
+  const AUTO_ORBIT_SECONDS = 30;
+  let autoOrbit = false;
+
+  // Tour complet en 30 s autour de l'axe principal, centré sur la vue courante.
+  function setAutoOrbit(enabled) {
+    autoOrbit = Boolean(enabled);
+    if (autoOrbit) recenterTarget();
+  }
+
+  function stepAutoOrbit(deltaTime) {
+    const angle = (2 * Math.PI * Math.min(deltaTime, 0.25)) / AUTO_ORBIT_SECONDS;
+    // Pas d'anticollision : un blocage figerait la rotation.
+    navigateWithCollision(() => {
+      rotateAroundAxis(getPrincipalAxis(), angle, false);
+    }, false);
+    syncCamera();
+    requestGifCapture();
+  }
+
   function frame(deltaTime) {
     if (!getCanNavigate() || document.hidden) return;
+    if (autoOrbit) stepAutoOrbit(deltaTime);
 
     const dt = Math.min(deltaTime, 0.05);
     const actions = new Set();
@@ -1115,6 +1135,8 @@ export function createNavigationSystem({
     setTopDownNorthUp,
     getNorthScreenAngle,
     yawFromCompass,    recenterTarget,
+    setAutoOrbit,
+    isAutoOrbit: () => autoOrbit,
     frame,
   };
 }

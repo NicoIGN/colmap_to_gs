@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Backend COLMAP natif : reconstruct.py (COLMAP_METHOD=colmap).
+# Backend COLMAP natif : reconstruct.py (SFM_METHOD=colmap).
 set -Eeuo pipefail
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 # Étapes recover et refine : sans objet pour cette méthode.

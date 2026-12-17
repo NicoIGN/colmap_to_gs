@@ -58,10 +58,6 @@ PANORAMAX_REPLACE_REQUEST="false"
 # Les paires sans GPS sont gardées ; ne rajoute aucune paire.
 SFM_SP_PAIR_MAX_DISTANCE=""
 
-# Défaut : lightglue. Valeurs : bruteforce|lightglue|loma-b128|loma-b|loma-r|loma-l|loma-g.
-# bruteforce contourne LightGlue si celui-ci plante (par exemple erreur gemm).
-SFM_SP_MATCHER="bruteforce"
-
 # --- Propre à Panoramax : entraînement Spirula 360 ---
 # Spirula, 360 uniquement (equirectangular) :
 #   true  (défaut Spirula) : la photo 360 est découpée en vues pinhole (faces),
@@ -71,59 +67,24 @@ SFM_SP_MATCHER="bruteforce"
 TRAIN_SP_WARP_SPHERICAL="true"
 
 # --- Propre à Panoramax : nettoyage des splats ---
-# Défaut : contextual. Valeurs : contextual|cleangs.
-# contextual = filtres géométriques ; cleangs = nettoyage ciel multivues (CUDA,
-# modèle et venv propres à Clean-GS).
-POSTPROCESS_CLEANER="contextual"
-
 # Défaut : diagnostic. Valeurs : diagnostic|apply|off.
 
 
 # Filtre de forme/isolement (export_ply.py). Vide = désactivé ; les deux vont ensemble.
 # Rejet si splat allongé (rapport d'axes > MAX_ASPECT_RATIO) ET isolé
 # (distance moyenne à 8 voisins > ISOLATION_FACTOR x médiane). Ex. 20 et 5.
-POSTPROCESS_SHAPE_MAX_ASPECT_RATIO=""
-POSTPROCESS_SHAPE_ISOLATION_FACTOR=""
+# Seuil du rapport d'axes au-delà duquel un splat est considéré allongé (nombre > 1).
+EXPORT_SHAPE_MAX_ASPECT_RATIO=""
+# Seuil d'isolement : distance moyenne à 8 voisins / médiane (nombre > 1). Utilisé avec EXPORT_SHAPE_MAX_ASPECT_RATIO.
+EXPORT_SHAPE_ISOLATION_FACTOR=""
 
 # Défaut : 10. Nombre fini > 1, sans unité.
 # Grand axe / médiane des grands axes voisins ; le dépassement seul ne retire
 # rien : il faut aussi une position périphérique et un faible support.
-POSTPROCESS_FILTER_SIZE_FACTOR="10"
-
-# --- Propre à Panoramax : nettoyage cleangs (ignoré si POSTPROCESS_CLEANER=contextual) ---
-# Défaut : "" (repli PYTHON_BIN). Commande/chemin du Python du venv Clean-GS,
-# affiché par bash tools/libs/legacy/clean_gs/install.sh.
-CLEANGS_PYTHON=""
-# Défaut : "". Dossier local du modèle de segmentation obligatoire si
-# POSTPROCESS_CLEANER=cleangs ; affiché par l'installateur Clean-GS.
-CLEANGS_MODEL=""
-# Défaut : diagnostic. Valeurs : diagnostic|apply.
-CLEANGS_MODE="diagnostic"
-# Défaut : 2. Entier > 0 : nombre minimal de vues ciel concordantes.
-CLEANGS_MIN_VIEWS="2"
-# Défaut : 0.9. Nombre dans ]0.5,1] : confiance minimale du label ciel.
-CLEANGS_SKY_CONFIDENCE="0.9"
-# Défaut : 0.2. Nombre dans [0,1[ : fraction maximale de splats supprimables.
-CLEANGS_MAX_REMOVAL_FRACTION="0.2"
+EXPORT_FILTER_SIZE_FACTOR="10"
 
 # --- Différentiel avec images_to_3dgs (config/defaults/*.default.sh) ---
-SFM_MASKS="off"
-SFM_ALIKED_MAX_FEATURES="8192"
-TRAIN_MASKS="off"
-TRAIN_MASKS_BACKEND="spirula"
-TRAIN_MASKS_DILATE="0.002"
-TRAIN_MASKS_MAX_FRACTION="0.8"
-TRAIN_MASKS_IGNORE_LABELS=""
-TRAIN_MASKS_EMPTY_LABELS="sky"
-TRAIN_MASKS_PYTHON=""
-SPLIT_OVERLAP_MAX_FRACTION="0.05"
-TRAIN_NUM_ITER="30000"
-TRAIN_SP_CAP_MAX="2000000"
-TRAIN_SP_FLOATER_SUPPRESSION="strong"
-TRAIN_SP_QUALITY="ultra"
-TRAIN_SP_REFINE_STOP_NUM_ITER="4000"
 EXPORT_SPLAT_NAME="panoramax.splat"
-SLURM_PARTITION="jean-zellou"
 
 # --- Propre à Panoramax : Slurm Conda ---
 # Défaut : "". Nom/chemin d'un environnement Conda ; vide = environnement hérité.

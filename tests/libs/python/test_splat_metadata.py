@@ -1,7 +1,9 @@
 import json
+import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools/libs/python"))
@@ -78,7 +80,8 @@ class SplatMetadataTest(unittest.TestCase):
         argv = sys.argv
         sys.argv = ["splat_metadata.py", "--splat", str(self.splat), "--pipeline", "test"]
         try:
-            splat_metadata.main()
+            with patch.dict(os.environ, GEOREF_CRS="EPSG:2154"):
+                splat_metadata.main()
         finally:
             sys.argv = argv
         self.assertEqual(json.loads(output.read_text())["pipeline"], "test")

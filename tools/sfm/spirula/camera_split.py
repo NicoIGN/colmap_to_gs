@@ -19,7 +19,7 @@ import sys
 EXTENSIONS = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp", ".bmp"}
 NO_SPLIT = 3
 DOWNSTREAM = ("georef", "sparse", "sparse_filtered", "sparse_clean", "sparse_rejected",
-              "colmap_lidar", "lidar", "blocks", "gs", "gs-nerfstudio", ".prepare_done")
+              "blocks", "gs", "gs-nerfstudio", ".prepare_done")
 
 
 def model_dirs(sparse):
@@ -146,7 +146,7 @@ def archive_downstream(output):
     export = os.environ.get("EXPORT_SPLAT_NAME", "")
     names = list(DOWNSTREAM)
     if export:
-        names += [export, f"{Path(export).stem}.georef.json"]
+        names += [export, f"{Path(export).stem}.metadata.json"]
     sources = [output / name for name in names if (output / name).exists()]
     if not sources:
         return

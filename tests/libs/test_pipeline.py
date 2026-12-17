@@ -32,7 +32,7 @@ class ImagesPipelineTest(unittest.TestCase):
         image = Image.new("L", (2, 2), 255)
         image.putpixel((0, 0), 0)
         image.save(fixed)
-        self.append(f'IMAGE_MASK="{fixed}"\nSFM_MASKS=off\nTRAIN_MASKS=off')
+        self.append(f'MASKS_IMAGE="{fixed}"\nSFM_MASKS=off\nTRAIN_MASKS=off')
         self.assert_ok(self.run_pipeline())
         commands = self.commands()
         self.assertFalse(any(command[0] == "generate_masks.py" for command in commands))
@@ -40,10 +40,11 @@ class ImagesPipelineTest(unittest.TestCase):
         self.assertIn("--masks", sfm)
         train = next(command for command in commands if command[:2] == ["spirula", "train"])
         self.assertEqual(train[train.index("--load-masks") + 1], "1")
-        self.assertEqual(train[train.index("--mask-encoding") + 1], "ternary")
+        self.assertEqual(train[train.index("--mask-mode") + 1], "segment_and_ignore")
+        self.assertNotIn("--mask-encoding", train)
         with Image.open(self.output / "train_masks_ternary/root.jpg.png") as mask:
-            self.assertEqual(mask.getpixel((0, 0)), 2)
-            self.assertEqual(mask.getpixel((1, 0)), 1)
+            self.assertEqual(mask.getpixel((0, 0)), 0)
+            self.assertEqual(mask.getpixel((1, 0)), 255)
 
     def test_bbox_requires_georeferencing_and_valid_bounds(self):
         original = self.config.read_text()
@@ -71,48 +72,10 @@ class ImagesPipelineTest(unittest.TestCase):
                     self.assertIn(assignment.split("=")[0], result.stderr)
                     self.assertFalse(self.output.exists())
 
-    def test_lidar_colmap_is_partition_source_and_cleanup_is_after_merge(self):
-        wrapper = self.bin/"python"
-        stub = (
-            "if name == 'pipeline_options.py' and args[1] in ('preflight','prepare','check','clean'):\n"
-            "    phase=args[1]\n"
-            "    if phase != 'preflight':\n"
-            "        with open(os.environ['TEST_EVENTS'],'a') as log:\n"
-            "            log.write(json.dumps(['lidar',phase])+'\\n')\n"
-            "    if phase == 'prepare':\n"
-            "        workspace=Path(get('--workspace')); model=Path(get('--model'))\n"
-            "        shutil.copytree(model, workspace/'colmap_lidar')\n"
-            "        (workspace/'lidar').mkdir()\n"
-            "        (workspace/'lidar/colmap_inputs.json').write_text('{}')\n"
-            "    if phase == 'clean':\n"
-            "        assert Path(get('--splat')).is_file()\n"
-            "    sys.exit(0)\n"
-        )
-        text = wrapper.read_text().replace("if name not in known:", stub+"if name not in known:")
-        text = text.replace('expected = "/georef/0" if (os.environ.get("GEOREF_GPX_FILE") or os.environ.get("TEST_GPS_SPARSE")) else "/sfm/sparse/0"',
-                            'expected = "/colmap_lidar"')
-        text = text.replace('"/sfm/sparse/0/points3D.bin"', '"/colmap_lidar/points3D.bin"')
-        wrapper.write_text(text)
-        self.append("LIDAR_COLMAP_ALIGN=true\nLIDAR_COLMAP_INJECT=true\nLIDAR_CLEAN=true")
-        self.assert_ok(self.run_pipeline())
-        events = [json.loads(line) for line in self.events.read_text().splitlines()]
-        prepare = next(i for i, event in enumerate(events) if event == ["lidar", "prepare"])
-        split = next(i for i, event in enumerate(events) if event[0] == "colmap_split_blocks.py")
-        merge = next(i for i, event in enumerate(events) if event[0] == "merge_splats.py")
-        clean = next(i for i, event in enumerate(events) if event == ["lidar", "clean"])
-        self.assertLess(prepare, split)
-        self.assertLess(merge, clean)
-        report = json.loads((self.output/"pipeline_report.json").read_text())
-        runs = report["runs"]
-        self.assertTrue(all(run["status"] == "completed" for run in runs))
-        images = next(run for run in runs if run["pipeline"].startswith("images_to_3dgs:"))
-        self.assertTrue(any(p["name"] == "fusion des splats des blocs" for p in images["phases"]))
-        self.assertTrue(all(p["duration_seconds"] >= 0 for p in images["phases"]))
-
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
-        self.root = Path(self.temporary.name)
+        self.root = Path(self.temporary.name).resolve()
         self.images = self.root / "source images"
         for name in ("root.jpg", "h00/photo.jpg", "h01/photo.jpg"):
             path = self.images / name
@@ -124,16 +87,16 @@ class ImagesPipelineTest(unittest.TestCase):
         self.bin.mkdir()
         self.events = self.root / "events.jsonl"
         self.jobs = self.root / "jobs.json"
-        self.model = self.root / "sam3.ggml"
+        self.model = (self.root / "sam3.ggml").resolve()
         self.model.write_bytes(b"model")
         self.config = self.root / "config with spaces.sh"
         self.config.write_text(
             f'SFM_IMAGES_DIR="{self.images}"\nOUTPUT_DIR="{self.output}"\n'
             f'SPIRULA_BIN="{self.bin / "spirula"}"\nPYTHON_BIN="{self.bin / "python"}"\n'
-            'COLMAP_METHOD="spirula"\n'
+            'SFM_METHOD="spirula"\n'
             'SFM_MASKS=on\nTRAIN_MASKS=on\n'
             f'TRAIN_MASKS_SPIRULA_MODEL="{self.model}"\nMASKS_ACCEPT_LICENSE=true\n'
-            'NUM_GPUS=2\nSPLIT_NUM_BLOCKS=4\n'
+            'NUM_GPUS=2\nSPLIT_NUM_BLOCKS=4\nTRAIN_SP_ROI_SPARSE_DILATE=""\n'
         )
         self.env = dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}",
                         TEST_EVENTS=str(self.events), TEST_JOBS=str(self.jobs),
@@ -143,12 +106,14 @@ class ImagesPipelineTest(unittest.TestCase):
         self.tool("python", f"#!{sys.executable}\n" + r'''
 import json, os
 from pathlib import Path
-import shutil, sys
+import shutil, struct, sys
 args = sys.argv[1:]
 name = Path(args[0]).name if args else ""
-known = {"generate_masks.py", "colmap_split_blocks.py", "georef_colmap_from_gpx.py", "export_ply.py",
-         "merge_splats.py", "filter_sparse_density.py"}
+known = {"generate_masks.py", "colmap_split_blocks.py", "gpx_to_positions.py", "georef_gps.py", "export_ply.py",
+         "merge_splats.py", "filter_sparse_density.py", "hloc_reconstruct.py"}
 def get(flag): return args[args.index(flag) + 1]
+if name == "georef_gps.py" and "gpx_positions" not in " ".join(args):
+    os.execv(sys.executable, [sys.executable, *args])
 if name not in known:
     os.execv(sys.executable, [sys.executable, *args])
 with open(os.environ["TEST_EVENTS"], "a") as log:
@@ -175,7 +140,7 @@ if name == "generate_masks.py":
     assert float(get("--max-masked-fraction")) == float(os.environ[prefix + "_MAX_FRACTION"])
     if get("--backend") == "spirula":
         assert "--accept-spirula-license" in args
-        assert get("--model") == os.environ[prefix + "_SPIRULA_MODEL"]
+        assert os.path.realpath(get("--model")) == os.path.realpath(os.environ[prefix + "_SPIRULA_MODEL"])
         assert get("--spirula-device") == os.environ["SPIRULA_DEVICE"]
     else:
         assert "--accept-spirula-license" not in args
@@ -187,28 +152,31 @@ if name == "generate_masks.py":
         target = output / (relative + ".png")
         target.parent.mkdir(parents=True, exist_ok=True)
         with Image.open(source / relative) as image:
-            # Single-pass Spirula output with feature labels is ternary (0 empty, 1 keep, 2 ignore).
-            Image.new("L", image.size, 1 if "--feature-labels" in args else 255).save(target)
+            Image.new("L", image.size, 255).save(target)
     (output / "masks.json").write_text(json.dumps({
         "status": "complete", "settings": {"labels": get("--labels")}, "images": names}))
-elif name == "georef_colmap_from_gpx.py":
-    output = Path(get("--output-dir"))
-    assert get("--sparse-dir").endswith("/sfm/sparse")
+elif name == "gpx_to_positions.py":
+    assert get("--sparse").endswith("/sfm/sparse/0")
     assert get("--view-prefix") == "h00"
+    if os.environ.get("TEST_GEOREF_AMBIGUOUS") == "1" and "--allow-uncertain" not in args:
+        sys.exit("[ERREUR] Positions depuis le GPX : Recalage GPX ambigu")
+    if float(os.environ.get("TEST_GEOREF_ERROR", "0.01")) > 0.08:
+        sys.exit("[ERREUR] Positions depuis le GPX : erreur normalisée > 0.08")
+    Path(get("--output")).parent.mkdir(parents=True, exist_ok=True)
+    Path(get("--output")).write_text("# origin_lat 48.87\n# origin_lon 2.34\n# origin_alt 50\n")
+    Path(get("--report")).write_text("{}")
+elif name == "georef_gps.py":
     assert get("--crs") == "EPSG:2154"
-    source = Path(get("--sparse-dir")) / "0"
-    model = output / "0"
-    model.mkdir(parents=True)
-    for file in ("cameras.bin", "images.bin", "points3D.bin"):
-        shutil.copyfile(source / file, model / file)
-    (output / "georef_summary.json").write_text(json.dumps({"models": [{
-        "model": "0", "status": "exported_requires_validation"}]}))
-    (model / "georef_stats.json").write_text(json.dumps({
-        "output_reference": {"type": "local_ENU", "units": "meters",
-            "axes": ["East", "North", "Up"], "origin_lat_lon_height": [48.87, 2.34, 50.0]},
-        "ambiguous": os.environ.get("TEST_GEOREF_AMBIGUOUS") == "1",
-        "normalized_ordered_rmse": float(os.environ.get("TEST_GEOREF_ERROR", "0.01")),
-        "warnings": ["Solution à contrôler"]}))
+    if "--output" in args:
+        assert get("--mode") == "align"
+        model = Path(get("--output"))
+        model.mkdir(parents=True)
+        for file in ("cameras.bin", "images.bin", "points3D.bin"):
+            shutil.copyfile(Path(get("--sparse")) / file, model / file)
+        (model / "georef_stats.json").write_text(json.dumps({
+            "status": "georeferenced",
+            "output_reference": {"type": "local_ENU", "units": "meters",
+                "axes": ["East", "North", "Up"], "origin_lat_lon_height": [48.87, 2.34, 50.0]}}))
 elif name == "colmap_split_blocks.py":
     expected = "/georef/0" if (os.environ.get("GEOREF_GPX_FILE") or os.environ.get("TEST_GPS_SPARSE")) else "/sfm/sparse/0"
     if os.environ.get("SFM_FILTER_DENSITY") == "true":
@@ -221,6 +189,8 @@ elif name == "colmap_split_blocks.py":
         block.mkdir(parents=True)
         for file in ("cameras.bin", "images.bin", "points3D.bin"):
             (block / file).write_bytes(b"colmap")
+        # Un point valide pour la région ROI du sparse (sparse_roi.py).
+        (block / "points3D.bin").write_bytes(struct.pack("<Q", 1) + struct.pack("<QdddBBBdQ", 1, 0, 0, 0, 1, 2, 3, 0.1, 0))
     (output / "manifest.json").write_text(json.dumps({
         "blocks": list(range(count)),
         "parameters": {"overlap_max_fraction": float(get("--overlap-max-fraction"))}}))
@@ -240,9 +210,6 @@ from pathlib import Path
 import sys
 args = sys.argv[1:]
 def get(flag): return args[args.index(flag) + 1]
-if args[:2] == ["train", "--help-all"]:
-    print("  --mask-encoding  [grayscale] {grayscale|ternary}")
-    sys.exit(0)
 with open(os.environ["TEST_EVENTS"], "a") as log:
     log.write(json.dumps(["spirula", *args]) + "\n")
 if args[0] == "sfm":
@@ -265,10 +232,10 @@ if args[0] == "sfm":
     assert get("--reuse-matches") == ("auto" if os.environ.get("PIPELINE_RESUME") == "true" else "redo")
     split_pass = args[2].endswith("sfm_cameras/images")
     if split_pass:
-        if os.environ["SFM_MASKS"] == "on" or os.environ.get("IMAGE_MASK"):
+        if os.environ["SFM_MASKS"] == "on" or os.environ.get("MASKS_IMAGE"):
             assert get("--masks").endswith("sfm_cameras/masks")
             assert Path(get("--masks"), "cam_01/h01/photo.jpg.png").is_file()
-    elif os.environ["SFM_MASKS"] == "on" or os.environ.get("IMAGE_MASK"):
+    elif os.environ["SFM_MASKS"] == "on" or os.environ.get("MASKS_IMAGE"):
         if os.environ.get("PIPELINE_RESUME") == "true":
             assert Path(get("--masks"), "root.jpg.png").is_file()
         else:
@@ -327,8 +294,9 @@ else:
     assert get("--quality") == "__TRAIN_SP_QUALITY__"
     output = Path(get("--output-dir-prefix"))
     data = Path(get("--data"))
-    if os.environ["TRAIN_MASKS"] == "on" or os.environ.get("IMAGE_MASK"):
-        assert get("--mask-encoding") == "ternary"
+    if os.environ["TRAIN_MASKS"] == "on" or os.environ.get("MASKS_IMAGE"):
+        assert get("--mask-mode") == "segment_and_ignore"
+        assert "--mask-encoding" not in args
         expected = "train_masks_ternary"
         assert (data / "masks").resolve() == (Path(os.environ["OUTPUT_DIR"]) / expected).resolve()
     else:
@@ -460,7 +428,6 @@ if "--wait" in args:
         self.assert_ok(self.run_pipeline())
         self.assertEqual((self.output / "scene.splat").read_bytes(), b"merged")
         self.assertFalse((self.output / "georef").exists())
-        self.assertFalse((self.output / "scene.georef.json").exists())
         selected = self.output / "images"
         for name in ("root.jpg", "h00/photo.jpg", "h01/photo.jpg"):
             self.assertTrue((selected / name).is_symlink())
@@ -625,10 +592,10 @@ if "--wait" in args:
         self.assertFalse((self.output / "inputs.json").exists())
 
     def test_mvs_refuses_equirectangular_camera_model_at_validation(self):
-        self.append("COLMAP_USE_MVS=true\nSFM_CAMERA_MODEL=equirectangular")
+        self.append("SFM_MVS_DENSIFY=true\nSFM_CAMERA_MODEL=equirectangular")
         result = self.run_pipeline("--validate-only")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("COLMAP_USE_MVS=true est incompatible avec SFM_CAMERA_MODEL=equirectangular",
+        self.assertIn("SFM_MVS_DENSIFY=true est incompatible avec SFM_CAMERA_MODEL=equirectangular",
                       result.stdout + result.stderr)
 
     def test_missing_exif_altitude_rejects_georeferencing(self):
@@ -678,7 +645,7 @@ if "--wait" in args:
         sfm = next(cmd for cmd in self.commands() if cmd[:2] == ["spirula", "sfm"])
         self.assertEqual(sfm[sfm.index("--metric-gps") + 1], "none")
         self.assertNotIn("--sensor-pairs", sfm)
-        georef = names.index("georef_colmap_from_gpx.py")
+        georef = names.index("gpx_to_positions.py")
         self.assertLess(georef, names.index("filter_sparse_density.py", georef))
         self.assertTrue((self.output / "sparse_clean/.density_done").is_file())
 
@@ -833,7 +800,7 @@ if "--wait" in args:
         commands = self.commands()
         self.assertFalse(any(command[:2] == ["spirula", "sfm"] for command in commands))
         self.assertFalse(any(command[0] == "generate_masks.py" for command in commands))
-        self.assertFalse(any(command[0] == "georef_colmap_from_gpx.py" for command in commands))
+        self.assertFalse(any(command[0] == "gpx_to_positions.py" for command in commands))
         for path, state in stamps.items():
             self.assertEqual((path.stat().st_mtime_ns, path.read_bytes()), state)
         manifest = self.output / "blocks/manifest.json"
@@ -897,7 +864,6 @@ if "--wait" in args:
         self.assert_ok(self.run_pipeline("--phase", "prepare"))
         self.assertFalse(any(command[:2] == ["spirula", "sfm"] for command in self.commands()))
         self.assertTrue((self.output / "georef/0/points3D.bin").is_file())
-        self.assertTrue(any(self.output.glob("georef-interrupted-*")))
 
     def test_resume_reclaims_empty_legacy_stage_locks(self):
         self.append("PIPELINE_RESUME=true")
@@ -1116,7 +1082,7 @@ if "--wait" in args:
         self.assertEqual(sfm[sfm.index("--image-exposure") + 1], "-1.5")
 
         before = len(self.commands())
-        self.append('COLMAP_METHOD="colmap"')
+        self.append('SFM_METHOD="colmap"')
         result = self.run_pipeline("--phase", "prepare")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("SFM_SP_IMAGE_EXPOSURE est propre", result.stdout + result.stderr)
@@ -1160,11 +1126,11 @@ if "--wait" in args:
                 self.assertEqual(tuple(sfm[sfm.index(flag) + 1] for flag in flags), values)
 
     def test_hloc_accepts_spirula_defaults_without_sp_overrides(self):
-        self.append('COLMAP_METHOD="hloc"\nHLOC_PAIRS="retrieval"\nHLOC_RETRIEVAL="netvlad"')
+        self.append('SFM_METHOD="hloc"\nHLOC_PAIRS="retrieval"\nHLOC_RETRIEVAL="netvlad"')
         result = self.run_pipeline("--phase", "prepare")
         output = result.stdout + result.stderr
-        self.assertNotIn("ne s'appliquent qu'à COLMAP_METHOD=spirula", output)
-        self.assertNotIn("ne s'applique qu'à COLMAP_METHOD=spirula", output)
+        self.assertNotIn("ne s'appliquent qu'à SFM_METHOD=spirula", output)
+        self.assertNotIn("ne s'applique qu'à SFM_METHOD=spirula", output)
 
     def test_geometry_change_refuses_reuse(self):
         self.assert_ok(self.run_pipeline("--phase", "prepare"))
@@ -1220,12 +1186,13 @@ if "--wait" in args:
                 self.assertEqual(sfm[sfm.index("--masks") + 1], str(output / "feature_masks"))
                 self.assertTrue((output / "scene.splat").is_file())
 
-    def test_identical_prefixed_policies_share_one_generation(self):
+    def test_empty_labels_generate_feature_and_empty_train_masks(self):
         self.append('SFM_MASKS_LABELS=""\n'
                     'SPIRULA_DEVICE="NVIDIA A40"')
         self.assert_ok(self.run_pipeline("--phase", "prepare"))
         generated = [cmd for cmd in self.commands() if cmd[0] == "generate_masks.py"]
-        self.assertEqual(len(generated), 1)
+        outputs = sorted(Path(cmd[cmd.index("--output") + 1]).name for cmd in generated)
+        self.assertEqual(outputs, ["feature_masks", "train_masks_empty"])
         self.assertTrue((self.output / "train_masks_ternary/masks.json").exists())
 
     def test_external_mask_changes_identify_file_and_metadata_or_content(self):
@@ -1273,21 +1240,22 @@ if "--wait" in args:
         self.assertEqual(sfm[sfm.index("--masks") + 1], str(new_output / "feature_masks"))
         self.assertEqual(sfm[sfm.index("--threads") + 1], "8")
 
-    def test_segmentation_backend_reuses_panoramax_variables(self):
+    def test_segmentation_backend_is_passed_to_mask_generation(self):
         model = self.root / "transformers-model"
         model.mkdir()
         self.append(f'TRAIN_MASKS_BACKEND=segmentation\nTRAIN_MASKS_MODEL="{model}"\n'
                     f'TRAIN_MASKS_PYTHON="{self.bin / "python"}"\nTRAIN_MASKS_DEVICE=cpu')
         self.assert_ok(self.run_pipeline("--phase", "prepare"))
         generated = [cmd for cmd in self.commands() if cmd[0] == "generate_masks.py"]
-        self.assertEqual(len(generated), 1)
-        self.assertIn("segmentation", generated[0])
+        outputs = sorted(Path(cmd[cmd.index("--output") + 1]).name for cmd in generated)
+        self.assertEqual(outputs, ["feature_masks", "train_masks_empty"])
+        self.assertTrue(all("segmentation" in cmd for cmd in generated))
 
     def test_legacy_unprefixed_config_is_rejected_before_submission(self):
         self.append('MASKS_LABELS="sky"')
         result = self.run_pipeline(slurm=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("SFM_MASKS_LABELS / TRAIN_MASKS_IGNORE_LABELS", result.stderr)
+        self.assertIn("SFM_MASKS_LABELS / TRAIN_MASKS_LABELS", result.stderr)
         self.assertFalse(self.jobs.exists())
 
     def test_invalid_prefixed_policy_is_rejected_before_submission(self):
@@ -1521,12 +1489,12 @@ if name not in known:'''))
                 self.assert_ok(self.run_pipeline(*(["--wait"] if slurm else []), slurm=slurm))
                 commands = self.commands()[before:]
                 stages = [cmd[0] for cmd in commands]
-                georef = stages.index("georef_colmap_from_gpx.py")
+                georef = stages.index("gpx_to_positions.py")
                 split = stages.index("colmap_split_blocks.py")
                 self.assertLess(georef, split)
                 self.assertTrue(any(cmd[:2] == ["spirula", "sfm"] for cmd in commands[:georef]))
                 self.assertTrue((output / "georef/source.gpx").exists())
-                reference = json.loads((output / "scene.georef.json").read_text())
+                reference = json.loads((output / "scene.metadata.json").read_text())
                 self.assertEqual(reference["output_reference"]["axes"], ["East", "North", "Up"])
                 self.assertEqual(reference["splat"], "scene.splat")
                 self.assertTrue((output / "sfm/sparse/0/points3D.bin").exists())
@@ -1535,7 +1503,7 @@ if name not in known:'''))
         gpx = self.enable_gpx()
         self.assert_ok(self.run_pipeline("--phase", "prepare"))
         self.assert_ok(self.run_pipeline("--phase", "prepare"))
-        self.assertEqual(sum(cmd[0] == "georef_colmap_from_gpx.py" for cmd in self.commands()), 1)
+        self.assertEqual(sum(cmd[0] == "gpx_to_positions.py" for cmd in self.commands()), 1)
         gpx.write_text("<gpx>changed</gpx>")
         result = self.run_pipeline("--phase", "prepare")
         self.assertNotEqual(result.returncode, 0)
@@ -1558,7 +1526,7 @@ if name not in known:'''))
         self.append("GEOREF_ALLOW_UNCERTAIN=true")
         self.assert_ok(self.run_pipeline("--phase", "prepare"))
         self.assertTrue((self.output / "blocks/manifest.json").exists())
-        self.assertEqual(sum(cmd[0] == "georef_colmap_from_gpx.py" for cmd in self.commands()), 1)
+        self.assertEqual(sum(cmd[0] == "gpx_to_positions.py" for cmd in self.commands()), 2)
 
     def test_high_gpx_residual_is_rejected(self):
         self.enable_gpx()
@@ -1585,10 +1553,10 @@ if name not in known:'''))
 
     def test_gpx_failure_stops_before_partition_and_training(self):
         self.enable_gpx()
-        self.env["TEST_FAIL_TOOL"] = "georef_colmap_from_gpx.py"
+        self.env["TEST_FAIL_TOOL"] = "gpx_to_positions.py"
         result = self.run_pipeline()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Géoréférencement GPX", result.stdout + result.stderr)
+        self.assertIn("Étape géoréférencement", result.stdout + result.stderr)
         self.assertFalse((self.output / "blocks").exists())
         self.assertFalse(any(cmd[:2] == ["spirula", "train"] for cmd in self.commands()))
 

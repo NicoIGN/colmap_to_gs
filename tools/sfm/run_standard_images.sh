@@ -13,7 +13,7 @@ if (($#)); then
 fi
 source "$script_dir/common.sh"
 load_config "$config" "$images"
-if [[ "$COLMAP_METHOD" == nerfstudio ]]; then
+if [[ "$SFM_METHOD" == nerfstudio ]]; then
   "$PYTHON_BIN" "$repo_root/tools/libs/python/nerfstudio_runtime.py"
 fi
 mkdir -p "$OUTPUT_DIR/logs"
@@ -47,13 +47,13 @@ prepare() {
   begin_stage "sélection des images"
   "$PYTHON_BIN" "$repo_root/tools/prepare/prepare_images.py"
   rm -f -- "$OUTPUT_DIR/.prepare_done"
-  if [[ "$SFM_MASKS" == on || "$TRAIN_MASKS" == on || -n "${IMAGE_MASK:-}" ]]; then
+  if [[ "$SFM_MASKS" == on || "$TRAIN_MASKS" == on || -n "${MASKS_IMAGE:-}" ]]; then
     begin_stage "génération des masques SfM / entraînement"
     "$PYTHON_BIN" "$script_dir/../masks/masks.py"
   fi
-  if [[ -n "${IMAGE_MASK:-}" ]]; then
+  if [[ -n "${MASKS_IMAGE:-}" ]]; then
     count_masks() { find -L "$1" -type f 2>/dev/null | wc -l; }
-    echo "[masques] IMAGE_MASK pris en compte : $IMAGE_MASK ; SfM : $(count_masks "$OUTPUT_DIR/feature_masks") masque(s), entraînement : $(count_masks "$OUTPUT_DIR/train_masks") masque(s)"
+    echo "[masques] MASKS_IMAGE pris en compte : $MASKS_IMAGE ; SfM : $(count_masks "$OUTPUT_DIR/feature_masks") masque(s), entraînement : $(count_masks "$OUTPUT_DIR/train_masks") masque(s)"
   fi
   begin_stage "reconstruction SfM"
   bash "$repo_root/tools/sfm/sfm_run.sh" --sfm-dir "$sfm" --images-dir "$selected"

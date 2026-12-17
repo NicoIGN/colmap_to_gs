@@ -339,6 +339,7 @@ export function createLidarLayer({ app, setStatus, getFlipUp, getMaxPoints, getG
       id,
       name: `${file.name} · ${source.count.toLocaleString("fr-FR")} points`,
       visible: true,
+      flat: true,
       children: [{
         name: "Points",
         setVisible(visible) {

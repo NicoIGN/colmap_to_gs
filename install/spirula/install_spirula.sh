@@ -12,7 +12,7 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
 SPIRULA_URL="https://github.com/harry7557558/spirula-studio.git"
 # Version figée de Spirula : tag (ou branche) du dépôt amont, extrait par l'installateur.
-SPIRULA_GIT_TAG="${SPIRULA_GIT_TAG:-v2026.11.27}"
+SPIRULA_GIT_TAG="${SPIRULA_GIT_TAG:-v2026.12.15}"
 REPO_DIR="${SPIRULA_REPO_DIR:-$(dirname "${PROJECT_ROOT}")/spirula-studio}"
 
 SAM3_MODEL_URL="https://huggingface.co/PABannier/sam3.cpp/resolve/main/sam3-q4_0.ggml"
@@ -411,7 +411,7 @@ fi
 # Correctifs locaux (install/spirula/patch/*.patch)
 # ===============================================================
 
-# Un dossier par version : patch/<SPIRULA_GIT_TAG> (ex. v2026.11.27, master) ; sinon patch/other_git_tag.
+# Un dossier par version : patch/<SPIRULA_GIT_TAG> (ex. v2026.12.15, master) ; sinon patch/other_git_tag.
 PATCH_ROOT="${SCRIPT_DIR}/patch"
 if [[ -d "${PATCH_ROOT}/${SPIRULA_GIT_TAG}" ]]; then
     PATCH_DIR="${PATCH_ROOT}/${SPIRULA_GIT_TAG}"
@@ -420,30 +420,16 @@ else
 fi
 log "Correctifs : ${PATCH_DIR}"
 
-ternary_patch_applied=0
 patches_apply() {
-    local p files changed optional_test
+    local p files changed
     for p in "${PATCH_DIR}"/*.patch; do
         [[ -e "${p}" ]] || continue
-        local apply_options=()
-        optional_test="src/data/tests/ternary_region_mask_test.cpp"
-        if [[ "$(basename "${p}")" == "0004-ternary-train-masks.patch" &&
-              ( -e "${REPO_DIR}/${optional_test}" || -L "${REPO_DIR}/${optional_test}" ) ]] &&
-           ! git -C "${REPO_DIR}" ls-files --error-unmatch -- "${optional_test}" >/dev/null 2>&1; then
-            apply_options=("--exclude=${optional_test}")
-            log "[AVERTISSEMENT] Test ROI non suivi déjà présent, conservé sans modification et potentiellement obsolète : ${optional_test}"
-        fi
-        if git -C "${REPO_DIR}" apply ${apply_options[@]+"${apply_options[@]}"} --reverse --check "${p}" >/dev/null 2>&1; then
+        if git -C "${REPO_DIR}" apply --reverse --check "${p}" >/dev/null 2>&1; then
             log "Correctif déjà appliqué : $(basename "${p}")"
-        elif git -C "${REPO_DIR}" apply ${apply_options[@]+"${apply_options[@]}"} --check "${p}" >/dev/null 2>&1; then
+        elif git -C "${REPO_DIR}" apply --check "${p}" >/dev/null 2>&1; then
             log "Application du correctif : $(basename "${p}")"
-            git -C "${REPO_DIR}" apply ${apply_options[@]+"${apply_options[@]}"} "${p}"
+            git -C "${REPO_DIR}" apply "${p}"
         else
-            if [[ "$(basename "${p}")" == "0004-ternary-train-masks.patch" ]]; then
-                log "[ERREUR] Correctif de masques ternaires non applicable : $(basename "${p}")"
-                git -C "${REPO_DIR}" apply ${apply_options[@]+"${apply_options[@]}"} --check "${p}" || true
-                die "Impossible de compiler Spirula sans le correctif de masques ternaires."
-            fi
             files="$(git -C "${REPO_DIR}" apply --numstat "${p}" | awk '{print $3}')"
             changed=""
             if [[ -n "${REPO_HEAD_BEFORE_PULL}" ]]; then
@@ -453,9 +439,6 @@ patches_apply() {
                 die "Correctif non applicable, fichiers modifiés par la mise à jour : $(basename "${p}")"
             fi
             log "[AVERTISSEMENT] Correctif ignoré (fichiers non modifiés par la mise à jour) : $(basename "${p}")"
-        fi
-        if [[ "$(basename "${p}")" == "0004-ternary-train-masks.patch" ]]; then
-            ternary_patch_applied=1
         fi
     done
 }
@@ -644,15 +627,6 @@ log "Exécutable Spirula : ${SPIRULA_BIN}"
 
 "${SPIRULA_BIN}" --version
 
-if [[ "${ternary_patch_applied}" -eq 1 ]]; then
-    if ! train_help="$("${SPIRULA_BIN}" train --help-all 2>&1)"; then
-        printf '%s\n' "${train_help}" >&2
-        die "Impossible de vérifier les options d'entraînement Spirula."
-    fi
-    [[ "${train_help}" == *"--mask-encoding"* ]] ||
-        die "Le binaire compilé ne contient pas --mask-encoding malgré le correctif appliqué."
-fi
-
 # ===============================================================
 # Vérification et téléchargement du modèle SAM3
 # ===============================================================
@@ -696,6 +670,12 @@ fi
 
 log "Modèle SAM3 OK : ${SAM3_MODEL_PATH}"
 log "Taille : $(du -h "${SAM3_MODEL_PATH}" | awk '{print $1}')"
+
+# ===============================================================
+# Poids des modèles de géométrie (MoGe-2, Metric3D...)
+# ===============================================================
+
+SPIRULA_BIN="${SPIRULA_BIN}" SPIRULA_MODELS_DIR="${MODEL_DIR}" bash "${SCRIPT_DIR}/install_weights.sh"
 
 # ===============================================================
 # Variables d'environnement

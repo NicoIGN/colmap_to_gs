@@ -35,7 +35,7 @@ tools/masks/
 Le fichier `masks.json` de chaque dossier signe les réglages et le hash des images :
 des masques dont les images ont changé sont refusés.
 
-`IMAGE_MASK` désigne un fichier image commun à toutes les images :
+`MASKS_IMAGE` désigne un fichier image commun à toutes les images :
 **0 = masqué, toute valeur non nulle = gardé**, sans transparence
 (les masques 0/1 sont acceptés). Les sorties restent normalisées en 0/255.
 Ses dimensions doivent être
@@ -56,7 +56,7 @@ explicitement à `ignore`. Un changement de fichier ou de
 contenu invalide les masques et la signature SfM ; choisir un nouveau workspace
 si le SfM existe déjà.
 Dans `masks.json` et les diagnostics verbose, les fractions et cartes de
-segmentation décrivent le masque calculé avant ajout d'`IMAGE_MASK`.
+segmentation décrivent le masque calculé avant ajout d'`MASKS_IMAGE`.
 
 Exemple d’invocation :
 
@@ -172,7 +172,7 @@ TRAIN_MASKS_IGNORE_LABELS=""
 
 Il faut un Spirula compilé avec `SS_BUILD_SAM=ON` (backend Vulkan) et un checkpoint **SAM 3 GGML**, pas les poids Transformers de l'installateur.
 
-Lire les conditions de la licence SAM 3 Meta avant de l'accepter. Pour un lancement non interactif, après acceptation explicite par l'utilisateur, définir `MASKS_ACCEPT_LICENSE="true"` dans la configuration : chaque appel natif reçoit `--accept-license sam3=yes`, aussi bien pour le SfM que pour le 3DGS. Cette option vaut `false` par défaut. Pour le générateur autonome, l'équivalent est `--accept-spirula-license`.
+Lire les conditions de la licence SAM 3 Meta avant de l'accepter. Pour un lancement non interactif, après acceptation explicite par l'utilisateur, définir `MASKS_ACCEPT_LICENSE="true"` dans la configuration : chaque appel natif reçoit `--accept-license sam3=yes`, aussi bien pour le SfM que pour le 3DGS. Cette option vaut `false` par défaut. Les versions récentes de Spirula n'ont plus `--accept-license` : l'option n'est alors pas transmise (détecté via `sam track --help`). Pour le générateur autonome, l'équivalent est `--accept-spirula-license`.
 
 On peut aussi accepter sur un terminal avec `"$SPIRULA_BIN" sam devices --accept-license sam3`, avec le même compte et le même `HOME` que les jobs. Les messages et erreurs de Spirula sont transmis aux journaux, même sans `--verbose`.
 

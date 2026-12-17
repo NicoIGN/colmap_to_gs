@@ -521,6 +521,35 @@ function applySplatRenderMode(layer) {
   if (layer.pointsEntity) layer.pointsEntity.enabled = splatPointsMode;
 }
 
+// Opacité globale appliquée à l'écriture des splats dans le work buffer (uniform modifiable sans recompilation).
+const SPLAT_OPACITY_MODIFIER = {
+  glsl: `
+uniform float uSplatOpacity;
+void modifySplatCenter(inout vec3 center) {}
+void modifySplatRotationScale(vec3 originalCenter, vec3 modifiedCenter, inout vec4 rotation, inout vec3 scale) {}
+void modifySplatColor(vec3 center, inout vec4 color) { color.a *= uSplatOpacity; }
+`,
+  wgsl: `
+uniform uSplatOpacity: f32;
+fn modifySplatCenter(center: ptr<function, vec3f>) {}
+fn modifySplatRotationScale(originalCenter: vec3f, modifiedCenter: vec3f, rotation: ptr<function, vec4f>, scale: ptr<function, vec3f>) {}
+fn modifySplatColor(center: vec3f, color: ptr<function, vec4f>) { (*color).a = (*color).a * uniform.uSplatOpacity; }
+`,
+};
+let splatOpacity = 1;
+
+function applySplatOpacity(layer) {
+  const gsplat = layer.entity.gsplat;
+  if (!gsplat) return;
+  gsplat.setWorkBufferModifier(SPLAT_OPACITY_MODIFIER);
+  gsplat.setParameter("uSplatOpacity", splatOpacity);
+}
+
+function setSplatOpacity(value) {
+  splatOpacity = value;
+  for (const layer of splatLayers) applySplatOpacity(layer);
+}
+
 function setSplatPointsMode(on) {
   splatPointsMode = on;
   for (const layer of splatLayers) applySplatRenderMode(layer);
@@ -862,6 +891,7 @@ async function loadSceneInternal(source, name, { append = false } = {}) {
     };
     applySplatPlacement(newLayer);
     applySplatRenderMode(newLayer);
+    applySplatOpacity(newLayer);
     newLayer.unregister = layerManager?.add({
       id: `splat-${nextSplatLayerId++}`,
       name: `${name} (${count.toLocaleString("fr-FR")} splats)`,
@@ -1762,6 +1792,7 @@ function navigationIsActive() {
     navigation.heldButtons.size > 0 ||
     navigation.pressedKeys.size > 0 ||
     isPrincipalOrbitActive() ||
+    navigation?.isAutoOrbit?.() ||
     sceneTools.isAutoEnabled() ||
     sceneTools.isFollowEnabled()
   );
@@ -1841,6 +1872,10 @@ function installUI() {
   });
 
   $("backgroundColor").addEventListener("input", applyBackgroundColor);
+  $("splatOpacity").addEventListener("input", (event) => {
+    setSplatOpacity(Number(event.target.value) / 100);
+    $("splatOpacityValue").value = `${event.target.value} %`;
+  });
   $("wireColor").addEventListener("input", (event) => gpkgLayer?.setColor(event.target.value));
   $("colmapPointSize").addEventListener("input", (event) => gpkgLayer?.setPointSize(Number(event.target.value) / 2));
   for (const kind of ["roof", "facade"]) {
@@ -2316,12 +2351,33 @@ async function initialize() {
           signature: cameraCaptureSignature(),
           continuous:
             isPrincipalOrbitActive() ||
+            navigation?.isAutoOrbit?.() ||
             sceneTools.isAutoEnabled(),
-          realtime: sceneTools.isAutoEnabled(),
+          realtime: sceneTools.isAutoEnabled() || Boolean(navigation?.isAutoOrbit?.()),
           cameraQuaternion: camera.quaternion,
           cameraPosition: camera.position,
         });
     });
+
+    // La rotation automatique et le suivi GPS (suivi ou début → fin) sont exclusifs.
+    const orbitInput = $("autoOrbitEnabled");
+    const gpsInputs = ["gpsFollowEnabled", "gpsAutoEnabled"].map((id) => $(id));
+    orbitInput.addEventListener("change", () => {
+      navigation.setAutoOrbit(orbitInput.checked);
+      if (!orbitInput.checked) return;
+      for (const input of gpsInputs) {
+        if (!input.checked) continue;
+        input.checked = false;
+        input.dispatchEvent(new Event("change"));
+      }
+    });
+    for (const input of gpsInputs) {
+      input.addEventListener("change", () => {
+        if (!input.checked || !orbitInput.checked) return;
+        orbitInput.checked = false;
+        navigation.setAutoOrbit(false);
+      });
+    }
 
     app.start();
 

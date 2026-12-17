@@ -93,7 +93,7 @@ export function findSceneGeorefFile(scene, files) {
     const lastSlash = relative.lastIndexOf("/");
     return (lastSlash < 0 ? "" : relative.slice(0, lastSlash)) === directory;
   });
-  for (const name of [`${base}.metadata.json`, `${base}.georef.json`, "metadata.json",
+  for (const name of [`${base}.metadata.json`, "metadata.json",
     "gauge.txt", "georef_stats.json"]) {
     const match = siblings.find((file) => file.name.toLowerCase() === name);
     if (match) return match;

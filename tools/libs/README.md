@@ -24,9 +24,10 @@ Les [masques](../masks/README.md) et le
 - `SFM_IMAGES_DIR` : dossier source des images ; l'option
   `--images /chemin/absolu/images` peut remplacer cette valeur à l'appel.
 - `SFM_IMAGES_RECURSIVE=true` : parcourt les sous-dossiers ordinaires.
-- `GEOREF_GPX_FILE` : fichier GPX facultatif ; s'il est renseigné, il est
-  utilisé à la place du GPS EXIF pour géoréférencer le résultat.
-- `SFM_SP_POSITIONS` : fichier de positions métriques ; sans GPX, il sert
+- `GEOREF_GPX_FILE` : trace GPX facultative, sans lien avec les images ; elle est convertie après le SfM en
+  fichier de positions par image, puis géoréférence comme `SFM_SP_POSITIONS` (voir
+  [Recalage sur une trajectoire GPS](#recalage-sur-une-trajectoire-gps)). Prioritaire sur le GPS EXIF.
+- `SFM_SP_POSITIONS` : fichier de positions métriques, une par image ; sans GPX, il sert
   de source au géoréférencement (mode `positions`, voir `tools/sfm/README.md`).
 - Liens : les liens vers des fichiers sont acceptés, mais pas le parcours des
   dossiers symboliques.
@@ -90,8 +91,8 @@ et `.err`.
 ### Préparation COLMAP
 
 L'[outil images vers COLMAP](../sfm/README.md)
-est appelé avant le découpage. `COLMAP_METHOD` choisit `spirula` (défaut),
-`colmap`, `nerfstudio` (`ns-process-data`), `orientations` (poses + LiDAR) ou `hloc`
+est appelé avant le découpage. `SFM_METHOD` choisit `spirula` (défaut),
+`colmap`, `nerfstudio` (`ns-process-data`) ou `hloc`
 (SfM Hierarchical-Localization, `HLOC_*`).
 Il peut être lancé seul ; les résultats compatibles sont réutilisés.
 
@@ -187,7 +188,7 @@ images.
   [`config/defaults/georef.default.sh`](../../config/defaults/georef.default.sh).
   Le seuil d'angle cible les profondeurs mal contraintes ; augmenter ces exigences peut aussi éliminer
   des bâtiments lointains valides et fragmenter la reconstruction.
-- Avec `COLMAP_METHOD=spirula`, sans GPX, Spirula utilise les coordonnées GPS EXIF valides
+- Avec `SFM_METHOD=spirula`, sans GPX, Spirula utilise les coordonnées GPS EXIF valides
   d'au moins deux images. Le mode est `full` si toutes les images géolocalisées
   ont une altitude, sinon `horizontal` ; les paires d'images proches sont alors
   ajoutées dans un rayon de 30 m. Si un GPX est configuré, l'EXIF est ignoré.
@@ -224,7 +225,7 @@ les doublons dans leurs zones de recouvrement, sans modifier leurs coordonnées.
 
 - Sélection : l'espace est découpé en petites cellules (voxels) ; dans chacune,
   les splats du bloc au meilleur score moyen sont conservés.
-- `MERGE_STRENGTH` : règle la taille des cellules et donc l'intensité de la
+- `EXPORT_MERGE_STRENGTH` : règle la taille des cellules et donc l'intensité de la
   fusion ; `EXPORT_SPLAT_NAME` définit le nom du fichier final. Voir
   [`config/defaults/export.default.sh`](../../config/defaults/export.default.sh).
 - Nombre final : peut être inférieur à la somme des budgets des blocs.
@@ -232,8 +233,33 @@ les doublons dans leurs zones de recouvrement, sans modifier leurs coordonnées.
 
 ### Recalage sur une trajectoire GPS
 
-Le recalage utilise une trajectoire GPS fournie au format GPX. Pour l'activer,
-renseigner `GEOREF_GPX_FILE` dans le fichier de configuration :
+Objectif : géoréférencer le SfM quand on ne dispose que d'une **trace GPS** (fichier GPX), sans position
+par image. Le GPX n'est qu'une façon de produire le fichier de positions du recalage commun ; il n'a pas
+de pipeline de recalage propre.
+
+#### GPX ou positions : quelle différence ?
+
+| | `GEOREF_GPX_FILE` (GPX) | `SFM_SP_POSITIONS` (positions) |
+|---|---|---|
+| Contenu | une trace GPS (suite de points), sans lien avec les images | une position `X Y Z` par image |
+| Association aux images | retrouvée après le SfM, par la **forme** de la trajectoire des caméras (images ordonnées par `_fXXXXX`, aucun horodatage) | donnée par le nom de l'image |
+| Exigences | au moins 6 indices `_fXXXXX` distincts dans un dossier de vues | une position pour chaque image posée du sparse |
+| Intervient dans le SfM | non, seulement après | oui avec Spirula (a priori GPS, `SFM_SP_POSITIONS_MODE`), quel que soit le backend pour le recalage |
+| Recalage final | `georef_gps.py --mode align` | `georef_gps.py` selon `GEOREF_POSITIONS_MODE` |
+| Réglages `GEOREF_POSITIONS_*`, `GEOREF_ALIGN_METHOD`, `GEOREF_VERTICAL_METHOD` | sans effet | appliqués |
+
+Déroulement avec un GPX, une fois le SfM calculé :
+1. `tools/georef/gpx_to_positions.py` retrouve la portion de la trace parcourue par les caméras
+   (recherche multi-échelle, DTW, similitude 3D, voir `georef_colmap_from_gpx.py`), puis attribue à chaque image
+   posée le point de cette portion le plus proche de son centre recalé. Le fichier `image X Y Z` obtenu est
+   `georef/gpx_positions.txt` (même format que `SFM_SP_POSITIONS`, voir `tools/sfm/README.md`).
+2. Le recalage commun `georef_gps.py --positions georef/gpx_positions.txt --mode align` écrit `georef/0`.
+   La suite (filtrage, découpage, entraînement, export) est identique aux autres modes.
+
+Les positions sont donc celles de la trace, projetées sur la trajectoire estimée : les écarts d'appariement
+(médiane et maximum en mètres) sont dans `georef/gpx_match.json`.
+
+Pour l'activer, renseigner `GEOREF_GPX_FILE` dans le fichier de configuration :
 
 ```bash
 GEOREF_GPX_FILE="/chemin/absolu/parcours.gpx"
@@ -245,9 +271,9 @@ GEOREF_ALLOW_UNCERTAIN="false"
 GEOREF_POSITIONS_MODE="check"
 GEOREF_POSITIONS_MAX_SHIFT="0.5"
 # Erreur maximale admise par image (m) : au-delà, image signalée comme outlier (retirée en align).
-GEOREF_POSITIONS_MAX_ERROR="0.5"
-# true (défaut) : estime et corrige le décalage temporel GPS/images (en images, ±5 max) avant le recalage.
-GEOREF_POSITIONS_TIME_OFFSET="true"
+GEOREF_POSITIONS_MAX_ERROR="1"
+# true : estime et corrige le décalage temporel GPS/images (en images, ±5 max) avant le recalage. Défaut : false.
+GEOREF_POSITIONS_TIME_OFFSET="false"
 # true (défaut) : l'erreur 3D (altitude comprise) départage les inliers ; false : horizontale seulement.
 GEOREF_POSITIONS_USE_ALTITUDE="true"
 # offset-mode (défaut) : translation = mode des écarts GPS - SfM, rotation/échelle sur un consensus large (3 m) ;
@@ -261,11 +287,10 @@ le mode `positions` est utilisé (recalage sur les positions métriques, sans GP
 Le recalage est estimé par consensus : les images dont l'erreur dépasse `--max-error` (5 m) sont
 signalées ; en `align`, elles sont retirées du sparse écrit. Il faut au moins 4 images et 50 % des images en consensus.
 Sinon, les coordonnées EXIF GPS sont utilisées automatiquement lorsqu'au moins deux
-images en possèdent ; fiona et pyproj ne sont alors pas nécessaires.
+images en possèdent ; pyproj n'est alors pas nécessaire.
 
-Le pipeline réutilise `tools/georef/georef_colmap_from_gpx.py` : il recale
-la trajectoire caméra sur un sous-parcours GPX par similitude 3D, sans FPS,
-timestamps ni offset temporel. Les images doivent porter des indices `_fXXXXX`
+L'appariement trajectoire/trace n'utilise ni FPS, ni timestamps, ni offset temporel.
+Les images doivent porter des indices `_fXXXXX`
 et fournir au moins six frames distinctes dans un dossier exploitable.
 Les parcours doivent avoir une géométrie suffisamment caractéristique ; des
 segments droits, répétitifs ou fortement déformés peuvent donner un recalage
@@ -278,17 +303,15 @@ et du recadrage bbox. Le résultat est en **ENU local métrique**
 `GEOREF_CRS` définit seulement la référence projetée de cette origine.
 Les altitudes GPX sont utilisées sans correction géoïde.
 
-Sorties complémentaires : `georef/source.gpx`, `georef/georef_summary.json`,
-`georef/0/georef_stats.json` et trajectoire caméra GPX. Le GeoPackage
-`georef/georef_trajectories.gpkg` pour contrôle dans QGIS n'est produit qu'avec
-`--gpkg` (désactivé par défaut).
-Un recalage ambigu ou d'erreur normalisée > 0.08 arrête la préparation avant
+Sorties complémentaires : `georef/source.gpx` (copie de la trace), `georef/gpx_positions.txt`,
+`georef/gpx_match.json` (appariement, erreur normalisée, écarts) et `georef/0/georef_stats.json`.
+Un appariement ambigu ou d'erreur normalisée > 0.08 arrête la préparation avant
 le découpage. Après contrôle, `GEOREF_ALLOW_UNCERTAIN=true` permet d'accepter
 explicitement cette solution sans refaire le SfM ; les avertissements restent
 affichés. **Tout recalage demande une validation visuelle**, même sans alerte.
 
-Le résultat final est accompagné de `<nom-du-splat>.georef.json`, compatible
-avec `tools/export/export_3dtiles.py --georef-summary`, sans appliquer une
+Le résultat final est accompagné de `<nom-du-splat>.metadata.json`, compatible
+avec `tools/export/export_3dtiles.py --georef`, sans appliquer une
 seconde transformation aux coordonnées. Un `.splat` seul n'embarque pas de CRS :
 conserver le fichier de référence avec lui.
 
@@ -298,7 +321,7 @@ géoréférencement (`output_reference`, présent seulement si le recalage exist
 CRS, qualité du recalage, avertissements et origine. Les images ne sont pas listées.
 Le viewer l'applique comme géoréférencement quand il est déposé avec le splat.
 
-GPX activé : fiona et pyproj sont requis par l'outil existant. Les modèles
+GPX activé : pyproj est requis. Les modèles
 COLMAP contenant `rigs.*` ou `frames.*` sont refusés explicitement par celui-ci.
 Une sortie GPX interrompue sans rapport doit être sauvegardée/déplacée avant
 de relancer la préparation ; le SfM brut n'a pas à être recalculé.
@@ -479,7 +502,7 @@ ni export. Les sous-workspaces `models/N` créés par un autre lancement doivent
 avec `--phase prepare`, il remplace la signature du workspace (avertissement) après suppression du SfM.
 
 Les entrées de fusion (brut et `.export_done` de chaque bloc) sont vérifiées avant tout
-nettoyage. `--redo merge` supprime le splat final, son `.metadata.json` et son `.georef.json`.
+nettoyage. `--redo merge` supprime le splat final, et son `.metadata.json`.
 `--redo train-block` appelle
 `--clean` sur le ou les blocs (`splats/`, `.train_done`, `.export_done`) et supprime
 en plus les sorties de fusion. Le SfM n'est jamais touché. Sans `--redo`, la fusion
@@ -488,6 +511,6 @@ est toujours recalculée et un export dont la commande a changé est relancé au
 La fusion seule exige tous les blocs terminés. Elle fusionne les splats exportés par bloc
 (`gs/block_NNN/splats/block_NNN.splat`) sans recadrage supplémentaire. Le nettoyage est fait
 à l'export par `tools/export/export_ply.py` : il retire les splats dont le support 3σ
-dépasse de la bbox des points 3D COLMAP (`POSTPROCESS_FILTER_MODE`, `apply` ou `diagnostic`).
+dépasse de la bbox des points 3D COLMAP (`EXPORT_FILTER_MODE`, `apply` ou `diagnostic`).
 Les diagnostics sont conservés à côté du splat par bloc.
 La fusion écrit `OUTPUT_DIR/EXPORT_SPLAT_NAME`, sans réentraîner.

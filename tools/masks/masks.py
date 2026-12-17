@@ -146,19 +146,19 @@ def edge_value(prefix="TRAIN_MASKS"):
 
 
 def ternary_enabled():
-    # Spirula training always uses ternary masks; the Spirula patch is checked by train_block_spirula.sh.
+    # Spirula training always uses three-class masks (0 ignore, 128 empty, 255 keep).
     return (os.environ.get("TRAIN_BACKEND") == "spirula"
-            and (bool(os.environ.get("IMAGE_MASK")) or edge_value() is not None
-                 or enabled(os.environ.get("TRAIN_MASKS", "off"))))
+            and (bool(os.environ.get("MASKS_IMAGE")) or edge_value() is not None
+                 or enabled(os.environ["TRAIN_MASKS"])))
 
 
 def policies():
     result = {}
     image_mask = None
-    if os.environ.get("IMAGE_MASK"):
-        _, image_mask = load_image_mask(os.environ["IMAGE_MASK"])
+    if os.environ.get("MASKS_IMAGE"):
+        _, image_mask = load_image_mask(os.environ["MASKS_IMAGE"])
     for prefix in ("SFM_MASKS", "TRAIN_MASKS"):
-        # Ternary training masks carry IMAGE_MASK and the edge as codes in their own directory.
+        # Ternary training masks carry MASKS_IMAGE and the edge as codes in their own directory.
         fixed = {}
         if not (prefix == "TRAIN_MASKS" and ternary_enabled()):
             if image_mask:
@@ -166,6 +166,10 @@ def policies():
             edge = edge_value(prefix)
             if edge is not None:
                 fixed["edge_value"] = edge
+        # SFM_COLMAP_DIR remplace le SfM : aucun masque SfM n'est utile.
+        if prefix == "SFM_MASKS" and os.environ.get("SFM_COLMAP_DIR"):
+            result[prefix] = None
+            continue
         if os.environ.get(prefix, "off") != "on":
             result[prefix] = fixed or None
             continue
@@ -259,7 +263,7 @@ def generate(settings, images, output):
         "--spirula-device", settings["device"] if settings["backend"] == "spirula" else "auto",
         "--device", settings["device"] if settings["backend"] != "spirula" else "auto",
     ]
-    if settings["backend"] == "spirula" and enabled(os.environ.get("MASKS_ACCEPT_LICENSE", "false")):
+    if settings["backend"] == "spirula" and enabled(os.environ["MASKS_ACCEPT_LICENSE"]):
         command.append("--accept-spirula-license")
     if settings.get("image_mask"):
         command.extend(["--image-mask", settings["image_mask"]["path"]])
@@ -272,7 +276,7 @@ def generate(settings, images, output):
     if report.get("status") != "complete":
         raise ValueError(f"Masques incomplets : {output}")
     if report.get("settings", {}).get("image_mask") != settings.get("image_mask"):
-        raise ValueError("IMAGE_MASK a changé pendant la génération des masques.")
+        raise ValueError("MASKS_IMAGE a changé pendant la génération des masques.")
     print(f"[masques] {output.name} : calcul terminé", flush=True)
 
 
@@ -322,7 +326,7 @@ def _prepare_policy(settings, images, directory):
     if fixed:
         image_mask, current = load_image_mask(fixed["path"])
         if current != fixed:
-            raise ValueError("IMAGE_MASK a changé pendant la préparation des masques.")
+            raise ValueError("MASKS_IMAGE a changé pendant la préparation des masques.")
         validate_image_mask(images, list_images(images), image_mask)
 
     if settings and set(settings) <= {"image_mask", "edge_value"}:
@@ -423,7 +427,7 @@ def _prepare_policy(settings, images, directory):
             return None
 
         if recorded.get("image_mask") != settings.get("image_mask"):
-            return incompatible("IMAGE_MASK modifié")
+            return incompatible("MASKS_IMAGE modifié")
         if recorded.get("edge_value") != settings.get("edge_value"):
             return incompatible("Bord exclu modifié")
         for key, value in (
@@ -446,7 +450,7 @@ def _prepare_policy(settings, images, directory):
     if os.environ.get("PIPELINE_RESUME") == "true" and directory.is_dir():
         report = verify_report(strict=True)
         if fixed and report is None and any(directory.iterdir()):
-            raise ValueError(f"Masques existants sans provenance IMAGE_MASK : {directory}")
+            raise ValueError(f"Masques existants sans provenance MASKS_IMAGE : {directory}")
         try:
             validate_masks(images, directory)
         except MissingMaskError:
@@ -458,7 +462,7 @@ def _prepare_policy(settings, images, directory):
             if directory.is_symlink():
                 raise ValueError(f"Reprise de génération refusée sur un lien externe : {directory}")
             downstream = [name for name in (
-                "sfm", "georef", "colmap_lidar", "sparse_filtered", "sparse_clean",
+                "sfm", "georef", "sparse_filtered", "sparse_clean",
                 "sparse_rejected", "blocks", "gs", "gs-nerfstudio", ".prepare_done",
             ) if (images.parent / name).exists()]
             if downstream:
@@ -533,6 +537,11 @@ def prepare_policy(settings, images, directory):
     write_json(report_path, report)
 
 
+# Spirula's native three-class convention (segment_and_ignore): 0 ignore, 128 empty (segment), 255 keep.
+IGNORE, EMPTY, KEEP = 0, 128, 255
+TRAIN_ENCODING = "gray_0_128_255"
+
+
 def read_ternary_codes(path, height, width):
     import numpy as np
     from PIL import Image
@@ -542,20 +551,22 @@ def read_ternary_codes(path, height, width):
     with Image.open(path) as mask:
         if mask.size != (width, height):
             raise ValueError(f"Masque ternaire aux dimensions incompatibles avec l'image : {path}")
-        codes = np.asarray(mask.convert("L")).copy()
-    if codes.max(initial=0) > 2:
+        if mask.mode != "L":
+            raise ValueError(f"Masque ternaire invalide (PNG monochrome requis) : {path}")
+        codes = np.asarray(mask).copy()
+    if not np.isin(codes, (IGNORE, EMPTY, KEEP)).all():
         raise ValueError(
-            f"Masque ternaire : valeurs au-delà de 2 (attendu 0 vide, 1 garder, 2 ignorer ; "
-            f"les masques 0/255 de TRAIN_MASKS_DIR doivent être convertis) : {path}"
+            f"Masque à trois classes : valeurs hors 0, 128, 255 (0 ignorer, 128 vide, 255 garder ; "
+            f"les anciens masques 0/1/2 doivent être convertis) : {path}"
         )
     return codes
 
 
 def write_ternary_train_masks(images, empty_dir, ignore_dir, image_mask, mask_settings, groups, edge,
                               base_dir=None, external_dir=None):
-    """Write ternary training masks: 1 keep, 0 empty, 2 ignore.
+    """Write three-class training masks in Spirula's convention: 255 keep, 128 empty, 0 ignore.
 
-    Priority: ignore (IMAGE_MASK and border pixels, then SAM ignore labels) over empty (SAM empty labels) over keep.
+    Priority: ignore (MASKS_IMAGE and border pixels, then SAM ignore labels) over empty (SAM empty labels) over keep.
     empty_dir and ignore_dir are SAM mask folders (0 = labelled); None when the group has no labels.
     base_dir, when set, is a folder of ready ternary masks used instead of keep everywhere.
     """
@@ -567,30 +578,30 @@ def write_ternary_train_masks(images, empty_dir, ignore_dir, image_mask, mask_se
     for name in list_images(images):
         with Image.open(images / name) as image:
             height, width = image.height, image.width
-            codes = np.ones((height, width), np.uint8)
+            codes = np.full((height, width), KEEP, np.uint8)
         if base_dir is not None:
             codes = read_ternary_codes(base_dir / (name + ".png"), height, width)
         if empty_dir is not None:
             with Image.open(empty_dir / (name + ".png")) as sam:
-                codes[np.asarray(sam.convert("L")) == 0] = 0
+                codes[np.asarray(sam.convert("L")) == 0] = EMPTY
         if ignore_dir is not None:
             with Image.open(ignore_dir / (name + ".png")) as sam:
-                codes[np.asarray(sam.convert("L")) == 0] = 2
+                codes[np.asarray(sam.convert("L")) == 0] = IGNORE
         if edge is not None:
             gray = np.asarray(Image.open(images / name).convert("L"))
             border = np.zeros(gray.shape, bool)
             border[0, :] = border[-1, :] = border[:, 0] = border[:, -1] = True
-            codes[border & (gray == edge)] = 2
+            codes[border & (gray == edge)] = IGNORE
         if image_mask is not None:
-            codes[image_mask == 0] = 2
+            codes[image_mask == 0] = IGNORE
         write_png(codes, output / (name + ".png"))
     write_json(output / "masks.json", {
         "status": "complete",
-        "settings": {"encoding": "ternary", "ignore_labels": groups["ignore"],
+        "settings": {"encoding": TRAIN_ENCODING, "ignore_labels": groups["ignore"],
                      "empty_labels": groups["empty"], "image_mask": mask_settings,
                      "edge_value": edge, "external_dir": external_dir},
         "input_digest": input_digest(images),
-        "validation": "PNG monochrome, codes 1 keep, 0 empty, 2 ignore",
+        "validation": "PNG monochrome, valeurs 255 garder, 128 vide, 0 ignorer",
     })
 
 
@@ -604,21 +615,21 @@ def prepare_ternary_train(images, output, selected):
         raise ValueError(f"Labels de masques modifiés : {existing}. Sauvegarder ce dossier ou choisir un nouvel OUTPUT_DIR.")
     from PIL import Image
     image_mask, mask_settings = None, None
-    if os.environ.get("IMAGE_MASK"):
-        image_mask, mask_settings = load_image_mask(os.environ["IMAGE_MASK"])
+    if os.environ.get("MASKS_IMAGE"):
+        image_mask, mask_settings = load_image_mask(os.environ["MASKS_IMAGE"])
         validate_image_mask(images, list_images(images), image_mask)
     edge = edge_value()
     external = selected.get("external_dir")
-    expected = {"encoding": "ternary", "ignore_labels": groups["ignore"], "empty_labels": groups["empty"],
+    expected = {"encoding": TRAIN_ENCODING, "ignore_labels": groups["ignore"], "empty_labels": groups["empty"],
                 "image_mask": mask_settings, "edge_value": edge, "external_dir": external}
-    if recorded:
+    if recorded.get("encoding") == TRAIN_ENCODING:
         for name in list_images(images):
             with Image.open(images / name) as image:
                 read_ternary_codes(existing / (name + ".png"), image.height, image.width)
     if portable_settings(recorded) == portable_settings(expected) and report.get("input_digest") == input_digest(images):
         print(f"[masques] Masques ternaires complets réutilisés : {existing}", flush=True)
         return
-    auto_dilate = os.environ.get("TRAIN_MASKS_DILATE", "auto") == "auto"
+    auto_dilate = os.environ["TRAIN_MASKS_DILATE"] == "auto"
     base = {key: value for key, value in selected.items() if key not in ("image_mask", "requested_policy")}
     sources = {}
     base_dir = None
@@ -630,14 +641,15 @@ def prepare_ternary_train(images, output, selected):
         if groups["ignore"] or groups["empty"]:
             print("[AVERTISSEMENT] TRAIN_MASKS_DIR fourni : les labels SAM ignore/empty ne sont pas recalculés.",
                   flush=True)
-    elif enabled(os.environ.get("TRAIN_MASKS", "off")) and groups["ignore"] and groups["empty"] \
+    elif enabled(os.environ["TRAIN_MASKS"]) and groups["ignore"] and groups["empty"] \
             and base.get("backend") == "spirula":
-        # One Spirula pass: ignore labels as text, empty labels as feature text (0/1/2 output).
+        # One Spirula pass: ignore labels as text, empty labels as feature text (0/128/255 output).
         directory = output / "train_masks_sam"
         dilate = 0.002 if auto_dilate else base["dilate"]
         settings = dict(base, labels=groups["ignore"], feature_labels=groups["empty"], dilate=dilate)
         sam_report = read_report(directory / "masks.json") or {}
-        if sam_report.get("settings", {}).get("labels") != groups["ignore"] or \
+        if sam_report.get("settings", {}).get("feature_encoding") != TRAIN_ENCODING or \
+                sam_report.get("settings", {}).get("labels") != groups["ignore"] or \
                 sam_report.get("settings", {}).get("feature_labels") != groups["empty"] or \
                 sam_report.get("input_digest") != input_digest(images) or sam_report.get("status") != "complete":
             if directory.exists():
@@ -645,7 +657,7 @@ def prepare_ternary_train(images, output, selected):
             generate(settings, images, directory)
             record_inputs(directory, input_digest(images))
         sam_codes = directory
-    elif enabled(os.environ.get("TRAIN_MASKS", "off")):
+    elif enabled(os.environ["TRAIN_MASKS"]):
         for group, dilate in (("ignore", 0.002), ("empty", 0.0)):
             if not groups[group]:
                 continue
@@ -728,10 +740,10 @@ def check(output, settings, perspective):
             recorded = report.get("settings", {})
             recorded = recorded.get("requested_policy", recorded)
             if recorded.get("image_mask") != settings[prefix]["image_mask"]:
-                raise ValueError(f"IMAGE_MASK modifié : {output / directory}")
+                raise ValueError(f"MASKS_IMAGE modifié : {output / directory}")
             mask, current = load_image_mask(settings[prefix]["image_mask"]["path"])
             if current != settings[prefix]["image_mask"]:
-                raise ValueError("IMAGE_MASK a changé pendant la vérification.")
+                raise ValueError("MASKS_IMAGE a changé pendant la vérification.")
             validate_image_mask(output / "images", list_images(output / "images"), mask)
     if ternary_enabled():
         directory = output / "train_masks_ternary"
@@ -746,10 +758,10 @@ def check(output, settings, perspective):
         if recorded.get("ignore_labels") != train_groups()["ignore"] or \
                 recorded.get("empty_labels") != train_groups()["empty"]:
             raise ValueError(f"Labels d'entraînement modifiés : {directory}")
-        if os.environ.get("IMAGE_MASK"):
-            _, current = load_image_mask(os.environ["IMAGE_MASK"])
+        if os.environ.get("MASKS_IMAGE"):
+            _, current = load_image_mask(os.environ["MASKS_IMAGE"])
             if recorded.get("image_mask") != current:
-                raise ValueError(f"IMAGE_MASK modifié : {directory}")
+                raise ValueError(f"MASKS_IMAGE modifié : {directory}")
 
 
 def main():

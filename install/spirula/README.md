@@ -39,7 +39,15 @@ Depuis n'importe quel dossier :
 bash /chemin/vers/colmap_to_gs/install/spirula/install_spirula.sh
 ```
 
-Version compilée : `SPIRULA_GIT_TAG` (défaut `v2026.11.27`). Une branche ou un tag est accepté :
+Poids optionnels (géométrie `TRAIN_SP_GEOMETRY=true`, matching LoMa) : Spirula exige d'enregistrer le fichier de poids, par compte et par `HOME`. L'installateur appelle `install/spirula/install_weights.sh`, sans paramètre : il télécharge les poids retenus (SHA-256 vérifié) dans `<spirula-studio>/models/`, à côté du modèle SAM3, sous le nom `<modèle>.<extension>`, puis les enregistre avec `spirula weights set`. Un fichier déjà présent n'est pas retéléchargé. Il est aussi lancé au démarrage de chaque job Slurm avec `TRAIN_SP_GEOMETRY=true` (`scripts/local/images_to_3dgs.sh`), car le `HOME` des nœuds de calcul diffère de celui du login ; un poids déjà enregistré est ignoré. Il est utilisable seul :
+
+```bash
+bash install/spirula/install_weights.sh
+```
+
+Poids installés : `moge2-vits|vitb|vitl`. Metric3D et LoMa (`loma-dad`, `loma-dedode-b|g`, `loma-b128|b|r|l|g`) sont connus du script mais commentés dans `all_ids` : décommenter une ligne pour les reprendre. ALIKED, SAM 2.1 et Marigold utilisent le téléchargement intégré de Spirula. Il revient à l'utilisateur de vérifier que la licence d'un fichier autorise son usage.
+
+Version compilée : `SPIRULA_GIT_TAG` (défaut `v2026.12.15`). Une branche ou un tag est accepté :
 
 ```bash
 SPIRULA_GIT_TAG=master bash install/spirula/install_spirula.sh --clean
@@ -86,10 +94,11 @@ de test. Les anciens fichiers restent dans le dossier de build avec `--update` :
 utiliser `--clean` pour repartir d'un dossier vide. Si le script amont change
 et que le correctif de compilation ciblée ne s'applique plus, l'installation
 s'arrête avec une erreur.
-Pour le correctif des masques ternaires, un ancien test ROI non suivi est
-conservé sans modification et signalé comme potentiellement obsolète. Le
-correctif fonctionnel reste obligatoire et le binaire compilé doit exposer
-`--mask-encoding`, sinon l'installation échoue.
+Les masques d'entraînement utilisent la convention native de Spirula
+(0 ignorer, 128 vide, 255 garder) : aucun correctif de masque n'est requis.
+`patch/v2026.12.15/0004-roi-keep-mask-classes.patch.disabled` (non appliqué car
+non `.patch`) conserve les classes de masque dans la ROI ; pour l'activer,
+le renommer en `.patch` puis lancer l'installateur avec `--update`.
 
 Pour le backend SAM 3, le script télécharge aussi le modèle nécessaire. Il
 vérifie que le fichier téléchargé semble complet avant de le conserver ; cette

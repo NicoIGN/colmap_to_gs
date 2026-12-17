@@ -45,8 +45,8 @@ class PipelineCleanupTest(unittest.TestCase):
         (workspace / "logs/pipeline.out").write_text("completed")
         (workspace / "panoramax").mkdir()
         (workspace / "panoramax/input.jpg").write_bytes(b"download")
-        (workspace / "lidar").mkdir()
-        (workspace / "lidar/lidar.laz").write_bytes(b"shared cache")
+        (workspace / "cache").mkdir()
+        (workspace / "cache/shared.bin").write_bytes(b"shared cache")
         cleanup(workspace, final, environ={"SFM_IMAGES_DIR": str(source), "TRAIN_MASKS_DIR": str(shared)})
         self.assertTrue(final.is_file())
         self.assertTrue(final.with_suffix(".metadata.json").is_file())
@@ -60,7 +60,7 @@ class PipelineCleanupTest(unittest.TestCase):
         self.assertEqual((source / "input.jpg").read_bytes(), b"image")
         self.assertEqual((shared / "mask.png").read_bytes(), b"mask")
         self.assertTrue((workspace / "panoramax/input.jpg").is_file())
-        self.assertTrue((workspace / "lidar/lidar.laz").is_file())
+        self.assertTrue((workspace / "cache/shared.bin").is_file())
 
     def test_shared_inputs_inside_an_artifact_directory_are_preserved(self):
         _, workspace, final = self.fixture()
@@ -78,7 +78,7 @@ class PipelineCleanupTest(unittest.TestCase):
         fixed = workspace / "images/fixed.png"
         fixed.write_bytes(b"mask")
         (workspace / "images/generated.jpg").write_bytes(b"temporary")
-        cleanup(workspace, final, environ={"IMAGE_MASK": str(fixed)})
+        cleanup(workspace, final, environ={"MASKS_IMAGE": str(fixed)})
         self.assertEqual(fixed.read_bytes(), b"mask")
         self.assertFalse((workspace / "images/generated.jpg").exists())
 
@@ -131,16 +131,6 @@ class PipelineCleanupTest(unittest.TestCase):
         self.assertFalse((tile / "run").exists())
         self.assertFalse((tile / "images").exists())
         self.assertTrue(final.is_file())
-
-    def test_splat_named_georef_folder_is_cleaned_and_sidecar_kept(self):
-        _, workspace, final = self.fixture()
-        georef = workspace / f"{final.stem}.georef"
-        (georef / "sparse").mkdir(parents=True)
-        (georef / "sparse/points3D.bin").write_bytes(b"sparse")
-        final.with_name(f"{final.stem}.georef.json").write_text("{}")
-        cleanup(workspace, final, environ={})
-        self.assertFalse(georef.exists())
-        self.assertTrue(final.with_name(f"{final.stem}.georef.json").is_file())
 
     def test_repeated_cleanup_does_not_overwrite_previous_logs(self):
         _, workspace, final = self.fixture()

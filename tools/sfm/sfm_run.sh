@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Cœur SfM partagé par run_standard_images.sh (images, vidéo) et run_panoramax.sh.
+# Cœur SfM partagé par run_standard_images.sh (images, vidéo, Panoramax).
 # Gère la reprise et la vérification des sorties. Chaque méthode est un backend
-# tools/sfm/backends/$COLMAP_METHOD.sh appelé selon trois étapes (SFM_BACKEND_STEP) :
+# tools/sfm/backends/$SFM_METHOD.sh appelé selon trois étapes (SFM_BACKEND_STEP) :
 #   recover     réparation d'une interruption précédente (sans objet pour la plupart)
 #   reconstruct calcul du SfM
 #   refine      étape après vérification (ex. séparation par caméra)
@@ -24,17 +24,12 @@ done
 [[ -n "$sfm" && -n "$images" ]] || { echo "--sfm-dir et --images-dir sont obligatoires." >&2; exit 2; }
 die() { echo "[ERREUR] $*" >&2; exit 1; }
 
-PYTHON_BIN="${PYTHON_BIN:-python3}"
-COLMAP_METHOD="${COLMAP_METHOD:-spirula}"
 PIPELINE_RESUME="${PIPELINE_RESUME:-false}"
-export SFM_CAMERA_SPLIT="${SFM_CAMERA_SPLIT:-false}"
-export SFM_CAMERA_SPLIT_MIN_IMAGES="${SFM_CAMERA_SPLIT_MIN_IMAGES:-50}"
-SFM_MASKS="${SFM_MASKS:-off}"
 sparse="$sfm/sparse/0"
 
-case "$COLMAP_METHOD" in
-  spirula|colmap|nerfstudio|hloc|orientations) ;;
-  *) die "COLMAP_METHOD inconnu : $COLMAP_METHOD" ;;
+case "$SFM_METHOD" in
+  spirula|colmap|nerfstudio|hloc) ;;
+  *) die "SFM_METHOD inconnu : $SFM_METHOD" ;;
 esac
 
 sparse_ready() {
@@ -51,14 +46,14 @@ sparse_ready() {
 # Arguments : étape, images, dossier SfM, dossier de masques, mode caméra.
 run_step() {
   local mask_dir=""
-  [[ "$SFM_MASKS" != on && -z "${IMAGE_MASK:-}" ]] || mask_dir="$4"
+  [[ "$SFM_MASKS" != on && -z "${MASKS_IMAGE:-}" ]] || mask_dir="$4"
   SFM_BACKEND_STEP="$1" SFM_BACKEND_IMAGES="$2" SFM_BACKEND_DIR="$3" \
     SFM_BACKEND_CAMERA_MODE="$5" SFM_BACKEND_MASK_DIR="$mask_dir" \
-    bash "$repo_root/tools/sfm/backends/$COLMAP_METHOD.sh"
+    bash "$repo_root/tools/sfm/backends/$SFM_METHOD.sh"
 }
 
 reconstruct() {
-  echo "[étape $(date '+%H:%M:%S')] reconstruction COLMAP ($COLMAP_METHOD)"
+  echo "[étape $(date '+%H:%M:%S')] reconstruction COLMAP ($SFM_METHOD)"
   run_step reconstruct "$images" "$sfm" "$OUTPUT_DIR/feature_masks" "$SFM_CAMERA_MODE"
 }
 

@@ -36,6 +36,8 @@ class NativeMasksTest(unittest.TestCase):
             "from pathlib import Path\n"
             "from PIL import Image\n"
             "args = sys.argv[1:]\n"
+            "if '--help' in args:\n"
+            "    print('--accept-license' if os.environ.get('SAM_LICENSE_OPT') else 'usage'); sys.exit(0)\n"
             "with open(os.environ['SAM_LOG'], 'a') as f: f.write(json.dumps(args) + '\\n')\n"
             "if os.environ.get('SAM_FAIL'):\n"
             "    print('SAM failure diagnostic', file=sys.stderr); sys.exit(7)\n"
@@ -134,9 +136,9 @@ class NativeMasksTest(unittest.TestCase):
         image = Image.new("L", (16, 8), 255)
         image.paste(0, (12, 0, 16, 8))
         image.save(fixed)
-        env = dict(self.env, OUTPUT_DIR=str(self.root), IMAGE_MASK=str(fixed),
+        env = dict(self.env, OUTPUT_DIR=str(self.root), MASKS_IMAGE=str(fixed),
                    NUM_CPUS="1", PYTHON_BIN=sys.executable, SPIRULA_BIN=str(self.binary),
-                   SPIRULA_DEVICE="0")
+                   SPIRULA_DEVICE="0", MASKS_ACCEPT_LICENSE="true", TRAIN_MASKS_DILATE="0.002")
         for prefix in ("SFM_MASKS", "TRAIN_MASKS"):
             env.update({prefix: "on", f"{prefix}_BACKEND": "spirula",
                         f"{prefix}_SPIRULA_MODEL": str(self.model),
@@ -167,7 +169,7 @@ class NativeMasksTest(unittest.TestCase):
                 self.assertFalse((self.output / "a.jpg.png").exists())
                 del self.env[flag]
 
-    def test_pipeline_ternary_convention_and_image_mask_priority(self):
+    def test_pipeline_three_class_convention_and_image_mask_priority(self):
         source = self.binary.read_text().replace(
             "        mask.paste(0, (0, 0, 4, image.height))\n",
             "        mask.paste(0, (0, 0, 4, image.height))\n"
@@ -181,12 +183,12 @@ class NativeMasksTest(unittest.TestCase):
         image.paste(0, (12, 0, 16, 8))
         image.save(fixed)
         env = dict(
-            self.env, OUTPUT_DIR=str(self.root), IMAGE_MASK=str(fixed),
+            self.env, OUTPUT_DIR=str(self.root), MASKS_IMAGE=str(fixed),
             TRAIN_BACKEND="spirula", SFM_MASKS="off", TRAIN_MASKS="on",
             TRAIN_MASKS_BACKEND="spirula", TRAIN_MASKS_SPIRULA_MODEL=str(self.model),
             TRAIN_MASKS_EMPTY_LABELS="sky", TRAIN_MASKS_IGNORE_LABELS="person",
             TRAIN_MASKS_DILATE="0", TRAIN_MASKS_CONFIDENCE="0.5",
-            TRAIN_MASKS_MAX_FRACTION="1", NUM_CPUS="1", PYTHON_BIN=sys.executable,
+            TRAIN_MASKS_MAX_FRACTION="1", NUM_CPUS="1", PYTHON_BIN=sys.executable, MASKS_ACCEPT_LICENSE="true",
             SPIRULA_BIN=str(self.binary), SPIRULA_DEVICE="0",
         )
         result = subprocess.run(
@@ -202,17 +204,24 @@ class NativeMasksTest(unittest.TestCase):
                 pixels = np.asarray(mask)
                 self.assertEqual(mask.mode, "L")
                 np.testing.assert_array_equal(
-                    pixels, np.tile([2] * 4 + [0] * 2 + [2] * 2 + [1] * 4 + [2] * 4, (8, 1)),
+                    pixels, np.tile([0] * 4 + [128] * 2 + [0] * 2 + [255] * 4 + [0] * 4, (8, 1)),
                 )
 
     def test_explicit_license_is_forwarded_without_changing_cache(self):
+        self.env["SAM_LICENSE_OPT"] = "1"
         result = self.execute("--accept-spirula-license")
         self.assertEqual(result.returncode, 0, result.stderr)
-        command = json.loads(self.log.read_text())
+        command = json.loads(self.log.read_text().splitlines()[-1])
         self.assertEqual(command[command.index("--accept-license") + 1], "sam3=yes")
         result = self.execute()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(self.log.read_text().splitlines()), 1)
+
+    def test_license_flag_is_not_forwarded_when_spirula_dropped_it(self):
+        result = self.execute("--accept-spirula-license")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("--accept-license", json.loads(self.log.read_text()))
+        self.assertIn("option non transmise", result.stdout)
 
     def test_native_progress_is_emitted_before_the_process_finishes(self):
         source = self.binary.read_text()

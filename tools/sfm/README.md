@@ -1,4 +1,4 @@
-# SfM : images et orientations vers COLMAP
+# SfM : images vers COLMAP
 
 [Retour à la documentation générale](../../doc/guide_utilisateur.md)
 
@@ -13,73 +13,9 @@ bash tools/sfm/run_standard_images.sh /chemin/config.sh
 
 ## 2. Entrées et sorties
 
-**Convention.** `ORIENTATIONS_JSON` décrit des poses caméra (extrinsèques) OpenCV monde → caméra :
-`X_camera = R(qvec) × X_world + tvec`, quaternion `[w,x,y,z]`.
-Les pixels ont leur origine en haut à gauche. Les images conservent leurs noms
-relatifs et leurs dimensions brutes. PINHOLE et OPENCV sont supportés.
-
-```json
-{
-  "version": 1,
-  "pose_convention": "opencv_world_to_camera",
-  "reference": {"description": "coordonnees locales metriques communes"},
-  "cameras": [
-    {"id": 1, "model": "PINHOLE", "width": 4000, "height": 3000,
-     "params": [3000, 3000, 2000, 1500]}
-  ],
-  "images": [
-    {"name": "photo1.jpg", "camera_id": 1,
-     "qvec": [1, 0, 0, 0], "tvec": [0, 0, 0]},
-    {"name": "photo2.jpg", "camera_id": 1,
-     "qvec": [1, 0, 0, 0], "tvec": [-1, 0, 0]}
-  ]
-}
-```
-
-**Calibration.** PINHOLE : `[fx,fy,cx,cy]` ; OPENCV :
-`[fx,fy,cx,cy,k1,k2,p1,p2]`. `LIDAR_PLY` contient `x,y,z,red,green,blue` ;
-les couleurs sont sur 8 bits. Les points et les centres caméra doivent déjà être
-dans les mêmes coordonnées et unités. Aucune conversion de CRS ou de verticale
-implicite n'est effectuée. Préférer des coordonnées locales métriques pour
-éviter la perte de précision pendant l'entraînement.
-
-**Observations.** Le convertisseur projette les points dans les images, garde
-le point le plus proche par pixel et conserve ceux observés dans au moins deux
-vues. Il construit les observations et tracks réciproques nécessaires au
-découpage existant. Ce ne sont pas des correspondances vérifiées par SfM :
-occlusions résiduelles et erreurs de calibration restent possibles.
-Valider visuellement les projections ; réduire les gros nuages avant conversion.
-
-**Conversions.** Les scripts suivants produisent `ORIENTATIONS_JSON` et
-`LIDAR_PLY` :
-
-| Données source | Outil |
-|---|---|
-| Poses caméra IGNF `.CON` + LiDAR `.LAZ` | [`tools/con_laz_to_orientations`](../con_laz_to_orientations/README.md) |
-| `transforms.json` Nerfstudio | `colmap/transforms_to_orientations.py` (ci-dessous) |
-| LAS/LAZ coloré seul | `las_to_ply.py` (ci-dessous) |
-
-```bash
-# .CON + .LAZ : poses caméra et nuage, avec origine locale commune.
-python tools/con_laz_to_orientations/con_laz_to_orientations.py \
-  --images /chemin/images --laz /chemin/lidar.laz --output-dir /chemin/ori --stride 10
-```
-
-Les deux scripts suivants ne modifient pas le repère :
-
-```bash
-# transforms.json : matrices OpenGL camera-to-world explicites, pas un checkpoint.
-python tools/sfm/colmap/transforms_to_orientations.py \
-  --input /chemin/transforms.json --output /chemin/orientations.json
-
-# LAS/LAZ colore : laspy et lazrs necessaires ; stride=10 garde un point sur dix.
-python tools/sfm/colmap/las_to_ply.py \
-  --input /chemin/points.laz --output /chemin/points.ply --stride 10
-```
-
-`las_to_ply.py` accepte aussi `--origin X,Y,Z` (soustrait) et
-`--bbox xmin,ymin,xmax,ymax` (appliquée avant `--stride`). Le champ `reference` du JSON est conservé dans
-`sfm/sparse/0/orientation_reference.json`.
+**Entrées.** Les images de `SFM_IMAGES_DIR` ; le modèle est produit par la méthode `SFM_METHOD`.
+La conversion de poses caméra et de nuages (orientations JSON, PLY, `.CON`/`.LAZ`)
+est un outil [legacy](../legacy/con_laz_to_orientations/README.md), hors pipeline.
 
 **Sorties.** `colmap_dataset.json` indique les chemins relatifs `images` et
 `sparse_model`. Le modèle brut est `sfm/sparse/0`, remplacé pour les étapes
@@ -90,7 +26,7 @@ pas fournir un résultat géoréférencé à partir des EXIF.
 
 ## 3. Configuration et utilisation
 
-**Méthodes.** `COLMAP_METHOD` choisit la production des caméras et points :
+**Méthodes.** `SFM_METHOD` choisit la production des caméras et points :
 
 - `spirula` : SfM Spirula existant, masques et géoréférencement EXIF automatiques.
 - `colmap` : COLMAP direct avec SIFT, masques par image, matching exhaustif ou
@@ -100,9 +36,6 @@ pas fournir un résultat géoréférencé à partir des EXIF.
   Cette interface ne transmet pas les masques SfM : `SFM_MASKS=off` et
   `SFM_CAMERA_MODE=single` sont requis. Le regroupement des caméras et les seuils
   SfM sont ceux de Nerfstudio, pas les réglages Spirula.
-- `orientations` : conversion de poses caméra calibrées (position, rotation,
-  intrinsèques) et d'un PLY coloré, sans nouvelle estimation photogrammétrique.
-  `SFM_MASKS=off` est requis.
 - `hloc` : SfM complet via [Hierarchical-Localization](https://github.com/cvg/Hierarchical-Localization)
   (`hloc_reconstruct.py`, extraction, appariement, triangulation pycolmap). Réglages
   `HLOC_*` : `HLOC_FEATURES`, `HLOC_MATCHER`, `HLOC_PAIRS` (retrieval ou exhaustive),
@@ -148,7 +81,7 @@ relancer `install/spirula/install_spirula.sh --clean`. Le géoréférencement fi
 
 **Géoréférencement après SfM (mode `positions`).** Après la production du sparse, quel que
 soit le backend (COLMAP, HLOC, Spirula…), la phase `georef`
-([`tools/georef`](../georef/)) recale le sparse sur ce fichier si `GEOREF_GPX_FILE` est vide
+([`tools/georef`](../georef/)) recale le sparse sur ce fichier si `GEOREF_GPX_FILE` est vide (avec un GPX, le fichier de positions est produit après le SfM par `georef/gpx_to_positions.py`, sans position par image au départ : voir [`tools/libs/README.md`](../libs/README.md#recalage-sur-une-trajectoire-gps))
 et que `SFM_SP_POSITIONS` existe (`georef_gps.py --positions`). Le recalage est une
 similitude 3D robuste sur les centres caméra (médiane par image), avec erreur maximale
 de 20 m. Sorties : `georef/0` (sparse recalé en ENU local), `gauge.txt` à l'origine de
@@ -195,16 +128,16 @@ modèles au niveau du parent.
 ## 4. Fonctionnement interne
 
 **Organisation.** Tout le code SfM est regroupé ici, avec une interface commune
-(`run_standard_images.sh` puis `sfm_run.sh`, qui appelle `backends/$COLMAP_METHOD.sh`) :
+(`run_standard_images.sh` puis `sfm_run.sh`, qui appelle `backends/$SFM_METHOD.sh`) :
 
 | Emplacement | Contenu |
 |---|---|
 | `run_standard_images.sh`, `sfm_run.sh`, `param.default.sh` | Entrée commune, cœur SfM (reprise, split, vérification), défauts |
-| `backends/` | Un script par méthode : `spirula.sh`, `colmap.sh`, `nerfstudio.sh`, `hloc.sh`, `orientations.sh`. Étapes via `SFM_BACKEND_STEP` : `recover`, `reconstruct`, `refine` (les méthodes sans objet sortent à `recover`/`refine`) |
+| `backends/` | Un script par méthode : `spirula.sh`, `colmap.sh`, `nerfstudio.sh`, `hloc.sh`. Étapes via `SFM_BACKEND_STEP` : `recover`, `reconstruct`, `refine` (les méthodes sans objet sortent à `recover`/`refine`) |
 | `prepare_panoramax.py`, `sparse_density.sh`, `sparse_ground.sh`, `filter_sparse_density.py`, `sfm_geometry_policy.py` | Étapes partagées (préparation, filtre de densité, enrichissement sol expérimental, politique géométrique) |
 | `colmap_split_blocks.py`, `diagnose_colmap_models.py` | Découpage en blocs, diagnostic |
 | `spirula/` | Scripts qui appellent Spirula (`sfm_spirula.sh`, `camera_split.py`, `spirula_progress.py`) |
-| `colmap/` | Outils COLMAP seul, sans Spirula (`reconstruct.py`, `hloc_reconstruct.py`, `mvs_densify.py`, conversions d'orientations et LAS) |
+| `colmap/` | Outils COLMAP seul, sans Spirula (`reconstruct.py`, `hloc_reconstruct.py`, `mvs_densify.py`) |
 
 Les scripts d'appel direct à Spirula ne sont appelés que depuis `spirula/` ;
 les outils n'utilisant que COLMAP (dont HLOC) sont dans `colmap/`.
@@ -212,8 +145,7 @@ Le découpage équirectangulaire des images 360 (utilisé par HLOC) reste dans
 [`tools/prepare`](../prepare/README.md). Le recalage GPX et GPS est dans
 [`tools/georef`](../georef/).
 
-**Réutilisation.** `inputs.json` protège les images, la méthode et les données
-d'orientation/LiDAR. Une méthode différente exige un nouveau workspace.
+**Réutilisation.** `inputs.json` protège les images, la méthode et la méthode. Une méthode différente exige un nouveau workspace.
 Le pipeline `scripts/launch_images_to_3dgs.sh` appelle ce même outil avant de découper
 et entraîner ; il réutilise donc une préparation compatible déjà effectuée.
 Une sortie COLMAP direct ou Nerfstudio partielle doit être sauvegardée/déplacée ;

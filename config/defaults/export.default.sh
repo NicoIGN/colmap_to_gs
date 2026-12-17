@@ -4,10 +4,10 @@
 # ============================================================================
 # 6. Fusion et export
 # ============================================================================
-MERGE_STRENGTH="1.0"     # > 0 ; multiplicateur de taille des voxels
-# diagnostic = garde tout et exporte les candidats dans <nom>.rejected.splat ;
+EXPORT_MERGE_STRENGTH="1.0"     # > 0 ; multiplicateur de taille des voxels
+# Filtre contextuel des splats isolés ou aberrants. diagnostic = garde tout et exporte les candidats dans <nom>.rejected.splat ;
 # apply = retire les candidats ; off = désactive le test contextuel.
-POSTPROCESS_FILTER_MODE="apply"
+EXPORT_FILTER_MODE="apply"
 # Nom du fichier .splat exporté ; chaque pipeline le définit dans son config.default.sh.
 EXPORT_SPLAT_NAME=""
 # La fusion peut retirer des doublons : 8 M est un plafond, pas un nombre garanti.

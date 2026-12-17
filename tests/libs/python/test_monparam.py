@@ -16,7 +16,7 @@ class HelperTest(unittest.TestCase):
             text=True, capture_output=True,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("IMAGE_MASK", result.stdout)
+        self.assertIn("MASKS_IMAGE", result.stdout)
 
     def test_bbox_documented_without_default_is_listed(self):
         result = subprocess.run(
@@ -29,11 +29,11 @@ class HelperTest(unittest.TestCase):
     def test_direct_helper_loads_defaults_outside_repository(self):
         with tempfile.TemporaryDirectory() as directory:
             result = subprocess.run(
-                ["bash", str(HELPER), "COLMAP_METHOD", "HLOC_CAMERA_MODEL"],
+                ["bash", str(HELPER), "SFM_METHOD", "HLOC_CAMERA_MODEL"],
                 cwd=directory, text=True, capture_output=True,
             )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("COLMAP_METHOD", result.stdout)
+        self.assertIn("SFM_METHOD", result.stdout)
         self.assertIn("HLOC_CAMERA_MODEL", result.stdout)
         self.assertIn("OPENCV", result.stdout)
 
@@ -50,6 +50,24 @@ class HelperTest(unittest.TestCase):
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Phase inconnue", result.stdout)
+
+    def test_unknown_param_suggests_only_related_names(self):
+        result = subprocess.run(
+            ["bash", str(HELPER), "MVS"], text=True, capture_output=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        suggested = [line.split()[0] for line in result.stdout.splitlines() if line.startswith("  ")]
+        self.assertTrue(suggested)
+        self.assertTrue(all("MVS" in key for key in suggested), suggested)
+
+    def test_unknown_param_with_four_chars_lists_every_substring_match(self):
+        result = subprocess.run(
+            ["bash", str(HELPER), "CAMERA_"], text=True, capture_output=True,
+        )
+        suggested = [line.split()[0] for line in result.stdout.splitlines() if line.startswith("  ")]
+        self.assertGreater(len(suggested), 5)
+        self.assertEqual(suggested, sorted(suggested))
+        self.assertTrue(all("CAMERA_" in key for key in suggested), suggested)
 
 
 class ConditionAndInlineCommentTest(unittest.TestCase):
