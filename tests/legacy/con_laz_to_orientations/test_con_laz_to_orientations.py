@@ -13,6 +13,7 @@ from scipy.spatial.transform import Rotation
 HERE = Path(__file__).resolve().parents[3] / "tools/legacy/con_laz_to_orientations"
 sys.path.insert(0, str(HERE))
 from con_laz_to_orientations import convert, parse_con  # noqa: E402
+from las_to_ply import convert as convert_las  # noqa: E402
 
 W, H, F = 400, 300, 350.0
 NADIR = np.diag([1.0, -1.0, -1.0])
@@ -83,7 +84,7 @@ class ConLazTest(unittest.TestCase):
         vertex = PlyData.read(points)["vertex"]
         xyz = np.column_stack([vertex[key] for key in "xyz"])
         np.testing.assert_allclose(xyz, self.source[::2] - origin, atol=1e-6)
-        subprocess.run([sys.executable, str(HERE.parent / "sfm/colmap/orientations_to_colmap.py"),
+        subprocess.run([sys.executable, str(HERE / "orientations_to_colmap.py"),
                         "--orientations", str(orientations), "--points", str(points),
                         "--images", str(self.images), "--output", str(output / "sparse")],
                        check=True, capture_output=True)
@@ -96,6 +97,21 @@ class ConLazTest(unittest.TestCase):
         vertex = PlyData.read(points)["vertex"]
         x, y = np.asarray(vertex["x"]), np.asarray(vertex["y"])
         self.assertTrue(len(x) and (x >= 80).all() and (x <= 120).all() and (y >= 80).all())
+
+    def test_las_conversion_preserves_coordinates_and_decimates(self):
+        import laspy
+        cloud = laspy.LasData(laspy.LasHeader(point_format=3, version="1.2"))
+        cloud.x = [650001, 650002, 650003]
+        cloud.y = [6800001, 6800002, 6800003]
+        cloud.z = [50, 51, 52]
+        cloud.red, cloud.green, cloud.blue = [65535, 0, 257], [0, 0, 0], [0, 0, 0]
+        source, output = self.root / "cloud.las", self.root / "cloud.ply"
+        cloud.write(source)
+        convert_las(source, output, 2)
+        vertex = PlyData.read(output)["vertex"]
+        np.testing.assert_array_equal(vertex["x"], [650001, 650003])
+        np.testing.assert_array_equal(vertex["red"], [255, 1])
+        self.assertFalse(output.with_name(output.name + ".partial").exists())
 
     def test_unsupported_calibration_is_rejected(self):
         center, rotation = self.poses["img0"]

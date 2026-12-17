@@ -9,7 +9,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULTS_DIR = ROOT / "config" / "defaults"
-LEGACY_DIR = ROOT / "tools" / "legacy"
 PIPELINE_OVERRIDES = {
     "panoramax": ROOT / "tools" / "panoramax" / "config.default.sh",
     "images_orchestrator": ROOT / "tools" / "libs" / "config.default.sh",
@@ -25,7 +24,6 @@ PHASES = {
     "postprocess": "nettoyage des splats",
     "export": "fusion et export .splat",
     "slurm": "exécution Slurm et parallélisme",
-    "lidar": "LiDAR optionnel",
 }
 
 COMMON_KEYS = {
@@ -114,8 +112,7 @@ def load_params(path):
 
 def load_all():
     base = {}
-    default_files = sorted(DEFAULTS_DIR.glob("*.default.sh")) + sorted(LEGACY_DIR.glob("*/default.sh"))
-    for path in default_files:
+    for path in sorted(DEFAULTS_DIR.glob("*.default.sh")):
         base.update(load_params(path))
     merged = {key: Param(key, param.default, param.comment, param.optional) for key, param in base.items()}
     for source, path in PIPELINE_OVERRIDES.items():
@@ -160,8 +157,6 @@ def phases_of(key):
         return ["postprocess"]
     if key.startswith("SLURM_"):
         return ["slurm"]
-    if key.startswith("LIDAR_"):
-        return ["lidar"]
     return ["commun"]
 
 

@@ -92,7 +92,7 @@ et `.err`.
 
 L'[outil images vers COLMAP](../sfm/README.md)
 est appelé avant le découpage. `COLMAP_METHOD` choisit `spirula` (défaut),
-`colmap`, `nerfstudio` (`ns-process-data`), `orientations` (poses + LiDAR) ou `hloc`
+`colmap`, `nerfstudio` (`ns-process-data`) ou `hloc`
 (SfM Hierarchical-Localization, `HLOC_*`).
 Il peut être lancé seul ; les résultats compatibles sont réutilisés.
 

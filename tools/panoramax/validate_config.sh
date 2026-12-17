@@ -13,8 +13,6 @@ validate_config() {
     [[ -z "${SFM_SP_PAIR_MAX_DISTANCE:-}" ]] ||
       config_error "SFM_SP_PAIR_MAX_DISTANCE est réservé à Spirula."
     [[ "${SFM_MVS_DENSIFY:-false}" != true ]] || config_error "MVS n'est pas disponible pour Panoramax HLOC."
-    [[ "${LIDAR_COLMAP_ALIGN:-false}" != true && "${LIDAR_CLEAN:-false}" != true ]] ||
-      config_error "Le traitement LiDAR n'est pas encore compatible avec Panoramax HLOC."
     config_positive_integer SFM_EQUIRECTANGULAR_VIEW_SIZE "${SFM_EQUIRECTANGULAR_VIEW_SIZE:-1024}"
     value="${SFM_EQUIRECTANGULAR_VIEW_SIZE:-1024}"
     [[ "$value" =~ ^[1-9][0-9]*$ ]] && (( value >= 2 )) ||

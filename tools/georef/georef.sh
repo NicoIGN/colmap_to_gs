@@ -148,14 +148,3 @@ georef_applied() {
   [[ "$mode" != none && -s "$stats" ]] || return 1
   grep -q '"status": "georeferenced"' "$stats"
 }
-
-# Transmet la référence aux nettoyages LiDAR, uniquement si le recalage a réussi.
-georef_lidar_env() {
-  local stats="$OUTPUT_DIR/georef/0/georef_stats.json"
-  georef_applied || return 0
-  if [[ "$LIDAR_COLMAP_ALIGN" == true ]]; then
-    [[ -n "$LIDAR_COLMAP_GEOREF" ]] || export LIDAR_COLMAP_GEOREF="$stats"
-  else
-    [[ -n "$LIDAR_CLEAN_GEOREF" ]] || export LIDAR_CLEAN_GEOREF="$stats"
-  fi
-}

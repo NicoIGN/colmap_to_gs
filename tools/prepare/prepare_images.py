@@ -254,7 +254,7 @@ SETTING_RULES = (
     ("SFM_DENSITY_", "filter", None),
     ("SFM_SP_", "sfm_backend", frozenset({"spirula"})),
     ("SFM_NS_", "sfm_backend", frozenset({"nerfstudio"})),
-    ("SFM_COLMAP_", "sfm_backend", frozenset({"colmap", "hloc", "orientations", "nerfstudio"})),
+    ("SFM_COLMAP_", "sfm_backend", frozenset({"colmap", "hloc", "nerfstudio"})),
     ("SFM_EQUIRECTANGULAR_", "sfm_backend", frozenset({"hloc"})),
 )
 PHASE_STAGES = {
@@ -427,13 +427,6 @@ def prepare(check=False, phase="prepare"):
                 key: os.environ[key] for key in
                 ("HLOC_FEATURES", "HLOC_MATCHER", "HLOC_PAIRS", "HLOC_RETRIEVAL", "HLOC_NUM_NEIGHBORS")
             }
-        for key in ("ORIENTATIONS_JSON", "LIDAR_PLY"):
-            if method == "orientations":
-                path = Path(os.environ[key]).resolve()
-                record["colmap_policy"][key] = {
-                    "path": str(path),
-                    "sha256": file_sha256(path),
-                }
     if os.environ.get("GEOREF_GPX_FILE"):
         gpx = Path(os.environ["GEOREF_GPX_FILE"]).resolve()
         record["georeference"] = {

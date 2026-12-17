@@ -1,5 +1,9 @@
 # Options LiDAR des pipelines principaux
 
+> **Retiré.** L'intégration LiDAR a été retirée des pipelines `scripts/` : les variables
+> `LIDAR_*` ci-dessous ne sont plus lues par images, vidéos ni Panoramax. Utiliser
+> directement les outils de `tools/legacy/lidar`.
+
 Les mêmes variables de configuration sont accessibles depuis **tous les scripts
 de `scripts/`** : images, vidéos, Panoramax et leurs lanceurs Slurm.
 Elles sont transmises aux jobs de préparation, aux blocs et à la fusion.

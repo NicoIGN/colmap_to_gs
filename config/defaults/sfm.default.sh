@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Défauts de la phase SfM (reconstruction globale des poses et du nuage épars).
 
-# Producteur du modèle : spirula | colmap | nerfstudio | orientations | hloc.
+# Producteur du modèle : spirula | colmap | nerfstudio | hloc.
 # Le mode nerfstudio appelle ns-process-data (COLMAP/SIFT) et exige NVIDIA/CUDA.
 # hloc : SfM complet via Hierarchical-Localization + pycolmap (voir HLOC_*).
 COLMAP_METHOD="spirula"
@@ -30,10 +30,6 @@ SFM_COLMAP_USE_GPU="true"
 SFM_COLMAP_MATCHING="exhaustive"          # exhaustive | sequential
 # --- COLMAP_METHOD=nerfstudio uniquement ---
 SFM_NS_PROCESS_DATA_BIN="ns-process-data"
-# Mode orientations : poses caméra JSON explicites et PLY coloré dans les mêmes coordonnées.
-ORIENTATIONS_JSON=""
-# Chemin d'un PLY LiDAR aligné sur le SfM ; vide = non utilisé.
-LIDAR_PLY=""
 
 # ============================================================================
 # 2. Reconstruction SfM globale

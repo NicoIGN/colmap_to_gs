@@ -84,7 +84,7 @@ def build_metadata(splat, pipeline, stats, extent=None):
     if reference:
         frame = stats.get("coordinate_frame") or ("COLMAP GPS-aligned local ENU frame"
                                                   if stats.get("status", "georeferenced") == "georeferenced"
-                                                  else "COLMAP LiDAR-aligned local ENU frame")
+                                                  else "COLMAP local ENU frame")
     metadata = {
         "type": "FeatureCollection",
         "name": splat.stem,

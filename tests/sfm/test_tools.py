@@ -15,13 +15,13 @@ from plyfile import PlyData, PlyElement
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "tools/sfm"
 sys.path.insert(0, str(SOURCE / "colmap"))
+sys.path.insert(0, str(ROOT / "tools/legacy/con_laz_to_orientations"))
 sys.path.insert(0, str(SOURCE / "spirula"))
 sys.path.insert(0, str(SOURCE))
 sys.path.insert(0, str(ROOT / "tools/libs/python"))
 sys.path.insert(0, str(ROOT / "tools/training/backends"))
 from orientations_to_colmap import convert
 from transforms_to_orientations import convert as convert_transforms
-from las_to_ply import convert as convert_las
 from nerfstudio_runtime import check_runtime
 from train_block_nerfstudio import prepare_dataset, main as block_main
 from colmap_split_blocks import read_images_binary, read_points3d_binary
@@ -99,44 +99,6 @@ class ConversionTest(unittest.TestCase):
         self.orientations.write_text(json.dumps(self.data))
         with self.assertRaisesRegex(ValueError, "pose_convention"):
             convert(self.orientations, self.points, self.images, self.root / "bad")
-
-    def test_las_conversion_preserves_coordinates_and_decimates(self):
-        import laspy
-        cloud = laspy.LasData(laspy.LasHeader(point_format=3, version="1.2"))
-        cloud.x = [650001, 650002, 650003]
-        cloud.y = [6800001, 6800002, 6800003]
-        cloud.z = [50, 51, 52]
-        cloud.red, cloud.green, cloud.blue = [65535, 0, 257], [0, 0, 0], [0, 0, 0]
-        source, output = self.root / "cloud.las", self.root / "cloud.ply"
-        cloud.write(source)
-        convert_las(source, output, 2)
-        vertex = PlyData.read(output)["vertex"]
-        np.testing.assert_array_equal(vertex["x"], [650001, 650003])
-        np.testing.assert_array_equal(vertex["red"], [255, 1])
-        self.assertFalse(output.with_name(output.name + ".partial").exists())
-
-    def test_standalone_conversion_then_global_preparation_reuses_same_model(self):
-        output = self.root / "workspace"
-        config = self.root / "config.sh"
-        config.write_text(
-            f'SFM_IMAGES_DIR="{self.images}"\nOUTPUT_DIR="{output}"\n'
-            f'PYTHON_BIN="{sys.executable}"\n'
-            'COLMAP_METHOD=orientations\nSFM_MASKS=off\nTRAIN_MASKS=off\n'
-            f'ORIENTATIONS_JSON="{self.orientations}"\nLIDAR_PLY="{self.points}"\n'
-            'SPLIT_NUM_BLOCKS=1\nSPIRULA_BIN=true\n'
-        )
-        for script, args in (
-            (ROOT / "tools/sfm/run_standard_images.sh", []),
-            (ROOT / "scripts/local/images_to_3dgs.sh", ["--phase", "prepare"]),
-        ):
-            result = subprocess.run(["bash", str(script), str(config), *args],
-                                    capture_output=True, text=True, timeout=30)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertTrue((output / ".prepare_done").is_file())
-        self.assertTrue((output / "blocks/block_000/points3D.bin").is_file())
-        dataset = json.loads((output / "colmap_dataset.json").read_text())
-        self.assertEqual(dataset["sparse_model"], "sfm/sparse/0")
-        self.assertEqual(len(read_images_binary(output / dataset["sparse_model"] / "images.bin")), 2)
 
     def test_native_colmap_passes_masks_and_normalizes_output(self):
         import reconstruct

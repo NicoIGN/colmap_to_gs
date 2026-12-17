@@ -458,7 +458,7 @@ def _prepare_policy(settings, images, directory):
             if directory.is_symlink():
                 raise ValueError(f"Reprise de génération refusée sur un lien externe : {directory}")
             downstream = [name for name in (
-                "sfm", "georef", "colmap_lidar", "sparse_filtered", "sparse_clean",
+                "sfm", "georef", "sparse_filtered", "sparse_clean",
                 "sparse_rejected", "blocks", "gs", "gs-nerfstudio", ".prepare_done",
             ) if (images.parent / name).exists()]
             if downstream:

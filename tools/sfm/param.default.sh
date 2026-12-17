@@ -3,7 +3,7 @@
 SFM_IMAGES_DIR="/chemin/images"
 OUTPUT_DIR="/chemin/dataset-colmap"
 PYTHON_BIN="python3"
-COLMAP_METHOD="spirula" # spirula | colmap | nerfstudio | orientations
+COLMAP_METHOD="spirula" # spirula | colmap | nerfstudio
 SPIRULA_BIN="/chemin/spirula"
 # --- COLMAP_METHOD=colmap uniquement ---
 SFM_COLMAP_BIN="colmap"
@@ -26,7 +26,5 @@ TRAIN_MASKS="off"
 # 2 = informations et temps (defaut Spirula), 3 = detaille.
 # S'applique aux processus Spirula, pas seulement aux masques.
 export SS_NN_LOG=1
-ORIENTATIONS_JSON="/chemin/orientations.json"
-LIDAR_PLY="/chemin/points.ply"
 GEOREF_GPX_FILE="" # prioritaire sur EXIF ; noms _fXXXXX requis par le recalage GPX
 GEOREF_FROM_EXIF="true" # géoréférencer depuis les coordonnées EXIF si présentes et si aucun GPX n'est donné

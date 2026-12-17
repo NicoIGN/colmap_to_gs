@@ -46,7 +46,6 @@ if [[ "$redo" == true ]]; then
   redo_check_full_phase "$phase"
 fi
 command -v "$PYTHON_BIN" >/dev/null || die "Python introuvable : $PYTHON_BIN"
-lidar_pipeline_hook preflight
 if [[ "$TRAIN_BACKEND" == nerfstudio ]]; then
   if [[ "$phase" == all || "$phase" == train-block ]]; then
     "$PYTHON_BIN" "$repo_root/tools/libs/python/nerfstudio_runtime.py"
@@ -56,7 +55,6 @@ elif [[ "$phase" != merge ]]; then
 fi
 
 if [[ "$validate_only" == true ]]; then
-  lidar_pipeline_hook preflight
   for prefix in SFM_MASKS TRAIN_MASKS; do
     [[ "${!prefix}" == on ]] || continue
     dir_key="${prefix}_DIR"
@@ -149,23 +147,19 @@ georef_input() {
     echo "$sfm_model"
   fi
 }
-# Renseigne sparse (entrée du découpage) et lidar_input (entrée du recalage LiDAR).
+# Renseigne sparse (entrée du découpage).
 select_sparse() {
   sparse="$(georef_input)"
   if [[ "$SFM_FILTER_DENSITY" == true ]]; then
     sparse="$OUTPUT_DIR/sparse_clean"
   fi
-  lidar_input="$sparse"
-  if [[ "$LIDAR_COLMAP_ALIGN" == true ]]; then
-    sparse="$OUTPUT_DIR/colmap_lidar"
-  fi
 }
 select_sparse
 
 check_filtered_sparse() {
-  [[ -f "$lidar_input/.density_done" && -s "$lidar_input/density_report.json" ]] ||
+  [[ -f "$sparse/.density_done" && -s "$sparse/density_report.json" ]] ||
     die "Filtrage sparse incomplet : relancer --phase prepare."
-  "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$lidar_input"
+  "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$sparse"
 }
 
 merge_model_splats() {
@@ -243,18 +237,11 @@ prepare() {
   if [[ -n "${BBOX:-}" ]] && ! georef_applied; then
     die "BBOX exige un géoréférencement réussi ; vérifier les positions des images."
   fi
-  georef_lidar_env
   if [[ "$SFM_FILTER_DENSITY" == true ]]; then
     set_stage "filtrage de densité du sparse"
     sparse_density_stage "$(georef_input)" "$OUTPUT_DIR/sparse" "$blocks" "$gs_root"
   fi
   select_sparse
-  if [[ "$LIDAR_COLMAP_ALIGN" == true ]]; then
-    [[ ! -s "$blocks/manifest.json" || -f "$OUTPUT_DIR/lidar/colmap_inputs.json" ]] ||
-      die "Activer LiDAR nécessite un nouveau workspace avant découpage."
-    set_stage "recalage et enrichissement COLMAP LiDAR"
-    lidar_pipeline_hook prepare --workspace "$OUTPUT_DIR" --model "$lidar_input" --images "$selected"
-  fi
   "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$OUTPUT_DIR" --partition prepare
   if [[ "$SFM_GROUND_ENRICH" == true ]]; then
     set_stage "enrichissement sol expérimental"
@@ -357,7 +344,6 @@ PY
   if [[ "$SFM_FILTER_DENSITY" == true ]]; then
     check_filtered_sparse
   fi
-  lidar_pipeline_hook check --workspace "$OUTPUT_DIR" --model "$lidar_input" --images "$selected"
 fi
 [[ "$phase" != prepare ]] || exit 0
 
@@ -377,7 +363,7 @@ if [[ "$phase" == all || "$phase" == train-block ]]; then
           --spirula-bin "$SPIRULA_BIN" --python-bin "$PYTHON_BIN"
           --export-filter-mode "$POSTPROCESS_FILTER_MODE" --name "$id.splat")
     if [[ "$TRAIN_BACKEND" == spirula && "$SFM_FILTER_DENSITY" == true &&
-          "$SPLIT_NUM_BLOCKS" == 1 && "$LIDAR_COLMAP_ALIGN" != true ]]; then
+          "$SPLIT_NUM_BLOCKS" == 1 ]]; then
       args+=(--export-points "$OUTPUT_DIR/sparse_clean/points3D.bin")
     fi
     [[ "$redo" != true ]] || args+=(--clean)

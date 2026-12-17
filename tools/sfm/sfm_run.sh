@@ -33,7 +33,7 @@ SFM_MASKS="${SFM_MASKS:-off}"
 sparse="$sfm/sparse/0"
 
 case "$COLMAP_METHOD" in
-  spirula|colmap|nerfstudio|hloc|orientations) ;;
+  spirula|colmap|nerfstudio|hloc) ;;
   *) die "COLMAP_METHOD inconnu : $COLMAP_METHOD" ;;
 esac
 

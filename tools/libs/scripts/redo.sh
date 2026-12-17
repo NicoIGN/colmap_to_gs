@@ -23,7 +23,7 @@ redo_clean_prepare_outputs() {
   local output_dir="$1" export_name="$2" stem
   stem="${export_name%.splat}"
   rm -rf -- "$output_dir/sfm" "$output_dir/georef" "$output_dir/sparse_filtered" "$output_dir/sparse_clean" \
-    "$output_dir/sparse_rejected" "$output_dir/sparse_ground" "$output_dir/colmap_lidar" \
+    "$output_dir/sparse_rejected" "$output_dir/sparse_ground" \
     "$output_dir/blocks" "$output_dir/gs" "$output_dir/gs-nerfstudio" "$output_dir/models" \
     "$output_dir/$stem.panoramax"
   rm -f -- "$output_dir/colmap_dataset.json" "$output_dir/.prepare_done" "$output_dir/.colmap_done" \

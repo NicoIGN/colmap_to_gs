@@ -19,7 +19,7 @@ import sys
 EXTENSIONS = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp", ".bmp"}
 NO_SPLIT = 3
 DOWNSTREAM = ("georef", "sparse", "sparse_filtered", "sparse_clean", "sparse_rejected",
-              "colmap_lidar", "lidar", "blocks", "gs", "gs-nerfstudio", ".prepare_done")
+              "blocks", "gs", "gs-nerfstudio", ".prepare_done")
 
 
 def model_dirs(sparse):

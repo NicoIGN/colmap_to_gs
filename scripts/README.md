@@ -40,8 +40,7 @@ SfM            sfm_run.sh
                │    ├─ spirula.sh      → spirula/sfm_spirula.sh
                │    ├─ colmap.sh       → colmap/reconstruct.py
                │    ├─ nerfstudio.sh   → colmap/reconstruct.py (nerfstudio)
-               │    ├─ hloc.sh         → colmap/hloc_reconstruct.py
-               │    └─ orientations.sh → colmap/orientations_to_colmap.py (importe des orientations existantes)
+               │    └─ hloc.sh         → colmap/hloc_reconstruct.py
                │
                ▼
 Découpage      colmap_split_blocks.py

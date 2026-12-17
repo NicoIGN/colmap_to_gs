@@ -3,29 +3,25 @@
 [Retour à la documentation générale](../../../doc/guide_utilisateur.md)
 
 **Objectif.** Convertir des poses caméra IGNF (fichiers XML `.CON`) et un
-nuage LiDAR coloré `.LAS`/`.LAZ` vers les deux entrées de la méthode
-`COLMAP_METHOD=orientations` de [images → COLMAP](../../sfm/README.md) :
-`orientations.json` (poses caméra OpenCV monde → caméra et calibrations) et
-`points.ply`. Aucune estimation photogrammétrique n'est effectuée.
+nuage LiDAR coloré `.LAS`/`.LAZ` vers `orientations.json` (poses caméra OpenCV
+monde → caméra et calibrations) et `points.ply`. Aucune estimation
+photogrammétrique n'est effectuée. Ces fichiers ne sont plus consommés par le
+pipeline principal (méthode `orientations` retirée) ; `orientations_to_colmap.py`
+les convertit en modèle COLMAP.
 
 ```bash
 python tools/legacy/con_laz_to_orientations/con_laz_to_orientations.py \
   --images /chemin/images --laz /chemin/lidar.laz --output-dir /chemin/ori \
   --stride 10 --crs EPSG:2154
+
+python tools/legacy/con_laz_to_orientations/orientations_to_colmap.py \
+  --orientations /chemin/ori/orientations.json --points /chemin/ori/points.ply \
+  --images /chemin/images --output /chemin/ori/sparse
 ```
 
-La commande affiche les deux lignes à copier dans la configuration :
-
-```bash
-COLMAP_METHOD=orientations
-SFM_IMAGES_DIR="/chemin/images"
-ORIENTATIONS_JSON="/chemin/ori/orientations.json"
-LIDAR_PLY="/chemin/ori/points.ply"
-SFM_MASKS=off
-```
-
-Puis lancer `bash tools/sfm/run_standard_images.sh CONFIG` pour le modèle COLMAP
-seul, ou `bash scripts/launch_images_to_3dgs.sh CONFIG` pour le pipeline complet.
+Outils annexes : `las_to_ply.py` (LAS/LAZ coloré → PLY, `--stride`, `--origin`,
+`--bbox`) et `transforms_to_orientations.py` (`transforms.json` Nerfstudio →
+`orientations.json`).
 
 ## Entrées
 
@@ -67,10 +63,9 @@ Refus explicites, car non représentables en `PINHOLE` :
 ## Sorties
 
 - `orientations.json` : format version 1 décrit dans
-  [images → COLMAP](../../sfm/README.md#orientations-et-lidar) ;
+  `orientations_to_colmap.py` ;
   `reference.origin` et `reference.crs` permettent de revenir aux coordonnées
-  source (`source = local + origin`). Ce champ est recopié dans
-  `sfm/sparse/0/orientation_reference.json`.
+  source (`source = local + origin`).
 - `points.ply` : `x,y,z` locaux (double) et couleurs 8 bits.
 
 Les sorties existantes ne sont pas écrasées.

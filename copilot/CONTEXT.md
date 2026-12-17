@@ -27,7 +27,7 @@ Pour commencer :
 ## Structure du dépôt
 - `scripts/` : points d'entrée (`launch_images_to_3dgs.sh`, `launch_videos_to_3dgs.sh`, `launch_panoramax_to_3dgs.sh`), paramètres dans `scripts/helper.sh`, scripts locaux dans `scripts/local/`.
 - `tools/` : code métier par domaine (sfm, georef, grid, panoramax, export, viewer, libs). `tools/legacy/` (lidar, con_laz_to_orientations) est du code gelé : ne plus lancer ni écrire de tests dessus ; `tests/legacy/` n'est exécuté que par `tests/run_all.sh --phase legacy`.
-- `config/defaults/` : défauts par domaine (`*.default.sh`) ; `config/` : configurations utilisateur. Les défauts des outils legacy sont dans `tools/legacy/<outil>/default.sh` (ex. `LIDAR_*` : `tools/legacy/lidar/default.sh`), chargés après `config/defaults/` (`load_pipeline_defaults`, `monparam.py`).
+- `config/defaults/` : défauts par domaine (`*.default.sh`) ; `config/` : configurations utilisateur. L'intégration LiDAR et la méthode `COLMAP_METHOD=orientations` ont été retirées des pipelines et de `tools/libs` : aucune référence LiDAR dans `tools/libs` ni dans les tests hors `tests/legacy` ; `tools/legacy/lidar/default.sh` documente les défauts legacy mais n'est plus chargé.
 - `tests/` : miroir de `tools/` (voir `tests/README.md`).
 - Ajouter une clé de configuration : défaut dans `config/defaults/`, validation dans `tools/libs/common.sh` ou `tools/libs/scripts/pipeline_config.sh`, documentation dans `doc/guide_utilisateur.md`.
 
@@ -51,7 +51,7 @@ Il ne contient pas `pyogrio` (requis par `tools/vector/requirements.txt` et `tes
 Paquets utilisés par les tests et le pipeline :
 - Tests images/Spirula : `pillow numpy opencv-python-headless tqdm scipy plyfile`
 - Lidar / panoramax : `pyproj laspy lazrs` (`tools/legacy/lidar/requirements.txt`, `tools/panoramax/requirements.txt`)
-- Tests `tests/legacy/lidar/*` (hors suite par défaut) et `test_lidar_colmap_is_partition_source_and_cleanup_is_after_merge` (`tests/libs/test_pipeline.py`) : `laspy` et `lazrs` sont requis (absents du venv gsplat) ; sans eux, échec `No module named 'laspy'`, ce n'est pas un bug du code : `pip install laspy lazrs`.
+- Tests `tests/legacy/lidar/*` et `tests/legacy/con_laz_to_orientations/*` (hors suite par défaut) : `laspy` et `lazrs` sont requis (absents du venv gsplat) ; sans eux, échec `No module named 'laspy'`, ce n'est pas un bug du code : `pip install laspy lazrs`.
 - HLOC / COLMAP : `pycolmap>=4.2` (`tools/legacy/lidar/requirements-colmap.txt`)
 
 Sans `numpy`, `scipy`, `plyfile`, `cv2`, `PIL`, `tqdm`, `pyproj` : les suites et scripts échouent avec `ModuleNotFoundError`, ce ne sont pas des bugs du code. Vérifier d'abord : `python -c "import numpy, scipy, plyfile, tqdm, cv2, PIL"`.
@@ -101,7 +101,7 @@ Sans `numpy`, `scipy`, `plyfile`, `cv2`, `PIL`, `tqdm`, `pyproj` : les suites et
 - Commits : exclure les `.pyc` (suivis dans le dépôt, modifiés à chaque lancement de tests ; ne restaurer que les fichiers de ses propres tests). Ajouter les fichiers par chemin explicite (`git add <fichiers>`), jamais `git add -A` ni `git add .`.
 - `SFM_FILTER_DENSITY` est basé sur les tracks ; combinaison avec MVS non testée.
 - Le `density_report.json` contient `bbox_clean.min/max` des points conservés dans leur repère sparse ; le nettoyage de fin archive ce rapport.
-- Pour l'export Spirula à un bloc avec filtrage de densité, passer explicitement `sparse_clean/points3D.bin` à la BBOX ; en images avec recalage LiDAR, conserver les points du bloc dans le repère recalé.
+- Pour l'export Spirula à un bloc avec filtrage de densité, passer explicitement `sparse_clean/points3D.bin` à la BBOX.
 - `colmap_split_blocks.py` ignore ou refuse les points sans track.
 - `resume.py` valide le sparse et doit être appelé après chaque modification de `sparse/0`.
 

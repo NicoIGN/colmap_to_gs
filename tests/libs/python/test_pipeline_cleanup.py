@@ -45,8 +45,8 @@ class PipelineCleanupTest(unittest.TestCase):
         (workspace / "logs/pipeline.out").write_text("completed")
         (workspace / "panoramax").mkdir()
         (workspace / "panoramax/input.jpg").write_bytes(b"download")
-        (workspace / "lidar").mkdir()
-        (workspace / "lidar/lidar.laz").write_bytes(b"shared cache")
+        (workspace / "cache").mkdir()
+        (workspace / "cache/shared.bin").write_bytes(b"shared cache")
         cleanup(workspace, final, environ={"SFM_IMAGES_DIR": str(source), "TRAIN_MASKS_DIR": str(shared)})
         self.assertTrue(final.is_file())
         self.assertTrue(final.with_suffix(".metadata.json").is_file())
@@ -60,7 +60,7 @@ class PipelineCleanupTest(unittest.TestCase):
         self.assertEqual((source / "input.jpg").read_bytes(), b"image")
         self.assertEqual((shared / "mask.png").read_bytes(), b"mask")
         self.assertTrue((workspace / "panoramax/input.jpg").is_file())
-        self.assertTrue((workspace / "lidar/lidar.laz").is_file())
+        self.assertTrue((workspace / "cache/shared.bin").is_file())
 
     def test_shared_inputs_inside_an_artifact_directory_are_preserved(self):
         _, workspace, final = self.fixture()

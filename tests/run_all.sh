@@ -29,7 +29,7 @@ search_dir="$tests_dir"
 [[ -z "$phase" ]] || search_dir="$tests_dir/$phase"
 [[ -d "$search_dir" ]] || { echo "[ERREUR] Phase introuvable : $phase" >&2; exit 2; }
 
-# tests/legacy (LiDAR, CON/LAZ) n'est exécuté que sur demande explicite : --phase legacy
+# tests/legacy (outils legacy) n'est exécuté que sur demande explicite : --phase legacy
 exclude_legacy=(-not -path "$tests_dir/legacy/*")
 [[ "$phase" != legacy* ]] || exclude_legacy=()
 mapfile -t files < <(find "$search_dir" -name 'test_*.py' -not -path '*/__pycache__/*' "${exclude_legacy[@]}" | sort)

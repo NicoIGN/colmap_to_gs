@@ -172,7 +172,7 @@ Définition et valeurs par défaut des paramètres : `bash scripts/helper.sh <PA
 - `PANORAMAX_REPLACE_REQUEST` : `true` archive une requête différente puis retélécharge ; `false` arrête le lancement.
 
 **SfM**
-- `COLMAP_METHOD` : producteur du modèle (`spirula`, `colmap`, `hloc`, `nerfstudio`, `orientations`).
+- `COLMAP_METHOD` : producteur du modèle (`spirula`, `colmap`, `hloc`, `nerfstudio`).
 - `SFM_MAX_IMAGE_SIZE` : résolution maximale des images pour le SfM (`4096` par défaut). La réduire diminue fortement la mémoire GPU.
 - `SFM_ALIKED_MAX_FEATURES` : nombre maximal de points par image (`8192` par défaut).
 - `SFM_SP_QUALITY` : préréglage Spirula, de `low` à `extreme` (`high` par défaut).
@@ -225,7 +225,7 @@ Définition et valeurs par défaut des paramètres : `bash scripts/helper.sh <PA
 - `PIPELINE_CLEANUP_ON_SUCCESS` : `true` supprime les intermédiaires connus après export
   réussi (`false` par défaut) : SfM, blocs, checkpoints, copies d'images et masques générés.
   Les résultats finaux et leurs références, les logs et rapports, les entrées originales,
-  les téléchargements Panoramax/LiDAR et les ressources partagées (notamment `*_MASKS_DIR`)
+  les téléchargements Panoramax et les ressources partagées (notamment `*_MASKS_DIR`)
   sont conservés. Les liens symboliques ne sont jamais suivis lors d'une suppression.
   Les logs des intermédiaires sont archivés sous `logs/artifacts*`. En grille, le nettoyage
   intervient après la découpe réussie de chaque dalle ; les dalles en échec restent reprenables.
@@ -233,8 +233,7 @@ Définition et valeurs par défaut des paramètres : `bash scripts/helper.sh <PA
   la fusion : utiliser cette option seulement si les résultats finaux suffisent.
 - `POSTPROCESS_FILTER_MODE` : `diagnostic` (exporte les candidats rejetés sans les retirer), `apply` (les retire, défaut) ou `off`.
   Si `SFM_FILTER_DENSITY=true` et qu'il n'y a qu'un bloc, l'export Spirula utilise
-  directement les points de `sparse_clean` pour la BBOX (sauf recalage LiDAR images,
-  où le bloc est dans un autre repère). Une BBOX ne garantit pas la proximité de
+  directement les points de `sparse_clean` pour la BBOX. Une BBOX ne garantit pas la proximité de
   chaque splat avec un point sparse.
   `sparse_clean/density_report.json` indique les bornes XYZ des points conservés
   dans `bbox_clean`. Après nettoyage, ce rapport est archivé dans `logs/artifacts/`.
@@ -262,7 +261,7 @@ Définition et valeurs par défaut des paramètres : `bash scripts/helper.sh <PA
   [guide de lancement](lancement_bash_slurm.md).
 - **Préparation des données et sparse COLMAP** :
   [tools/prepare](../tools/prepare/README.md).
-- **Choix du producteur COLMAP et conversion orientations/LiDAR** :
+- **Choix du producteur COLMAP** :
   [tools/sfm](../tools/sfm/README.md).
 - **Conversion des poses caméra IGNF `.CON` et du LiDAR `.LAZ`** :
   [tools/legacy/con_laz_to_orientations](../tools/legacy/con_laz_to_orientations/README.md).

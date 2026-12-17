@@ -109,8 +109,6 @@ load_config() {
   [[ "$OUTPUT_DIR/" != "$SFM_IMAGES_DIR/"* ]] ||
     die "OUTPUT_DIR doit être distinct et extérieur au dossier d'images."
   export SFM_IMAGES_DIR OUTPUT_DIR
-  source "$repo_root/tools/libs/scripts/pipeline_lidar.sh"
-  load_lidar_config || exit 1
 
   reject_legacy_config || exit 1
   validate_bbox_config
@@ -148,7 +146,7 @@ load_config() {
   if ! [[ "$SFM_DENSITY_MIN_VIEWS" =~ ^[1-9][0-9]*$ ]]; then
     config_error "SFM_DENSITY_MIN_VIEWS='$SFM_DENSITY_MIN_VIEWS' doit être un entier >= 1."
   fi
-  config_choice COLMAP_METHOD "$COLMAP_METHOD" 'spirula|colmap|nerfstudio|orientations|hloc'
+  config_choice COLMAP_METHOD "$COLMAP_METHOD" 'spirula|colmap|nerfstudio|hloc'
   if [[ "${SFM_MVS_DENSIFY:-false}" == true ]] &&
      [[ "$(printf '%s' "${SFM_CAMERA_MODEL:-}" | tr '[:upper:]' '[:lower:]')" == equirectangular ]]; then
     config_error "SFM_MVS_DENSIFY=true est incompatible avec SFM_CAMERA_MODEL=equirectangular (panoramas 360°) : COLMAP ne dé-distord pas ce modèle."
@@ -165,20 +163,12 @@ load_config() {
       config_error "SFM_MVS_DENSIFY=true n'est pas compatible avec la projection 360."
     [[ -z "$GEOREF_GPX_FILE" ]] ||
       config_error "GEOREF_GPX_FILE n'est pas encore compatible avec la projection 360 ; les GPS EXIF sont utilisés."
-    [[ "${LIDAR_COLMAP_ALIGN:-false}" != true && "${LIDAR_CLEAN:-false}" != true ]] ||
-      config_error "Le traitement LiDAR n'est pas encore compatible avec la projection 360."
   fi
   config_choice SFM_COLMAP_USE_GPU "$SFM_COLMAP_USE_GPU" 'true|false'
   config_choice SFM_COLMAP_MATCHING "$SFM_COLMAP_MATCHING" 'exhaustive|sequential'
   config_choice TRAIN_BACKEND "$TRAIN_BACKEND" 'spirula|nerfstudio'
   if [[ "$TRAIN_BACKEND" == nerfstudio ]]; then
     config_positive_integer TRAIN_NS_DOWNSCALE_FACTOR "$TRAIN_NS_DOWNSCALE_FACTOR"
-  fi
-  if [[ "$COLMAP_METHOD" == orientations ]]; then
-    for name in ORIENTATIONS_JSON LIDAR_PLY; do
-      [[ "${!name}" == /* && -s "${!name}" ]] ||
-        config_error "$name doit être un fichier existant avec un chemin absolu."
-    done
   fi
   if [[ "$COLMAP_METHOD" == nerfstudio && ( "$SFM_MASKS" == on || -n "$IMAGE_MASK" ) ]]; then
     config_error "ns-process-data ne transmet pas les masques SfM ; utiliser COLMAP_METHOD=colmap ou spirula, ou désactiver SFM_MASKS et IMAGE_MASK."
@@ -193,9 +183,6 @@ load_config() {
     config_choice HLOC_CAMERA_MODEL "$HLOC_CAMERA_MODEL" 'OPENCV|SIMPLE_RADIAL|RADIAL|PINHOLE|SIMPLE_PINHOLE|FULL_OPENCV|EQUIRECTANGULAR'
     config_choice SFM_CAMERA_MODE "$SFM_CAMERA_MODE" 'folder|single|image'
     config_choice SFM_CAMERA_SPLIT "$SFM_CAMERA_SPLIT" 'false'
-  fi
-  if [[ "$COLMAP_METHOD" == orientations && ( "$SFM_MASKS" == on || -n "$IMAGE_MASK" ) ]]; then
-    config_error "La conversion d'orientations ne calcule pas de SfM : définir SFM_MASKS=off et retirer IMAGE_MASK."
   fi
   if [[ "$TRAIN_BACKEND" == nerfstudio && "$TRAIN_MASKS" == on && "$TRAIN_MASKS_BACKEND" != segmentation ]]; then
     config_error "Nerfstudio : utiliser TRAIN_MASKS_BACKEND=segmentation avec Mask2Former ou SegFormer."

@@ -11,13 +11,13 @@ import uuid
 
 ARTIFACTS = (
     "sfm", "blocks", "gs", "gs-nerfstudio", "models", "georef",
-    "sparse", "sparse_clean", "sparse_rejected", "sparse_ground", "colmap_lidar", "feature_masks", "train_masks",
+    "sparse", "sparse_clean", "sparse_rejected", "sparse_ground", "feature_masks", "train_masks",
     "images", "panoramas",
     "inputs.json", "projection.json", "colmap_dataset.json",
     ".prepare_done", ".colmap_done", ".models_done", ".frames_done", ".georef_mode",
 )
 GENERATED_PATH_KEYS = {
-    "OUTPUT_DIR", "GRID_OUTPUT_DIR", "LIDAR_WORKSPACE", "SFM_DIR", "GS_ROOT",
+    "OUTPUT_DIR", "GRID_OUTPUT_DIR", "SFM_DIR", "GS_ROOT",
     "BLOCKS_DIR", "SPARSE_DIR", "RAW_SPARSE_DIR", "IMAGES_DIR", "MASKS_DIR",
     "PIPELINE_REPORT_WORKSPACE",
 }
@@ -29,7 +29,7 @@ def input_paths(environ):
         if key in GENERATED_PATH_KEYS or not value:
             continue
         if key.endswith(("_DIR", "_FILE", "_PATH", "_ROOT", "_JSON", "_MODEL", "_POSITIONS", "_BIN")) \
-                or key in {"VIDEO", "IMAGE_MASK", "GEOREF_GPX_FILE", "LIDAR_PLY", "LIDAR_COLMAP_GEOREF", "LIDAR_CLEAN_GEOREF"}:
+                or key in {"VIDEO", "IMAGE_MASK", "GEOREF_GPX_FILE"}:
             path = Path(value).expanduser()
             if path.exists() or path.is_symlink():
                 paths.extend((path.absolute(), path.resolve()))

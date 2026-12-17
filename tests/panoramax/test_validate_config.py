@@ -314,8 +314,7 @@ SFM_SP_PAIR_MAX_DISTANCE=30
                   "PIPELINE_RESUME", "PIPELINE_CLEANUP_ON_SUCCESS", "REMOVE_LOCKS", "COLMAP_METHOD", "SFM_MVS_DENSIFY", "TRAIN_BACKEND",
                   "KMP_DUPLICATE_LIB_OK", "BBOX_MARGIN", "IMAGE_MASK", "SFM_MASKS_EDGE_VALUE", "TRAIN_MASKS_EDGE_VALUE"}
         prefixes = ("PANORAMAX_", "SFM_", "TRAIN_", "SPLIT_", "MASKS_", "HLOC_", "GEOREF_",
-                    "MERGE_", "POSTPROCESS_", "EXPORT_", "SLURM_", "NS_", "LIDAR_",
-                    "ORIENTATIONS_", "MVS_", "GRID_")
+                    "MERGE_", "POSTPROCESS_", "EXPORT_", "SLURM_", "NS_", "GRID_")
         for name in names:
             self.assertTrue(name in shared or name.startswith(prefixes), name)
 

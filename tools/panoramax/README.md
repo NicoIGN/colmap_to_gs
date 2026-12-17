@@ -167,7 +167,7 @@ complètes, seul le plan horizontal est ancré : l'altitude locale est arbitrair
 et la verticale suppose les panoramas redressés. Contrôler les résidus dans
 `georef_stats.json` et vérifier visuellement ; les altitudes GPS brutes ne sont
 pas corrigées du géoïde. Les masques générés sont appliqués aux vues projetées.
-MVS et LiDAR ne sont pas disponibles dans ce mode. Les changements d'images ou de réglages exigent un nouveau workspace.
+MVS n'est pas disponible dans ce mode. Les changements d'images ou de réglages exigent un nouveau workspace.
 
 ### Corrections photométriques Spirula
 
