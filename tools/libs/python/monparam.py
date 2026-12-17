@@ -230,7 +230,10 @@ def show_unknown(params, name):
     upper = name.upper()
     contains = [k for k in params if upper in k]
     matches = difflib.get_close_matches(upper, params.keys(), n=5, cutoff=0.6)
-    suggestions = (contains + [k for k in matches if k not in contains])[:5]
+    if len(upper) >= 4 and contains:
+        suggestions = contains
+    else:
+        suggestions = (contains + [k for k in matches if k not in contains])[:5]
     if suggestions:
         print("Paramètres les plus proches :")
         for key in suggestions:

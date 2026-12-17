@@ -60,6 +60,14 @@ class HelperTest(unittest.TestCase):
         self.assertTrue(suggested)
         self.assertTrue(all("MVS" in key for key in suggested), suggested)
 
+    def test_unknown_param_with_four_chars_lists_every_substring_match(self):
+        result = subprocess.run(
+            ["bash", str(HELPER), "CAMERA_"], text=True, capture_output=True,
+        )
+        suggested = [line.split()[0] for line in result.stdout.splitlines() if line.startswith("  ")]
+        self.assertGreater(len(suggested), 5)
+        self.assertTrue(all("CAMERA_" in key for key in suggested), suggested)
+
 
 class ConditionAndInlineCommentTest(unittest.TestCase):
     def test_condition_is_separated_from_explanation(self):
