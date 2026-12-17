@@ -9,6 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULTS_DIR = ROOT / "config" / "defaults"
+LEGACY_DIR = ROOT / "tools" / "legacy"
 PIPELINE_OVERRIDES = {
     "panoramax": ROOT / "tools" / "panoramax" / "config.default.sh",
     "images_orchestrator": ROOT / "tools" / "libs" / "config.default.sh",
@@ -113,7 +114,8 @@ def load_params(path):
 
 def load_all():
     base = {}
-    for path in sorted(DEFAULTS_DIR.glob("*.default.sh")):
+    default_files = sorted(DEFAULTS_DIR.glob("*.default.sh")) + sorted(LEGACY_DIR.glob("*/default.sh"))
+    for path in default_files:
         base.update(load_params(path))
     merged = {key: Param(key, param.default, param.comment, param.optional) for key, param in base.items()}
     for source, path in PIPELINE_OVERRIDES.items():

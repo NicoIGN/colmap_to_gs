@@ -21,7 +21,8 @@ normalize_crs() {
 load_pipeline_defaults() {
   local repo_root="$1" pipeline="$2" file name i
   local -a files=() names=() flags=() values=()
-  for file in "$repo_root"/config/defaults/*.default.sh "$repo_root/tools/$pipeline/config.default.sh"; do
+  for file in "$repo_root"/config/defaults/*.default.sh "$repo_root"/tools/legacy/*/default.sh \
+              "$repo_root/tools/$pipeline/config.default.sh"; do
     [[ -f "$file" ]] && files+=("$file")
   done
   for file in ${files[@]+"${files[@]}"}; do

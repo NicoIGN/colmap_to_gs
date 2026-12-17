@@ -27,7 +27,7 @@ Pour commencer :
 ## Structure du dépôt
 - `scripts/` : points d'entrée (`launch_images_to_3dgs.sh`, `launch_videos_to_3dgs.sh`, `launch_panoramax_to_3dgs.sh`), paramètres dans `scripts/helper.sh`, scripts locaux dans `scripts/local/`.
 - `tools/` : code métier par domaine (sfm, georef, grid, panoramax, export, viewer, libs). `tools/legacy/` (lidar, con_laz_to_orientations) est du code gelé : ne plus lancer ni écrire de tests dessus ; `tests/legacy/` n'est exécuté que par `tests/run_all.sh --phase legacy`.
-- `config/defaults/` : défauts par domaine (`*.default.sh`) ; `config/` : configurations utilisateur.
+- `config/defaults/` : défauts par domaine (`*.default.sh`) ; `config/` : configurations utilisateur. Les défauts des outils legacy sont dans `tools/legacy/<outil>/default.sh` (ex. `LIDAR_*` : `tools/legacy/lidar/default.sh`), chargés après `config/defaults/` (`load_pipeline_defaults`, `monparam.py`).
 - `tests/` : miroir de `tools/` (voir `tests/README.md`).
 - Ajouter une clé de configuration : défaut dans `config/defaults/`, validation dans `tools/libs/common.sh` ou `tools/libs/scripts/pipeline_config.sh`, documentation dans `doc/guide_utilisateur.md`.
 
