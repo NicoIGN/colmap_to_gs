@@ -128,6 +128,10 @@ trap 'status=$?; echo "[ERREUR] Étape $stage, code $status, ligne $LINENO" >&2;
 if [[ -z "${SLURM_JOB_ID:-}" ]]; then
   exec > >(tee -a "$OUTPUT_DIR/logs/${phase}-${block:-all}.log") 2>&1
 fi
+# Spirula enregistre les poids par HOME, et celui des nœuds Slurm diffère du login : enregistrer au démarrage du job.
+if [[ -n "${SLURM_JOB_ID:-}" && "${TRAIN_SP_GEOMETRY:-false}" == true ]]; then
+  SPIRULA_BIN="$SPIRULA_BIN" bash "$repo_root/install/spirula/install_weights.sh"
+fi
 export PYTHONUNBUFFERED=1
 export EXPORT_FILTER_MODE
 sfm="$OUTPUT_DIR/sfm"

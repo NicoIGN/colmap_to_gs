@@ -71,19 +71,26 @@ fi
 models_dir="${SPIRULA_MODELS_DIR:-${SPIRULA_REPO_DIR:-$(dirname "$project_root")/spirula-studio}/models}"
 mkdir -p "$models_dir"
 
+registered="$("$spirula_bin" weights list 2>/dev/null || true)"
 for id in "${all_ids[@]}"; do
+  # Déjà enregistré pour ce HOME (relances et jobs Slurm en parallèle) : rien à faire.
+  if grep -E "^[[:space:]]*$id[[:space:]]" <<<"$registered" | grep -qv "non choisi" 2>/dev/null; then
+    echo "[poids] $id : déjà enregistré."
+    continue
+  fi
   file=""
   for found in "$models_dir/$id".*; do [[ -e "$found" && "$found" != *.part ]] && file="$found"; done
   if [[ -z "$file" ]]; then
     read -r extension url sha <<< "$(weights_spec "$id")"
     file="$models_dir/$id.$extension"
+    part="$file.part.$$"
     echo "[poids] Téléchargement de $id : $url"
-    curl -fL --retry 3 --retry-delay 2 -o "$file.part" "$url" ||
-      { rm -f -- "$file.part"; echo "[ERREUR] Téléchargement de $id échoué." >&2; exit 1; }
-    if [[ "$(sha256_of "$file.part")" != "$sha" ]]; then
-      rm -f -- "$file.part"; echo "[ERREUR] $id : SHA-256 inattendu, fichier supprimé." >&2; exit 1
+    curl -fL --retry 3 --retry-delay 2 -o "$part" "$url" ||
+      { rm -f -- "$part"; echo "[ERREUR] Téléchargement de $id échoué." >&2; exit 1; }
+    if [[ "$(sha256_of "$part")" != "$sha" ]]; then
+      rm -f -- "$part"; echo "[ERREUR] $id : SHA-256 inattendu, fichier supprimé." >&2; exit 1
     fi
-    mv -- "$file.part" "$file"
+    mv -- "$part" "$file"
   fi
   [[ -s "$file" ]] || { echo "[ERREUR] Fichier de poids absent ou vide : $file" >&2; exit 1; }
   echo "[poids] Enregistrement de $id : $file"
