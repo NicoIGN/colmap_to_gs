@@ -172,7 +172,7 @@ TRAIN_MASKS_IGNORE_LABELS=""
 
 Il faut un Spirula compilé avec `SS_BUILD_SAM=ON` (backend Vulkan) et un checkpoint **SAM 3 GGML**, pas les poids Transformers de l'installateur.
 
-Lire les conditions de la licence SAM 3 Meta avant de l'accepter. Pour un lancement non interactif, après acceptation explicite par l'utilisateur, définir `MASKS_ACCEPT_LICENSE="true"` dans la configuration : chaque appel natif reçoit `--accept-license sam3=yes`, aussi bien pour le SfM que pour le 3DGS. Cette option vaut `false` par défaut. Pour le générateur autonome, l'équivalent est `--accept-spirula-license`.
+Lire les conditions de la licence SAM 3 Meta avant de l'accepter. Pour un lancement non interactif, après acceptation explicite par l'utilisateur, définir `MASKS_ACCEPT_LICENSE="true"` dans la configuration : chaque appel natif reçoit `--accept-license sam3=yes`, aussi bien pour le SfM que pour le 3DGS. Cette option vaut `false` par défaut. Les versions récentes de Spirula n'ont plus `--accept-license` : l'option n'est alors pas transmise (détecté via `sam track --help`). Pour le générateur autonome, l'équivalent est `--accept-spirula-license`.
 
 On peut aussi accepter sur un terminal avec `"$SPIRULA_BIN" sam devices --accept-license sam3`, avec le même compte et le même `HOME` que les jobs. Les messages et erreurs de Spirula sont transmis aux journaux, même sans `--verbose`.
 

@@ -128,6 +128,16 @@ def resolve_spirula_device(binary, requested):
     return requested
 
 
+def spirula_accepts_license(binary):
+    """Les versions récentes de Spirula n'ont plus --accept-license : ne le transmettre que s'il est documenté."""
+    try:
+        result = subprocess.run([binary, "sam", "track", "--help"], capture_output=True,
+                                text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return "--accept-license" in result.stdout + "\n" + result.stderr
+
+
 def parse_labels(text):
     labels = []
     for item in text.split(","):
@@ -265,6 +275,7 @@ class SpirulaSegmenter:
             raise ValueError(f"Spirula introuvable : {args.spirula_bin}")
         self.binary = str(Path(binary).resolve())
         self.device = resolve_spirula_device(self.binary, args.spirula_device)
+        self.forward_license = bool(args.accept_spirula_license) and spirula_accepts_license(self.binary)
         stat = Path(self.binary).stat()
         self.settings = {"backend": "spirula", "binary": self.binary,
                          "binary_fingerprint": f"{stat.st_size}:{stat.st_mtime_ns}",
@@ -286,7 +297,7 @@ class SpirulaSegmenter:
              "--device", self.device]
         if getattr(self.args, "feature_labels", ""):
             command += ["--feature-text", "; ".join(parse_labels(self.args.feature_labels))]
-        if self.args.accept_spirula_license:
+        if self.forward_license:
             command += ["--accept-license", "sam3=yes"]
         return command
 
@@ -319,8 +330,10 @@ class SpirulaSegmenter:
                 progress(start + local, len(names), self.args, "Préparation des images")
             shards.append((start, masks, self.command(frames, masks)))
             shard_names.append(local_names)
-        if self.args.accept_spirula_license:
+        if self.forward_license:
             print("[masques] Acceptation explicite de la licence SAM 3 transmise à Spirula.", flush=True)
+        elif self.args.accept_spirula_license:
+            print("[masques] Ce Spirula ne propose plus --accept-license : option non transmise.", flush=True)
         print(f"[masques] Calcul SAM : {len(shards)} processus Spirula en parallèle "
               f"(jobs={self.jobs}).", flush=True)
         progress(0, len(names), self.args, "Calcul SAM")
