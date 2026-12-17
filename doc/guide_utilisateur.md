@@ -231,16 +231,16 @@ Définition et valeurs par défaut des paramètres : `bash scripts/helper.sh <PA
   intervient après la découpe réussie de chaque dalle ; les dalles en échec restent reprenables.
   Après nettoyage, les intermédiaires supprimés ne permettent plus de reprendre ou de refaire
   la fusion : utiliser cette option seulement si les résultats finaux suffisent.
+
+**Export**
+- `EXPORT_MERGE_STRENGTH` : multiplicateur de taille des voxels de fusion (`1.0` par défaut).
+- `EXPORT_SPLAT_NAME` : nom du fichier `.splat` exporté.
 - `EXPORT_FILTER_MODE` : `diagnostic` (exporte les candidats rejetés sans les retirer), `apply` (les retire, défaut) ou `off`.
   Si `SFM_FILTER_DENSITY=true` et qu'il n'y a qu'un bloc, l'export Spirula utilise
   directement les points de `sparse_clean` pour la BBOX. Une BBOX ne garantit pas la proximité de
   chaque splat avec un point sparse.
   `sparse_clean/density_report.json` indique les bornes XYZ des points conservés
   dans `bbox_clean`. Après nettoyage, ce rapport est archivé dans `logs/artifacts/`.
-
-**Export**
-- `EXPORT_MERGE_STRENGTH` : multiplicateur de taille des voxels de fusion (`1.0` par défaut).
-- `EXPORT_SPLAT_NAME` : nom du fichier `.splat` exporté.
 
 **Grid** (`--grid`)
 - Le mode grille découpe une zone géoréférencée en dalles calculées indépendamment (images ou Panoramax), chacune clippée à son emprise. Seule `GRID_BBOX` (dans `GEOREF_CRS`) définit l'emprise ; `BBOX` est interdit.

@@ -83,7 +83,6 @@ load_config() {
     done
   fi
   SFM_PREPARE_IMAGES="${SFM_PREPARE_IMAGES:-false}"
-  HLOC_NUM_NEIGHBORS="${HLOC_NUM_NEIGHBORS:-20}"
   SFM_CAMERA_MODEL="${SFM_CAMERA_MODEL:-opencv}"
   GEOREF_FROM_EXIF="${GEOREF_FROM_EXIF:-true}"
   if [[ -n "${BBOX:-}" && "$GEOREF_FROM_EXIF" != true &&

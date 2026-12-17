@@ -18,7 +18,7 @@ validate_config() {
     [[ "$value" =~ ^[1-9][0-9]*$ ]] && (( value >= 2 )) ||
       config_error "SFM_EQUIRECTANGULAR_VIEW_SIZE doit être >= 2."
     config_choice HLOC_PAIRS "${HLOC_PAIRS:-retrieval}" 'retrieval|exhaustive'
-    config_positive_integer HLOC_NUM_NEIGHBORS "${HLOC_NUM_NEIGHBORS:-20}"
+    config_positive_integer HLOC_NUM_NEIGHBORS "${HLOC_NUM_NEIGHBORS:?}"
   fi
   config_choice TRAIN_BACKEND "$train_backend" 'spirula|nerfstudio'
   [[ -z "${MASKS_IMAGE:-}" || -f "$MASKS_IMAGE" ]] ||
@@ -27,7 +27,7 @@ validate_config() {
     config_positive_integer TRAIN_NS_DOWNSCALE_FACTOR "${TRAIN_NS_DOWNSCALE_FACTOR:-1}"
     case "${TRAIN_MASKS:-off}" in
       on|true|1|yes)
-        [[ "${TRAIN_MASKS_BACKEND:-segmentation}" == segmentation ]] ||
+        [[ "${TRAIN_MASKS_BACKEND:?}" == segmentation ]] ||
           config_error "Nerfstudio : utiliser TRAIN_MASKS_BACKEND=segmentation avec Mask2Former ou SegFormer." ;;
     esac
   fi
@@ -51,7 +51,7 @@ validate_config() {
     config_positive_integer TRAIN_SP_CAP_MAX "${TRAIN_SP_CAP_MAX:-}"
   fi
   config_positive_integer SFM_MAX_IMAGE_SIZE "${SFM_MAX_IMAGE_SIZE:-4096}"
-  config_positive_integer SFM_ALIKED_MAX_FEATURES "${SFM_ALIKED_MAX_FEATURES:-4096}"
+  config_positive_integer SFM_ALIKED_MAX_FEATURES "${SFM_ALIKED_MAX_FEATURES:?}"
   config_choice SFM_CAMERA_MODEL "${SFM_CAMERA_MODEL:-opencv}" \
     'opencv|pinhole|opencv-fisheye|equirectangular'
   if [[ "${SFM_CAMERA_MODEL:-opencv}" == equirectangular && "$train_backend" != spirula && "${SFM_METHOD:-spirula}" != hloc ]]; then

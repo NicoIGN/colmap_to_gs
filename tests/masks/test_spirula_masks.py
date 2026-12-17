@@ -136,7 +136,7 @@ class NativeMasksTest(unittest.TestCase):
         image.save(fixed)
         env = dict(self.env, OUTPUT_DIR=str(self.root), MASKS_IMAGE=str(fixed),
                    NUM_CPUS="1", PYTHON_BIN=sys.executable, SPIRULA_BIN=str(self.binary),
-                   SPIRULA_DEVICE="0")
+                   SPIRULA_DEVICE="0", MASKS_ACCEPT_LICENSE="true", TRAIN_MASKS_DILATE="0.002")
         for prefix in ("SFM_MASKS", "TRAIN_MASKS"):
             env.update({prefix: "on", f"{prefix}_BACKEND": "spirula",
                         f"{prefix}_SPIRULA_MODEL": str(self.model),
@@ -186,7 +186,7 @@ class NativeMasksTest(unittest.TestCase):
             TRAIN_MASKS_BACKEND="spirula", TRAIN_MASKS_SPIRULA_MODEL=str(self.model),
             TRAIN_MASKS_EMPTY_LABELS="sky", TRAIN_MASKS_IGNORE_LABELS="person",
             TRAIN_MASKS_DILATE="0", TRAIN_MASKS_CONFIDENCE="0.5",
-            TRAIN_MASKS_MAX_FRACTION="1", NUM_CPUS="1", PYTHON_BIN=sys.executable,
+            TRAIN_MASKS_MAX_FRACTION="1", NUM_CPUS="1", PYTHON_BIN=sys.executable, MASKS_ACCEPT_LICENSE="true",
             SPIRULA_BIN=str(self.binary), SPIRULA_DEVICE="0",
         )
         result = subprocess.run(

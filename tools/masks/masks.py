@@ -259,7 +259,7 @@ def generate(settings, images, output):
         "--spirula-device", settings["device"] if settings["backend"] == "spirula" else "auto",
         "--device", settings["device"] if settings["backend"] != "spirula" else "auto",
     ]
-    if settings["backend"] == "spirula" and enabled(os.environ.get("MASKS_ACCEPT_LICENSE", "false")):
+    if settings["backend"] == "spirula" and enabled(os.environ["MASKS_ACCEPT_LICENSE"]):
         command.append("--accept-spirula-license")
     if settings.get("image_mask"):
         command.extend(["--image-mask", settings["image_mask"]["path"]])
@@ -625,7 +625,7 @@ def prepare_ternary_train(images, output, selected):
     if portable_settings(recorded) == portable_settings(expected) and report.get("input_digest") == input_digest(images):
         print(f"[masques] Masques ternaires complets réutilisés : {existing}", flush=True)
         return
-    auto_dilate = os.environ.get("TRAIN_MASKS_DILATE", "auto") == "auto"
+    auto_dilate = os.environ["TRAIN_MASKS_DILATE"] == "auto"
     base = {key: value for key, value in selected.items() if key not in ("image_mask", "requested_policy")}
     sources = {}
     base_dir = None

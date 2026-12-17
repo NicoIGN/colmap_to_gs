@@ -295,7 +295,8 @@ class TernaryTrainMasksTests(unittest.TestCase):
         self.env = patch.dict(os.environ, {
             "OUTPUT_DIR": str(self.root), "MASKS_IMAGE": str(self.fixed), "TRAIN_BACKEND": "spirula",
             "SFM_MASKS": "off", "TRAIN_MASKS": "off", "TRAIN_MASKS_EMPTY_LABELS": "sky",
-            "TRAIN_MASKS_IGNORE_LABELS": "", "NUM_CPUS": "1",
+            "TRAIN_MASKS_IGNORE_LABELS": "", "NUM_CPUS": "1", "TRAIN_MASKS_DILATE": "0.002",
+            "MASKS_ACCEPT_LICENSE": "false",
         }, clear=True)
         self.env.start()
         self.addCleanup(self.env.stop)
