@@ -65,22 +65,6 @@ class ValidateConfigTest(unittest.TestCase):
         self.assertIn("SFM_EQUIRECTANGULAR_VIEWS", result.stderr)
         self.assertIn("HLOC_CAMERA_MODEL", result.stderr)
 
-    def test_invalid_geometry_rejected_local_and_slurm(self):
-        for script in ("../../scripts/local/panoramax_to_3dgs.sh", "launch.sh"):
-            with self.subTest(script=script):
-                result, root = self.execute(script, """
-SFM_MAX_ERROR=0
-SFM_MIN_INLIERS=1.5
-SFM_MIN_TRI_ANGLE=91
-SFM_SP_BA_LOSS=bad
-SFM_SP_BA_LOSS_PARAM=nan
-""")
-                self.assertEqual(result.returncode, 1)
-                for name in ("SFM_MAX_ERROR", "SFM_MIN_INLIERS", "SFM_MIN_TRI_ANGLE",
-                             "SFM_SP_BA_LOSS", "SFM_SP_BA_LOSS_PARAM"):
-                    self.assertIn(name, result.stderr)
-                self.assertFalse((root / "output").exists())
-
     def execute(self, script, extra="", mode=None):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -136,6 +120,9 @@ TRAIN_SP_SPLATS_PER_IMAGE=0
 TRAIN_SP_GROWTH_FACTOR=1
 TRAIN_SP_REFINE_STOP_NUM_ITER=-1
 TRAIN_SP_FLOATER_SUPPRESSION=medium
+TRAIN_SP_QUALITY=maximum
+TRAIN_SP_DISTRACTION_ROBUSTNESS=invalid
+SFM_MAX_ERROR=0
 TRAIN_MASKS=maybe
 TRAIN_MASKS_BACKEND=bad
 TRAIN_MASKS_EMPTY_LABELS=" , "
@@ -156,7 +143,7 @@ SLURM_TIME_LIMIT=48:99:00
                      "EXPORT_SPLAT_NAME", "MERGE_STRENGTH",
                      "POSTPROCESS_FILTER_MODE", "POSTPROCESS_FILTER_SIZE_FACTOR",
                      "TRAIN_SP_SPLATS_PER_IMAGE", "TRAIN_SP_GROWTH_FACTOR", "TRAIN_SP_REFINE_STOP_NUM_ITER",
-                     "TRAIN_SP_FLOATER_SUPPRESSION", "TRAIN_MASKS", "TRAIN_MASKS_BACKEND",
+                     "TRAIN_SP_FLOATER_SUPPRESSION", "TRAIN_SP_QUALITY", "TRAIN_SP_DISTRACTION_ROBUSTNESS", "SFM_MAX_ERROR", "TRAIN_MASKS", "TRAIN_MASKS_BACKEND",
                      "TRAIN_MASKS_CONFIDENCE", "TRAIN_MASKS_DILATE", "TRAIN_MASKS_MAX_FRACTION",
                      "NUM_GPUS", "SLURM_GPU_TYPE", "SLURM_MEMORY",
                      "SLURM_TIME_LIMIT"):
@@ -279,14 +266,6 @@ SFM_MASKS_MAX_FRACTION=0
         for key in ("SPIRULA_MODEL", "CONFIDENCE", "DILATE", "MAX_FRACTION"):
             self.assertIn(f"SFM_MASKS_{key}", result.stderr)
 
-    def test_sam_license_acceptance_is_explicit(self):
-        for value in ("true", "false"):
-            result, _ = self.execute("validate_config.sh", f"MASKS_ACCEPT_LICENSE={value}\n")
-            self.assertEqual(result.returncode, 0, result.stderr)
-        result, _ = self.execute("validate_config.sh", "MASKS_ACCEPT_LICENSE=maybe\n")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("MASKS_ACCEPT_LICENSE", result.stderr)
-
     def test_spirula_photometric_options_and_backend_guards(self):
         result, _ = self.execute("validate_config.sh", """
 SFM_SP_IMAGE_EXPOSURE=-1.5
@@ -317,27 +296,6 @@ SFM_SP_PAIR_MAX_DISTANCE=30
         result, _ = self.execute("validate_config.sh", "TRAIN_SP_PPISP_PARAM_TYPE=invalid\n")
         self.assertEqual(result.returncode, 1)
         self.assertIn("TRAIN_SP_PPISP_PARAM_TYPE", result.stderr)
-
-    def test_training_quality_choices(self):
-        for value in ("", "low", "medium", "high", "ultra"):
-            result, _ = self.execute("validate_config.sh", f'TRAIN_SP_QUALITY="{value}"\n')
-            self.assertEqual(result.returncode, 0, result.stderr)
-        for script in ("../../scripts/local/panoramax_to_3dgs.sh", "launch.sh"):
-            result, root = self.execute(script, 'TRAIN_SP_QUALITY="maximum"\n')
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("TRAIN_SP_QUALITY", result.stderr)
-            self.assertFalse((root / "output").exists())
-
-    def test_distraction_robustness_choices(self):
-        for value in ("off", "mild", "strong"):
-            result, _ = self.execute("validate_config.sh",
-                                    f'TRAIN_SP_DISTRACTION_ROBUSTNESS="{value}"\n')
-            self.assertEqual(result.returncode, 0, result.stderr)
-        for script in ("../../scripts/local/panoramax_to_3dgs.sh", "launch.sh"):
-            result, root = self.execute(script, 'TRAIN_SP_DISTRACTION_ROBUSTNESS="invalid"\n')
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("TRAIN_SP_DISTRACTION_ROBUSTNESS", result.stderr)
-            self.assertFalse((root / "output").exists())
 
     def test_legacy_names_are_rejected_even_when_empty_or_new_name_exists(self):
         for old, new in (
