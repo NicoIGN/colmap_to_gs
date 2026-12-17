@@ -97,16 +97,7 @@ load_config() {
   TRAIN_MASKS_SPIRULA_MODEL="${TRAIN_MASKS_SPIRULA_MODEL:-$(default_spirula_model)}"
   TRAIN_MASKS_IGNORE_LABELS="${TRAIN_MASKS_IGNORE_LABELS-}"
   TRAIN_MASKS_EMPTY_LABELS="${TRAIN_MASKS_EMPTY_LABELS-sky}"
-  SFM_MASKS_LABELS="${SFM_MASKS_LABELS:-$(printf '%s,%s' "$TRAIN_MASKS_IGNORE_LABELS" "$TRAIN_MASKS_EMPTY_LABELS" |
-    tr ',' '\n' | sed '/^[[:space:]]*$/d' | awk '!seen[$0]++' | paste -sd, -)}"
-  export SFM_MASKS_LABELS
-  local suffix sfm_name train_name
-  for suffix in BACKEND PYTHON MODEL SPIRULA_MODEL CONFIDENCE MAX_FRACTION DEVICE; do
-    sfm_name="SFM_MASKS_$suffix"
-    train_name="TRAIN_MASKS_$suffix"
-    printf -v "$sfm_name" '%s' "${!sfm_name:-${!train_name}}"
-    export "$sfm_name"
-  done
+  inherit_sfm_masks_config
   EXPORT_SPLAT_NAME="${EXPORT_SPLAT_NAME:-scene.splat}"
   SLURM_PARTITION="${SLURM_PARTITION:-jz}"
   set +a
@@ -129,14 +120,7 @@ load_config() {
     SPLIT_NUM_BLOCKS TRAIN_NUM_ITER NUM_GPUS; do
     config_positive_integer "$name" "${!name}"
   done
-  if [[ "$TRAIN_BACKEND" == spirula ]]; then
-    config_positive_integer TRAIN_SP_CAP_MAX "$TRAIN_SP_CAP_MAX"
-    [[ -z "$TRAIN_SP_SPLATS_PER_IMAGE" ]] ||
-      config_positive_integer TRAIN_SP_SPLATS_PER_IMAGE "$TRAIN_SP_SPLATS_PER_IMAGE"
-    [[ -z "$TRAIN_SP_ROI_SPARSE_DILATE" ]] ||
-      awk -v x="$TRAIN_SP_ROI_SPARSE_DILATE" 'BEGIN { exit !(x ~ /^[0-9]+([.][0-9]+)?$/) }' ||
-      config_error "TRAIN_SP_ROI_SPARSE_DILATE='$TRAIN_SP_ROI_SPARSE_DILATE' doit être un nombre positif ou nul (vide = désactivé)."
-  fi
+  validate_training_config
   config_choice SFM_IMAGES_RECURSIVE "$SFM_IMAGES_RECURSIVE" 'true|false'
   config_choice PIPELINE_RESUME "$PIPELINE_RESUME" 'true|false'
   config_choice PIPELINE_CLEANUP_ON_SUCCESS "${PIPELINE_CLEANUP_ON_SUCCESS:-false}" 'true|false'
@@ -232,9 +216,6 @@ load_config() {
     [[ "$GEOREF_GPX_FILE" == /* && -f "$GEOREF_GPX_FILE" ]] ||
       config_error "GEOREF_GPX_FILE doit être un fichier GPX existant, chemin absolu."
   fi
-  config_choice SFM_MASKS "$SFM_MASKS" 'on|off'
-  config_choice TRAIN_MASKS "$TRAIN_MASKS" 'on|off'
-  config_choice MASKS_ACCEPT_LICENSE "$MASKS_ACCEPT_LICENSE" 'true|false'
   config_choice TRAIN_CLEAN "$TRAIN_CLEAN" 'true|false'
   config_choice SFM_GROUND_ENRICH "$SFM_GROUND_ENRICH" 'true|false'
   config_choice SFM_GROUND_SURFACE_MODEL "$SFM_GROUND_SURFACE_MODEL" 'poly2|gaussian'
@@ -242,35 +223,7 @@ load_config() {
     config_error "SFM_GROUND_OVERSHOOT_TOLERANCE_M='$SFM_GROUND_OVERSHOOT_TOLERANCE_M' doit être un nombre positif (mètres)."
   awk -v x="$SFM_GROUND_MAX_CAMERA_DISTANCE_M" 'BEGIN { exit !(x ~ /^[0-9]+([.][0-9]+)?$/ && x + 0 > 0) }' ||
     config_error "SFM_GROUND_MAX_CAMERA_DISTANCE_M='$SFM_GROUND_MAX_CAMERA_DISTANCE_M' doit être un nombre strictement positif (mètres)."
-  for edge_name in SFM_MASKS_EDGE_VALUE TRAIN_MASKS_EDGE_VALUE; do
-    case "${!edge_name}" in
-      ""|0|255) ;;
-      *) config_error "$edge_name doit être vide, 0 ou 255." ;;
-    esac
-  done
-  if [[ -n "$TRAIN_MASKS_EDGE_VALUE" && "$TRAIN_MASKS" != on ]]; then
-    config_error "TRAIN_MASKS_EDGE_VALUE nécessite TRAIN_MASKS=on (sinon des masques ternaires sont générés sans SAM)."
-  fi
-  if [[ "$TRAIN_MASKS" == on && -z "$TRAIN_MASKS_DIR" ]]; then
-    [[ -n "$(printf '%s' "$TRAIN_MASKS_IGNORE_LABELS$TRAIN_MASKS_EMPTY_LABELS" | tr -d ',[:space:]')" ]] ||
-      config_error "TRAIN_MASKS_IGNORE_LABELS ou TRAIN_MASKS_EMPTY_LABELS doit contenir au moins un label."
-    local ignore_label empty_label
-    while IFS= read -r ignore_label; do
-      [[ -n "$ignore_label" ]] || continue
-      while IFS= read -r empty_label; do
-        [[ "$ignore_label" != "$empty_label" ]] ||
-          config_error "Le label « $ignore_label » est dans TRAIN_MASKS_IGNORE_LABELS et TRAIN_MASKS_EMPTY_LABELS."
-      done < <(printf '%s' "$TRAIN_MASKS_EMPTY_LABELS" | tr ',' '\n' | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
-    done < <(printf '%s' "$TRAIN_MASKS_IGNORE_LABELS" | tr ',' '\n' | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
-  fi
-  if [[ "$COLMAP_METHOD" == spirula ]]; then
-    config_choice SFM_SP_FEATURES "$SFM_SP_FEATURES" 'sift|aliked-n16rot|aliked-n32|loma-b128|loma-b'
-    config_choice SFM_SP_MATCHER "$SFM_SP_MATCHER" 'bruteforce|lightglue|loma-b128|loma-b|loma-r|loma-l|loma-g'
-    config_choice SFM_SP_PAIRS "$SFM_SP_PAIRS" 'auto|prefilter|exhaustive|sequential'
-    config_choice SFM_SP_QUALITY "$SFM_SP_QUALITY" 'low|medium|high|extreme'
-    config_choice SFM_SP_PRESET "$SFM_SP_PRESET" 'video|individual|panoramax'
-  fi
-  config_choice SFM_CAMERA_MODE "$SFM_CAMERA_MODE" 'folder|single|image'
+  validate_sfm_spirula_config  config_choice SFM_CAMERA_MODE "$SFM_CAMERA_MODE" 'folder|single|image'
   config_choice SFM_CAMERA_SPLIT "$SFM_CAMERA_SPLIT" 'true|false'
   config_positive_integer SFM_CAMERA_SPLIT_MIN_IMAGES "$SFM_CAMERA_SPLIT_MIN_IMAGES"
   config_positive_integer SFM_PARTIAL_MIN_IMAGES "$SFM_PARTIAL_MIN_IMAGES"
@@ -283,75 +236,9 @@ load_config() {
   if [[ "$COLMAP_METHOD" == spirula && "$SFM_SP_PAIRS" == sequential && "$SFM_CAMERA_SPLIT" == true ]]; then
     config_error "SFM_SP_PAIRS=sequential exige SFM_CAMERA_SPLIT=false : les sous-dossiers de caméras ne préservent pas l'ordre temporel global."
   fi
-  if [[ "$TRAIN_BACKEND" == spirula ]]; then
-    config_choice TRAIN_SP_PRESET "$TRAIN_SP_PRESET" '3dgs|360-camera|in-the-wild|centered-object|hdr|synthetic|meshing'
-    config_choice TRAIN_SP_QUALITY "$TRAIN_SP_QUALITY" 'low|medium|high|ultra'
-    config_choice TRAIN_SP_FLOATER_SUPPRESSION "$TRAIN_SP_FLOATER_SUPPRESSION" 'off|mild|strong'
-    config_choice TRAIN_SP_DISTRACTION_ROBUSTNESS "$TRAIN_SP_DISTRACTION_ROBUSTNESS" 'off|mild|strong'
-    config_choice TRAIN_SP_GEOMETRY "$TRAIN_SP_GEOMETRY" 'true|false'
-    config_choice TRAIN_SP_GEOMETRY_MODEL "$TRAIN_SP_GEOMETRY_MODEL" 'moge2-vits|moge2-vitb|moge2-vitl|metric3d-vit-small|metric3d-vit-large|marigold-v2'
-    for name in TRAIN_SP_DEPTH_SUPERVISION_WEIGHT TRAIN_SP_NORMAL_SUPERVISION_WEIGHT; do
-      value="${!name}"
-      [[ -z "$value" ]] || awk -v x="$value" 'BEGIN { exit !(x ~ /^[0-9]+([.][0-9]+)?$/) }' ||
-        config_error "$name='$value' doit être vide ou un nombre positif ou nul."
-    done
-  fi
-  if [[ "$TRAIN_BACKEND" == spirula ]]; then
-    for name in TRAIN_SP_REFINE_STOP_NUM_ITER; do
-      [[ "${!name}" =~ ^[0-9]+$ ]] || config_error "$name doit être un entier >= 0."
-    done
-    config_choice TRAIN_SP_CONTROLLED_GROWTH "$TRAIN_SP_CONTROLLED_GROWTH" 'true|false'
-    [[ -z "$TRAIN_SP_MAX_RESOLUTION" || "$TRAIN_SP_MAX_RESOLUTION" =~ ^[0-9]+$ ]] ||
-      config_error "TRAIN_SP_MAX_RESOLUTION doit être vide ou un entier >= 0."
-    if [[ -n "$TRAIN_SP_GROWTH_FACTOR" ]]; then
-      [[ "$TRAIN_SP_GROWTH_FACTOR" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
-        awk -v x="$TRAIN_SP_GROWTH_FACTOR" 'BEGIN { exit !(x > 1) }' ||
-        config_error "TRAIN_SP_GROWTH_FACTOR doit être vide ou > 1."
-    fi
-  fi
-  for name in SPLIT_OVERLAP_MAX_FRACTION MERGE_STRENGTH; do
-    [[ "${!name}" =~ ^[0-9]+([.][0-9]+)?$ ]] ||
-      config_error "$name doit être un nombre positif ou nul."
-  done
-  awk -v o="$SPLIT_OVERLAP_MAX_FRACTION" -v s="$MERGE_STRENGTH" 'BEGIN {
-      exit !(o < 1 && s > 0)
-    }' || config_error "Seuils hors limites : consulter config/defaults/*.default.sh."
+  validate_merge_config
   [[ -n "$SFM_CAMERA_MODEL" ]] || config_error "SFM_CAMERA_MODEL ne doit pas être vide."
-  local prefix backend model_key
-  for prefix in SFM_MASKS TRAIN_MASKS; do
-    [[ "${!prefix}" == on ]] || continue
-    directory="${prefix}_DIR"
-    if [[ -n "${!directory}" ]]; then
-      [[ "${!directory}" == /* && -d "${!directory}" ]] ||
-        config_error "$directory doit être un dossier existant avec un chemin absolu."
-      printf -v "$directory" '%s' "$(resolve_path "${!directory}")"
-      export "$directory"
-      continue
-    fi
-    name="${prefix}_BACKEND"; backend="${!name}"
-    config_choice "$name" "$backend" 'spirula|segmentation'
-    if [[ "$backend" == spirula ]]; then
-      model_key="${prefix}_SPIRULA_MODEL"
-      [[ -f "${!model_key}" ]] || config_error "$model_key introuvable."
-    else
-      model_key="${prefix}_MODEL"
-      [[ -d "${!model_key}" ]] || config_error "$model_key doit être un modèle local."
-    fi
-    if [[ "$prefix" == SFM_MASKS ]]; then
-      [[ -n "$(printf '%s' "$SFM_MASKS_LABELS" | tr -d ',[:space:]')" ]] ||
-        config_error "SFM_MASKS_LABELS doit contenir au moins un label."
-    fi
-    for suffix in CONFIDENCE DILATE MAX_FRACTION; do
-      name="${prefix}_$suffix"
-      if [[ "$suffix" == DILATE && "${!name}" == auto ]]; then continue; fi
-      [[ "${!name}" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
-        awk -v x="${!name}" -v field="$suffix" 'BEGIN {
-          if (field == "CONFIDENCE") exit !(x <= 1)
-          if (field == "DILATE") exit !(x < 0.1)
-          exit !(x > 0 && x <= 1)
-        }' || config_error "$name hors limites : consulter config/defaults/*.default.sh."
-    done
-  done
+  validate_masks_config true
   [[ "$EXPORT_SPLAT_NAME" != */* && "$EXPORT_SPLAT_NAME" != .* && ( "$EXPORT_SPLAT_NAME" != *.* || "$EXPORT_SPLAT_NAME" == *.splat ) ]] ||
     config_error "EXPORT_SPLAT_NAME doit être un nom sans chemin, avec ou sans extension .splat."
   EXPORT_SPLAT_NAME="${EXPORT_SPLAT_NAME%.splat}.splat"

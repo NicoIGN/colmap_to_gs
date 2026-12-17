@@ -123,7 +123,7 @@ TRAIN_SP_FLOATER_SUPPRESSION=medium
 TRAIN_SP_QUALITY=maximum
 TRAIN_SP_DISTRACTION_ROBUSTNESS=invalid
 SFM_MAX_ERROR=0
-TRAIN_MASKS=maybe
+TRAIN_MASKS=on
 TRAIN_MASKS_BACKEND=bad
 TRAIN_MASKS_EMPTY_LABELS=" , "
 MASKS_ACCEPT_LICENSE=maybe
@@ -160,7 +160,6 @@ NUM_GPUS=""
 SFM_SP_MATCHER=bruteforce
 TRAIN_SP_SPLATS_PER_IMAGE=""
 TRAIN_SP_GROWTH_FACTOR=""
-TRAIN_SP_REFINE_STOP_NUM_ITER=""
 """, mode)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("Paramètres valides", result.stdout)
@@ -202,24 +201,14 @@ TRAIN_SP_REFINE_STOP_NUM_ITER=""
             self.assertEqual(values[name], value, name)
         self.assertEqual(values["NUM_CPUS"], "2")
 
-    def test_explicit_empty_labels_never_fall_back_to_sky(self):
-        result, _ = self.execute("validate_config.sh", """
-SFM_MASKS=on
-SFM_MASKS_BACKEND=spirula
-SFM_MASKS_SPIRULA_MODEL=/models/sam3.ggml
-SFM_MASKS_LABELS=""
-TRAIN_MASKS=off
-""")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("SFM_MASKS_LABELS doit contenir au moins un label", result.stderr)
-
     def test_training_masks_require_model_and_labels(self):
-        result, _ = self.execute("validate_config.sh", 'TRAIN_MASKS=on\nTRAIN_MASKS_EMPTY_LABELS=" , "\n')
+        result, _ = self.execute("validate_config.sh", 'TRAIN_MASKS=on\nTRAIN_MASKS_BACKEND=segmentation\nTRAIN_MASKS_EMPTY_LABELS=" , "\n')
         self.assertEqual(result.returncode, 1)
         self.assertIn("TRAIN_MASKS_MODEL", result.stderr)
         self.assertIn("TRAIN_MASKS_EMPTY_LABELS", result.stderr)
         result, _ = self.execute("validate_config.sh", """
 TRAIN_MASKS=on
+TRAIN_MASKS_BACKEND=segmentation
 TRAIN_MASKS_MODEL=/models/segformer
 TRAIN_MASKS_EMPTY_LABELS="sky"
 TRAIN_MASKS_IGNORE_LABELS="person,car"

@@ -63,21 +63,13 @@ validate_config() {
     value="${!name:-}"
     [[ -z "$value" ]] || config_positive_integer "$name" "$value"
   done
-  config_choice SFM_SP_MATCHER "${SFM_SP_MATCHER:-lightglue}" \
-    'bruteforce|lightglue|loma-b128|loma-b|loma-r|loma-l|loma-g'
-  config_choice SFM_SP_FEATURES "${SFM_SP_FEATURES:-aliked-n16rot}" \
-    'sift|aliked-n16rot|aliked-n32|loma-b128|loma-b'
-  config_choice SFM_SP_PAIRS "${SFM_SP_PAIRS:-prefilter}" 'auto|prefilter|exhaustive|sequential'
+  validate_sfm_spirula_config
   config_positive_integer SFM_SP_PREFILTER_NEIGHBORS "${SFM_SP_PREFILTER_NEIGHBORS:-16}"
-  if [[ "$train_backend" == spirula ]]; then
-    config_choice TRAIN_SP_PRESET "${TRAIN_SP_PRESET:-}" \
-      '3dgs|360-camera|in-the-wild|centered-object|hdr|synthetic|meshing'
-    [[ -z "${TRAIN_SP_QUALITY:-}" ]] ||
-      config_choice TRAIN_SP_QUALITY "$TRAIN_SP_QUALITY" 'low|medium|high|ultra'
-    config_choice TRAIN_SP_DISTRACTION_ROBUSTNESS "${TRAIN_SP_DISTRACTION_ROBUSTNESS:-off}" 'off|mild|strong'
-    config_choice TRAIN_SP_WARP_SPHERICAL "${TRAIN_SP_WARP_SPHERICAL:-true}" 'true|false'
-    config_choice TRAIN_SP_FLOATER_SUPPRESSION "${TRAIN_SP_FLOATER_SUPPRESSION:-off}" 'off|mild|strong'
-  fi
+  config_choice TRAIN_SP_WARP_SPHERICAL "${TRAIN_SP_WARP_SPHERICAL:-true}" 'true|false'
+  validate_training_config
+  inherit_sfm_masks_config
+  validate_masks_config
+  validate_merge_config
   config_choice PANORAMAX_QUALITY "${PANORAMAX_QUALITY:-hd}" 'hd|sd|thumb'
   config_choice PANORAMAX_PICTURE_TYPE "${PANORAMAX_PICTURE_TYPE:-all}" 'all|normal|360'
   config_choice PANORAMAX_MULTI_CAM "${PANORAMAX_MULTI_CAM:-false}" 'true|false|1|0|yes|no|on|off'
@@ -89,119 +81,16 @@ validate_config() {
   config_choice TRAIN_CLEAN "${TRAIN_CLEAN:-false}" 'true|false|1|0|yes|no|on|off'
   config_choice PANORAMAX_REPLACE_REQUEST "${PANORAMAX_REPLACE_REQUEST:-false}" 'true|false|1|0|yes|no|on|off'
   config_choice POSTPROCESS_FILTER_MODE "${POSTPROCESS_FILTER_MODE:-apply}" 'diagnostic|apply|off'
-  config_choice TRAIN_MASKS "${TRAIN_MASKS:-off}" 'on|off|true|false|1|0|yes|no'
-  config_choice TRAIN_MASKS_BACKEND "${TRAIN_MASKS_BACKEND:-segmentation}" 'segmentation|spirula'
-  config_choice MASKS_ACCEPT_LICENSE "${MASKS_ACCEPT_LICENSE:-false}" 'true|false|1|0|yes|no|on|off'
-  config_choice SFM_MASKS "${SFM_MASKS:-off}" 'on|off|true|false|1|0|yes|no'
-  local suffix sfm_name train_name backend
-  for suffix in BACKEND PYTHON MODEL SPIRULA_MODEL LABELS CONFIDENCE MAX_FRACTION DEVICE; do
-    sfm_name="SFM_MASKS_$suffix"
-    train_name="TRAIN_MASKS_$suffix"
-    value="${!sfm_name:-${!train_name:-}}"
-    local "$sfm_name=$value"
-  done
-  case "${SFM_MASKS:-off}" in
-    on|true|1|yes)
-      backend="${SFM_MASKS_BACKEND:-segmentation}"
-      config_choice SFM_MASKS_BACKEND "$backend" 'segmentation|spirula'
-      if [[ -z "${SFM_MASKS_DIR:-}" ]]; then
-        if [[ "$backend" == spirula ]]; then
-          [[ -n "$SFM_MASKS_SPIRULA_MODEL" ]] || config_error "SFM_MASKS_SPIRULA_MODEL doit être défini."
-        else
-          [[ -n "$SFM_MASKS_MODEL" ]] || config_error "SFM_MASKS_MODEL doit être défini."
-        fi
-        [[ -n "$(printf '%s' "${SFM_MASKS_LABELS-sky}" | tr -d ',[:space:]')" ]] ||
-          config_error "SFM_MASKS_LABELS doit contenir au moins un label."
-      fi
-      value="${SFM_MASKS_CONFIDENCE:-0.5}"
-      [[ "$value" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
-        awk -v x="$value" 'BEGIN { exit !(x >= 0 && x <= 1) }' ||
-        config_error "SFM_MASKS_CONFIDENCE doit être dans [0,1]."
-      value="${SFM_MASKS_MAX_FRACTION:-0.8}"
-      [[ "$value" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
-        awk -v x="$value" 'BEGIN { exit !(x > 0 && x <= 1) }' ||
-        config_error "SFM_MASKS_MAX_FRACTION doit être dans ]0,1]."
-      value="${SFM_MASKS_DILATE:-0.002}"
-      [[ "$value" == auto ]] || {
-        [[ "$value" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
-          awk -v x="$value" 'BEGIN { exit !(x < 0.1) }'
-      } || config_error "SFM_MASKS_DILATE doit être auto ou dans [0,0.1[."
-      ;;
-  esac
-  case "${TRAIN_MASKS:-off}" in
-    on|true|1|yes)
-      if [[ -z "${TRAIN_MASKS_DIR:-}" ]]; then
-        if [[ "${TRAIN_MASKS_BACKEND:-segmentation}" == spirula ]]; then
-          [[ -n "${TRAIN_MASKS_SPIRULA_MODEL:-}" ]] ||
-            config_error "TRAIN_MASKS_SPIRULA_MODEL doit désigner le checkpoint SAM 3 GGML local."
-        else
-          [[ -n "${TRAIN_MASKS_MODEL:-}" ]] ||
-            config_error "TRAIN_MASKS_MODEL doit désigner le modèle local (tools/masks/install.sh)."
-        fi
-        [[ -n "$(printf '%s' "${TRAIN_MASKS_IGNORE_LABELS-}${TRAIN_MASKS_EMPTY_LABELS-sky}" | tr -d ',[:space:]')" ]] ||
-          config_error "TRAIN_MASKS_IGNORE_LABELS ou TRAIN_MASKS_EMPTY_LABELS doit contenir au moins un label."
-      fi
-      ;;
-  esac
-  value="${TRAIN_MASKS_CONFIDENCE:-0.5}"
-  [[ "$value" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
-    awk -v x="$value" 'BEGIN { exit !(x >= 0 && x <= 1) }' ||
-    config_error "TRAIN_MASKS_CONFIDENCE='$value' doit être dans [0,1]."
-  value="${TRAIN_MASKS_DILATE:-auto}"
-  [[ "$value" == auto ]] || {
-    [[ "$value" =~ ^[0-9]+([.][0-9]+)?$ ]] && awk -v x="$value" 'BEGIN { exit !(x < 0.1) }'
-  } || config_error "TRAIN_MASKS_DILATE='$value' doit être auto ou dans [0,0.1[."
-  value="${TRAIN_MASKS_MAX_FRACTION:-0.8}"
-  [[ "$value" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
-    awk -v x="$value" 'BEGIN { exit !(x > 0 && x <= 1) }' ||
-    config_error "TRAIN_MASKS_MAX_FRACTION='$value' doit être dans ]0,1]."
-  if [[ "$train_backend" == spirula ]]; then
-    value="${TRAIN_SP_SPLATS_PER_IMAGE:-}"
-    [[ -z "$value" ]] || config_positive_integer TRAIN_SP_SPLATS_PER_IMAGE "$value"
-  fi
-  if [[ "$train_backend" == spirula ]]; then
-    value="${TRAIN_SP_GROWTH_FACTOR:-}"
-    [[ -z "$value" ]] || {
-      [[ "$value" =~ ^[0-9]+([.][0-9]+)?$ ]] && awk -v x="$value" 'BEGIN { exit !(x > 1) }'
-    } || config_error "TRAIN_SP_GROWTH_FACTOR='$value' doit être vide ou un nombre > 1."
-    case "${TRAIN_SP_CONTROLLED_GROWTH:-false}" in
-      true|false) ;;
-      *) config_error "TRAIN_SP_CONTROLLED_GROWTH='$TRAIN_SP_CONTROLLED_GROWTH' doit être true ou false." ;;
-    esac
-    case "${TRAIN_SP_GEOMETRY:-false}" in
-      true|false) ;;
-      *) config_error "TRAIN_SP_GEOMETRY='${TRAIN_SP_GEOMETRY:-}' doit être true ou false." ;;
-    esac
-    case "${TRAIN_SP_GEOMETRY_MODEL:-moge2-vitb}" in
-      moge2-vits|moge2-vitb|moge2-vitl|metric3d-vit-small|metric3d-vit-large|marigold-v2) ;;
-      *) config_error "TRAIN_SP_GEOMETRY_MODEL='${TRAIN_SP_GEOMETRY_MODEL:-}' inconnu." ;;
-    esac
-    for name in TRAIN_SP_DEPTH_SUPERVISION_WEIGHT TRAIN_SP_NORMAL_SUPERVISION_WEIGHT; do
-      value="${!name:-}"
-      [[ -z "$value" || "$value" =~ ^[0-9]+([.][0-9]+)?$ ]] ||
-        config_error "$name='$value' doit être vide ou un nombre positif ou nul."
-    done
-    for name in TRAIN_SP_REFINE_STOP_NUM_ITER; do
-      value="${!name:-}"
-      [[ -z "$value" || "$value" =~ ^[0-9]+$ ]] ||
-        config_error "$name='$value' doit être vide ou un entier >= 0."
-    done
-  fi
   value="${POSTPROCESS_FILTER_SIZE_FACTOR:-10}"
   [[ "$value" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
     awk -v x="$value" 'BEGIN { exit !(x > 1 && x / 2 < x) }' ||
     config_error "POSTPROCESS_FILTER_SIZE_FACTOR='$value' doit être fini et > 1."
-  for name in SFM_SP_PAIR_MAX_DISTANCE MERGE_STRENGTH; do
-    value="${!name:-}"
-    [[ "$name" != MERGE_STRENGTH ]] || value="${value:-1.0}"
-    [[ -n "$value" ]] || continue
+  value="${SFM_SP_PAIR_MAX_DISTANCE:-}"
+  if [[ -n "$value" ]]; then
     [[ "$value" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
       awk -v x="$value" 'BEGIN { exit !(x > 0 && x / 2 < x) }' ||
-      config_error "$name='$value' doit être un nombre fini strictement positif."
-  done
-  value="${SPLIT_OVERLAP_MAX_FRACTION:-0.05}"
-  [[ "$value" =~ ^(0([.][0-9]+)?|1([.]0+)?)$ ]] ||
-    config_error "SPLIT_OVERLAP_MAX_FRACTION='$value' doit être dans [0,1]."
+      config_error "SFM_SP_PAIR_MAX_DISTANCE='$value' doit être un nombre fini strictement positif."
+  fi
   value="${EXPORT_SPLAT_NAME:-panoramax.splat}"
   [[ "$value" != */* && "$value" != .* && ( "$value" != *.* || "$value" == *.splat ) ]] ||
     config_error "EXPORT_SPLAT_NAME='$value' doit être un nom sans chemin, avec ou sans extension .splat."
@@ -234,6 +123,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   fi
   validation_mode="${2:-local}"
   source "$1"
+  load_pipeline_defaults "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)" panoramax
   validate_config "$validation_mode" || exit 1
   printf '[config] Paramètres valides (%s). Aucun calcul ni job lancé.\n' "$validation_mode"
 fi
