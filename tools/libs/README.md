@@ -271,9 +271,9 @@ GEOREF_ALLOW_UNCERTAIN="false"
 GEOREF_POSITIONS_MODE="check"
 GEOREF_POSITIONS_MAX_SHIFT="0.5"
 # Erreur maximale admise par image (m) : au-delà, image signalée comme outlier (retirée en align).
-GEOREF_POSITIONS_MAX_ERROR="0.5"
-# true (défaut) : estime et corrige le décalage temporel GPS/images (en images, ±5 max) avant le recalage.
-GEOREF_POSITIONS_TIME_OFFSET="true"
+GEOREF_POSITIONS_MAX_ERROR="1"
+# true : estime et corrige le décalage temporel GPS/images (en images, ±5 max) avant le recalage. Défaut : false.
+GEOREF_POSITIONS_TIME_OFFSET="false"
 # true (défaut) : l'erreur 3D (altitude comprise) départage les inliers ; false : horizontale seulement.
 GEOREF_POSITIONS_USE_ALTITUDE="true"
 # offset-mode (défaut) : translation = mode des écarts GPS - SfM, rotation/échelle sur un consensus large (3 m) ;

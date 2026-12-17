@@ -99,7 +99,6 @@ load_config() {
   TRAIN_MASKS_EMPTY_LABELS="${TRAIN_MASKS_EMPTY_LABELS-sky}"
   inherit_sfm_masks_config
   EXPORT_SPLAT_NAME="${EXPORT_SPLAT_NAME:-scene.splat}"
-  SLURM_PARTITION="${SLURM_PARTITION:-jz}"
   set +a
   [[ "$SFM_IMAGES_DIR" == /* && -d "$SFM_IMAGES_DIR" ]] ||
     die "SFM_IMAGES_DIR doit être un dossier existant avec un chemin absolu."

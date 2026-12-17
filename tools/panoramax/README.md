@@ -19,7 +19,7 @@ Téléchargement Panoramax → préparation des images
         ↓
 [masques SfM optionnels] → [filtre optionnel des paires GPS]
         ↓
-Sélection STAC + positions GPS → pipeline commun `images_to_3dgs.sh` (SfM, georef positions align/20 m, découpage)
+Sélection STAC + positions GPS → pipeline commun `images_to_3dgs.sh` (SfM, georef positions (GEOREF_POSITIONS_MODE, check par défaut ; align/20 m à demander), découpage)
         ↓
 Entraînement Spirula par bloc → recadrage bbox des blocs
         ↓

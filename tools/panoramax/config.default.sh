@@ -85,12 +85,6 @@ EXPORT_FILTER_SIZE_FACTOR="10"
 
 # --- Différentiel avec images_to_3dgs (config/defaults/*.default.sh) ---
 EXPORT_SPLAT_NAME="panoramax.splat"
-SLURM_PARTITION="jean-zellou"
-# Positions issues des métadonnées STAC (GPS de rue, bruité) : toujours recaler (align), tolérance large,
-# et pas de décalage temporel (les noms Panoramax sont des UUID, sans numéro de frame).
-GEOREF_POSITIONS_MODE="align"
-GEOREF_POSITIONS_MAX_ERROR="20"
-GEOREF_POSITIONS_TIME_OFFSET="false"
 
 # --- Propre à Panoramax : Slurm Conda ---
 # Défaut : "". Nom/chemin d'un environnement Conda ; vide = environnement hérité.

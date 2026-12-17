@@ -55,11 +55,11 @@ GEOREF_VERTICAL_METHOD="tilt"
 # Décalage médian maximal (mètres) toléré en check avant refus.
 GEOREF_POSITIONS_MAX_SHIFT="${GEOREF_POSITIONS_MAX_SHIFT:-0.5}"
 # Erreur maximale admise par image (mètres) pour le recalage par positions ; au-delà, l'image est un outlier, retiré en align.
-GEOREF_POSITIONS_MAX_ERROR="${GEOREF_POSITIONS_MAX_ERROR:-0.5}"
+GEOREF_POSITIONS_MAX_ERROR="${GEOREF_POSITIONS_MAX_ERROR:-1}"
 # Valeurs : true | false. Corrige le décalage temporel entre le GPS et les images avant le recalage par positions :
 # le décalage (en nombre d'images, fractionnaire, ±5 max) est estimé sur le SfM, d'après le numéro de frame
 # (dernier nombre du nom d'image), et n'est adopté que s'il réduit nettement l'écart. Sans effet sans SFM_SP_POSITIONS.
-GEOREF_POSITIONS_TIME_OFFSET="${GEOREF_POSITIONS_TIME_OFFSET:-true}"
+GEOREF_POSITIONS_TIME_OFFSET="${GEOREF_POSITIONS_TIME_OFFSET:-false}"
 # Valeurs : true | false. false évalue le consensus, le décalage temporel, les inliers et le RMS en horizontal seulement
 # (l'altitude GPS, peu fiable, n'écarte alors plus d'image ; elle sert encore à la translation verticale).
 GEOREF_POSITIONS_USE_ALTITUDE="${GEOREF_POSITIONS_USE_ALTITUDE:-true}"

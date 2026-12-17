@@ -91,7 +91,6 @@ grid_run() {
   GEOREF_CRS="$(normalize_crs "$GEOREF_CRS")" || die "GEOREF_CRS doit être un code EPSG (ex. EPSG:2154)."
   [[ -n "${OUTPUT_DIR:-}" ]] || die "OUTPUT_DIR est requis."
   if [[ "$slurm" == true ]]; then
-    [[ -n "${SLURM_PARTITION:-}" ]] || die "--slurm : SLURM_PARTITION est vide ; le renseigner dans la configuration."
     [[ -n "${SLURM_MEMORY:-}" ]] || die "--slurm : SLURM_MEMORY est vide ; le renseigner dans la configuration."
     [[ -n "${SLURM_TIME_LIMIT:-}" ]] || die "--slurm : SLURM_TIME_LIMIT est vide ; le renseigner dans la configuration."
     grid_validate_config "$repo_root" "$grid_source" "$config"
@@ -280,8 +279,9 @@ grid_submit() {
     cmd+=' --tile "$(python3 '"$(printf %q "$repo_root/tools/grid/grid_tiles.py")"' tiles --manifest '"$(printf %q "$manifest")"' | sed -n "$((SLURM_ARRAY_TASK_ID + 1))p" | cut -f1)"'
   fi
 
-  local common=(--parsable --nodes=1 --ntasks=1 --export=ALL "--partition=$SLURM_PARTITION"
+  local common=(--parsable --nodes=1 --ntasks=1 --export=ALL
     "--mem=$SLURM_MEMORY" "--time=$SLURM_TIME_LIMIT" "--chdir=$PWD")
+  [[ -z "${SLURM_PARTITION:-}" ]] || common+=("--partition=$SLURM_PARTITION")
   [[ -z "${SLURM_ACCOUNT:-}" ]] || common+=("--account=$SLURM_ACCOUNT")
   [[ -z "${SLURM_QOS:-}" ]] || common+=("--qos=$SLURM_QOS")
 

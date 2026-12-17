@@ -41,7 +41,7 @@ if [[ "${TRAIN_BACKEND:-spirula}" == spirula ]]; then
   : "${TRAIN_SP_CAP_MAX:?TRAIN_SP_CAP_MAX doit être défini pour TRAIN_BACKEND=spirula}"
   : "${TRAIN_SP_PRESET:?TRAIN_SP_PRESET doit être défini pour TRAIN_BACKEND=spirula}"
 fi
-SLURM_PARTITION="${SLURM_PARTITION:-jean-zellou}"
+SLURM_PARTITION="${SLURM_PARTITION:-}"
 NUM_CPUS="${NUM_CPUS:-2}"
 SLURM_MEMORY="${SLURM_MEMORY:-64G}"
 SLURM_TIME_LIMIT="${SLURM_TIME_LIMIT:-48:00:00}"
@@ -79,19 +79,19 @@ sbatch_args=(
   --parsable
   --nodes=1
   --ntasks=1
-  "--partition=$SLURM_PARTITION"
   "--cpus-per-task=$NUM_CPUS"
   "--mem=$SLURM_MEMORY"
   "--time=$SLURM_TIME_LIMIT"
   "--chdir=$submit_dir"
   --export=ALL
 )
+[[ -z "$SLURM_PARTITION" ]] || sbatch_args+=("--partition=$SLURM_PARTITION")
 [[ -z "$SLURM_ACCOUNT" ]] || sbatch_args+=("--account=$SLURM_ACCOUNT")
 [[ -z "$SLURM_QOS" ]] || sbatch_args+=("--qos=$SLURM_QOS")
 
 printf '[slurm] Configuration : %s\n' "$config_path"
 printf '[slurm] Partition=%s CPU/job=%s RAM/job=%s GPU/bloc=%s durée/job=%s parallélisme=%s\n' \
-  "$SLURM_PARTITION" "$NUM_CPUS" "$SLURM_MEMORY" "$gres" \
+  "${SLURM_PARTITION:-(défaut du cluster)}" "$NUM_CPUS" "$SLURM_MEMORY" "$gres" \
   "$SLURM_TIME_LIMIT" "$NUM_GPUS"
 PIPELINE_SUBMITTED_JOBS=()
 submit_job() {

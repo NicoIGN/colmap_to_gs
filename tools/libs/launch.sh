@@ -44,8 +44,9 @@ fi
 gres="gpu:1"
 [[ -z "$SLURM_GPU_TYPE" ]] || gres="gpu:$SLURM_GPU_TYPE:1"
 args=(--parsable --nodes=1 --ntasks=1 --export=ALL
-      "--partition=$SLURM_PARTITION" "--cpus-per-task=$NUM_CPUS"
+      "--cpus-per-task=$NUM_CPUS"
       "--mem=$SLURM_MEMORY" "--time=$SLURM_TIME_LIMIT" "--chdir=$PWD")
+[[ -z "${SLURM_PARTITION:-}" ]] || args+=("--partition=$SLURM_PARTITION")
 [[ -z "${SLURM_ACCOUNT:-}" ]] || args+=("--account=$SLURM_ACCOUNT")
 [[ -z "${SLURM_QOS:-}" ]] || args+=("--qos=$SLURM_QOS")
 PIPELINE_SUBMITTED_JOBS=()

@@ -158,11 +158,12 @@ if "--wait" in args:
         prepare, blocks, merge = self.jobs()
         for args in (prepare, blocks, merge):
             for flag in (
-                "--partition=jean-zellou", "--cpus-per-task=16", "--mem=64G",
+                "--cpus-per-task=16", "--mem=64G",
                 "--time=48:00:00", "--nodes=1", "--ntasks=1", "--export=ALL", "--parsable",
             ):
                 self.assertIn(flag, args)
             self.assertNotIn("--wait", args)
+            self.assertFalse(any(a.startswith("--partition") for a in args), args)
             self.assertEqual(args[-2], str(self.config))
             self.assertEqual(args[-3], str(self.pipeline_dir.parents[1]))
         self.assertEqual(prepare[-1], "prepare")

@@ -62,10 +62,11 @@ mkdir -p "$OUTPUT_DIR/logs"
 source "$repo_root/tools/libs/scripts/pipeline_slurm.sh"
 PIPELINE_SUBMITTED_JOBS=()
 args=(--parsable --wait --nodes=1 --ntasks=1 --gres=none --export=ALL
-      "--partition=$SLURM_PARTITION" "--cpus-per-task=$NUM_CPUS"
+      "--cpus-per-task=$NUM_CPUS"
       "--mem=$SLURM_MEMORY" "--time=$SLURM_TIME_LIMIT" "--chdir=$PWD"
       --job-name=video-frames "--output=$OUTPUT_DIR/logs/video-frames-%j.out"
       "--error=$OUTPUT_DIR/logs/video-frames-%j.err")
+[[ -z "${SLURM_PARTITION:-}" ]] || args+=("--partition=$SLURM_PARTITION")
 [[ -z "${SLURM_ACCOUNT:-}" ]] || args+=("--account=$SLURM_ACCOUNT")
 [[ -z "${SLURM_QOS:-}" ]] || args+=("--qos=$SLURM_QOS")
 echo "[vidéo] Extraction sur Slurm ; attente de sa réussite avant soumission du pipeline images."
