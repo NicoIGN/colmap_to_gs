@@ -39,17 +39,13 @@ Depuis n'importe quel dossier :
 bash /chemin/vers/colmap_to_gs/install/spirula/install_spirula.sh
 ```
 
-Poids optionnels (`TRAIN_SP_GEOMETRY=true`, features/matchers LoMa) : Spirula exige d'enregistrer le fichier de poids, par compte et par `HOME`. L'installateur appelle `install/spirula/install_weights.sh`, qui télécharge (SHA-256 vérifié) dans `<spirula-studio>/models/`, à côté du modèle SAM3, sous le nom `<modèle>.<extension>`, puis enregistre avec `spirula weights set`. Par défaut : `moge2-vitb`. Il est utilisable seul :
+Poids optionnels (géométrie `TRAIN_SP_GEOMETRY=true`, matching LoMa) : Spirula exige d'enregistrer le fichier de poids, par compte et par `HOME`. L'installateur appelle `install/spirula/install_weights.sh`, sans paramètre : il télécharge tous les poids gérés (SHA-256 vérifié, plusieurs Go) dans `<spirula-studio>/models/`, à côté du modèle SAM3, sous le nom `<modèle>.<extension>`, puis les enregistre avec `spirula weights set`. Un fichier déjà présent n'est pas retéléchargé. Il est utilisable seul, par exemple pour un autre compte :
 
 ```bash
-bash install/spirula/install_weights.sh --config config.sh   # modèles demandés par la configuration (géométrie, LoMa + détecteur/descripteur)
-bash install/spirula/install_weights.sh moge2-vitl loma-b    # modèles choisis
-bash install/spirula/install_weights.sh --all                # tous les modèles gérés (plusieurs Go)
-bash install/spirula/install_weights.sh moge2-vitb=/chemin/fichier   # fichier déjà disponible
-SPIRULA_WEIGHTS_CONFIG=config.sh bash install/spirula/install_spirula.sh   # depuis l'installation
+bash install/spirula/install_weights.sh
 ```
 
-Modèles gérés : `moge2-vits|vitb|vitl`, `metric3d-vit-small|large`, `loma-b128|b|r|l|g`. ALIKED, SAM 2.1 et Marigold utilisent le téléchargement intégré de Spirula. Il revient à l'utilisateur de vérifier que la licence d'un fichier autorise son usage.
+Poids installés : `moge2-vits|vitb|vitl`, `metric3d-vit-small|large`, `loma-dad`, `loma-dedode-b|g`, `loma-b128|b|r|l|g`. ALIKED, SAM 2.1 et Marigold utilisent le téléchargement intégré de Spirula. Il revient à l'utilisateur de vérifier que la licence d'un fichier autorise son usage.
 
 Version compilée : `SPIRULA_GIT_TAG` (défaut `v2026.12.15`). Une branche ou un tag est accepté :
 

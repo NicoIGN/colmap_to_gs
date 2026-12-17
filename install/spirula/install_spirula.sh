@@ -77,7 +77,6 @@ Variables :
   SPIRULA_JOBS       Nombre de jobs de compilation
   SPIRULA_REPO_DIR   Répertoire du dépôt Spirula
   SPIRULA_SAM3_MODEL Chemin du modèle SAM3
-  SPIRULA_WEIGHTS_CONFIG  Configuration dont on télécharge les poids Spirula (géométrie, LoMa) ; défaut : moge2-vitb
   SPIRULA_BUILD_GUI  ON pour compiler l'interface graphique (OFF par défaut)
 EOF
 }
@@ -676,9 +675,7 @@ log "Taille : $(du -h "${SAM3_MODEL_PATH}" | awk '{print $1}')"
 # Poids des modèles de géométrie (MoGe-2, Metric3D...)
 # ===============================================================
 
-weights_args=()
-[[ -z "${SPIRULA_WEIGHTS_CONFIG:-}" ]] || weights_args=(--config "${SPIRULA_WEIGHTS_CONFIG}")
-SPIRULA_BIN="${SPIRULA_BIN}" SPIRULA_MODELS_DIR="${MODEL_DIR}" bash "${SCRIPT_DIR}/install_weights.sh" ${weights_args[@]+"${weights_args[@]}"}
+SPIRULA_BIN="${SPIRULA_BIN}" SPIRULA_MODELS_DIR="${MODEL_DIR}" bash "${SCRIPT_DIR}/install_weights.sh"
 
 # ===============================================================
 # Variables d'environnement

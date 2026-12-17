@@ -1,20 +1,14 @@
 #!/usr/bin/env bash
-# Télécharge (vérification SHA-256) et enregistre les poids optionnels de Spirula : spirula weights set.
-# Spirula exige cet enregistrement par compte et par HOME, avant d'utiliser ces modèles.
-# Fichiers placés à côté du modèle SAM3 : <spirula-studio>/models/<modèle>.<extension> (SPIRULA_MODELS_DIR pour un autre dossier).
+# Télécharge (SHA-256 vérifié) et enregistre TOUS les poids optionnels de Spirula, sans paramètre : spirula weights set.
+# Spirula exige cet enregistrement par compte et par HOME. Fichiers placés à côté du modèle SAM3 :
+# <spirula-studio>/models/<modèle>.<extension>. Un fichier déjà présent n'est pas retéléchargé.
 #
-# Poids gérés (options de la configuration) :
-#   TRAIN_SP_GEOMETRY_MODEL : moge2-vits, moge2-vitb, moge2-vitl, metric3d-vit-small, metric3d-vit-large
-#   SFM_SP_FEATURES / SFM_SP_MATCHER : loma-b128, loma-b, loma-r, loma-l, loma-g (avec leur détecteur et descripteur)
+# Poids installés : moge2-vits, moge2-vitb, moge2-vitl, metric3d-vit-small, metric3d-vit-large (géométrie),
+#   loma-dad, loma-dedode-b, loma-dedode-g, loma-b128, loma-b, loma-r, loma-l, loma-g (matching LoMa).
 # Les autres modèles (ALIKED, SAM 2.1, Marigold...) utilisent le téléchargement intégré de Spirula.
 #
-# Usage : bash install/spirula/install_weights.sh [--config FICHIER] [--all] [--no-download] [modèle|modèle=fichier ...]
-#   sans argument      : moge2-vitb (défaut de TRAIN_SP_GEOMETRY_MODEL), plus tout <modèle>.* déjà présent dans models/
-#   --config FICHIER   : les modèles demandés par cette configuration (géométrie, features, matcher LoMa)
-#   --all              : tous les modèles gérés (plusieurs Go)
-#   modèle             : ce modèle, téléchargé s'il n'est pas dans models/ ; modèle=fichier : fichier existant (relatif : sous models/)
-#   --no-download      : n'enregistre que les fichiers déjà présents
-# SPIRULA_WEIGHTS="..." remplace les arguments modèle. SPIRULA_BIN pour un binaire précis.
+# Usage : bash install/spirula/install_weights.sh
+# Environnement facultatif : SPIRULA_BIN, SPIRULA_MODELS_DIR, SPIRULA_REPO_DIR.
 # Il revient à l'utilisateur de vérifier que la licence de chaque fichier autorise son usage. Appelé par install_spirula.sh.
 set -euo pipefail
 
@@ -48,32 +42,9 @@ weights_spec() {
 all_ids=(moge2-vits moge2-vitb moge2-vitl metric3d-vit-small metric3d-vit-large
          loma-dad loma-dedode-b loma-dedode-g loma-b128 loma-b loma-r loma-l loma-g)
 
-# Un matcher LoMa exige aussi le détecteur et le descripteur (dedode-b pour b128, dedode-g sinon).
-add_id() {
-  local id="$1" existing
-  for existing in ${entries[@]+"${entries[@]}"}; do [[ "$existing" != "$id" ]] || return 0; done
-  entries+=("$id")
-}
-add_loma() {
-  add_id "$1"; add_id loma-dad
-  if [[ "$1" == loma-b128 ]]; then add_id loma-dedode-b; else add_id loma-dedode-g; fi
-}
-
 sha256_of() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}'; else shasum -a 256 "$1" | awk '{print $1}'; fi
 }
-
-config="" all=false download=true
-args=()
-while (( $# )); do
-  case "$1" in
-    --config) config="${2:?--config exige un fichier}"; shift 2 ;;
-    --all) all=true; shift ;;
-    --no-download) download=false; shift ;;
-    -h | --help) sed -n '2,19p' "${BASH_SOURCE[0]}"; exit 0 ;;
-    *) args+=("$1"); shift ;;
-  esac
-done
 
 spirula_bin="${SPIRULA_BIN:-$(default_spirula_bin)}"
 if [[ "$spirula_bin" == */* ]]; then
@@ -85,60 +56,11 @@ fi
 models_dir="${SPIRULA_MODELS_DIR:-${SPIRULA_REPO_DIR:-$(dirname "$project_root")/spirula-studio}/models}"
 mkdir -p "$models_dir"
 
-entries=()
-# shellcheck disable=SC2206
-[[ ${#args[@]} -gt 0 || -z "${SPIRULA_WEIGHTS:-}" ]] || args=(${SPIRULA_WEIGHTS})
-if [[ "$all" == true ]]; then
-  for id in "${all_ids[@]}"; do add_id "$id"; done
-fi
-if [[ -n "$config" ]]; then
-  [[ -f "$config" ]] || { echo "[ERREUR] Configuration introuvable : $config" >&2; exit 1; }
-  needed="$(
-    set +u
-    # shellcheck disable=SC1090
-    source "$project_root/tools/libs/scripts/pipeline_config.sh"
-    load_pipeline_defaults "$project_root" images
-    source "$config"
-    [[ "${TRAIN_SP_GEOMETRY:-false}" != true ]] || echo "${TRAIN_SP_GEOMETRY_MODEL:-}"
-    [[ "${SFM_METHOD:-spirula}" != spirula ]] || echo "${SFM_SP_MATCHER:-} ${SFM_SP_FEATURES:-}"
-  )"
-  for id in $needed; do
-    case "$id" in
-      loma-*) add_loma "$id" ;;
-      *) weights_spec "$id" >/dev/null 2>&1 && add_id "$id" ;;
-    esac
-  done
-fi
-for entry in ${args[@]+"${args[@]}"}; do
-  [[ "${entry%%=*}" == "$entry" ]] && case "$entry" in loma-b128|loma-b|loma-r|loma-l|loma-g) add_loma "$entry"; continue ;; esac
-  add_id "$entry"
-done
-if (( ${#entries[@]} == 0 )); then
-  add_id moge2-vitb
-  for id in "${all_ids[@]}"; do
-    compgen -G "$models_dir/$id.*" >/dev/null && add_id "$id"
-  done
-fi
-
-for entry in "${entries[@]}"; do
-  id="${entry%%=*}"
+for id in "${all_ids[@]}"; do
   file=""
-  if [[ "$id" != "$entry" ]]; then
-    file="${entry#*=}"
-    [[ "$file" == /* ]] || file="$models_dir/$file"
-  else
-    candidates=()
-    for found in "$models_dir/$id".*; do [[ -e "$found" ]] && candidates+=("$found"); done
-    if (( ${#candidates[@]} > 1 )); then
-      echo "[ERREUR] $id : un seul fichier $models_dir/$id.* attendu (trouvé : ${#candidates[@]})." >&2; exit 1
-    elif (( ${#candidates[@]} == 1 )); then
-      file="${candidates[0]}"
-    fi
-  fi
+  for found in "$models_dir/$id".*; do [[ -e "$found" && "$found" != *.part ]] && file="$found"; done
   if [[ -z "$file" ]]; then
-    [[ "$download" == true ]] || { echo "[poids] $id : aucun fichier dans $models_dir, ignoré (--no-download)."; continue; }
-    spec="$(weights_spec "$id")" || { echo "[ERREUR] $id : aucun fichier dans $models_dir et pas de source connue ; utiliser $id=<fichier>." >&2; exit 1; }
-    read -r extension url sha <<< "$spec"
+    read -r extension url sha <<< "$(weights_spec "$id")"
     file="$models_dir/$id.$extension"
     echo "[poids] Téléchargement de $id : $url"
     curl -fL --retry 3 --retry-delay 2 -o "$file.part" "$url" ||
