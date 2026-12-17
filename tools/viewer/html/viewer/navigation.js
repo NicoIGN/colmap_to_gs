@@ -1047,9 +1047,10 @@ export function createNavigationSystem({
 
   function stepAutoOrbit(deltaTime) {
     const angle = (2 * Math.PI * Math.min(deltaTime, 0.25)) / AUTO_ORBIT_SECONDS;
+    // Pas d'anticollision : un blocage figerait la rotation.
     navigateWithCollision(() => {
       rotateAroundAxis(getPrincipalAxis(), angle, false);
-    }, true);
+    }, false);
     syncCamera();
     requestGifCapture();
   }

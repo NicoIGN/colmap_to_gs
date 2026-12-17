@@ -2325,9 +2325,25 @@ async function initialize() {
         });
     });
 
-    $("autoOrbitEnabled").addEventListener("change", (event) => {
-      navigation.setAutoOrbit(event.target.checked);
+    // La rotation automatique et le suivi GPS (suivi ou début → fin) sont exclusifs.
+    const orbitInput = $("autoOrbitEnabled");
+    const gpsInputs = ["gpsFollowEnabled", "gpsAutoEnabled"].map((id) => $(id));
+    orbitInput.addEventListener("change", () => {
+      navigation.setAutoOrbit(orbitInput.checked);
+      if (!orbitInput.checked) return;
+      for (const input of gpsInputs) {
+        if (!input.checked) continue;
+        input.checked = false;
+        input.dispatchEvent(new Event("change"));
+      }
     });
+    for (const input of gpsInputs) {
+      input.addEventListener("change", () => {
+        if (!input.checked || !orbitInput.checked) return;
+        orbitInput.checked = false;
+        navigation.setAutoOrbit(false);
+      });
+    }
 
     app.start();
 
