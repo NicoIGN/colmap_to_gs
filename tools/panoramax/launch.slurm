@@ -47,7 +47,7 @@ if [[ -n "${SLURM_CONDA_ENV:-}" ]]; then
   set -u
 fi
 
-PYTHON_BIN="${PYTHON_BIN:-python3}"
+PYTHON_BIN="${PYTHON_BIN:?}"
 command -v "$PYTHON_BIN" >/dev/null 2>&1 || die "Python introuvable : $PYTHON_BIN"
 command -v srun >/dev/null 2>&1 || die "srun introuvable."
 export PYTHONUNBUFFERED=1

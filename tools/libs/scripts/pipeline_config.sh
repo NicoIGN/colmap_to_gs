@@ -65,9 +65,9 @@ config_crs() {
 
 validate_bbox_config() {
   local value="${BBOX:-}"
-  config_crs GEOREF_CRS "${GEOREF_CRS:-EPSG:2154}"
-  [[ "${BBOX_MARGIN:-0}" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
-    awk -v x="${BBOX_MARGIN:-0}" 'BEGIN { exit !(x >= 0 && (x == 0 || x / 2 < x)) }' ||
+  config_crs GEOREF_CRS "${GEOREF_CRS:?}"
+  [[ "${BBOX_MARGIN:?}" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
+    awk -v x="${BBOX_MARGIN:?}" 'BEGIN { exit !(x >= 0 && (x == 0 || x / 2 < x)) }' ||
     config_error "BBOX_MARGIN doit être un nombre fini positif ou nul."
   [[ -n "$value" ]] || return 0
   awk -v bbox="$value" 'BEGIN {
@@ -80,33 +80,27 @@ validate_bbox_config() {
 }
 
 init_sfm_geometry_config() {
-  local sfm_backend="${1:-${SFM_METHOD:-spirula}}"
-  SFM_MAX_ERROR="${SFM_MAX_ERROR:-2}"
-  SFM_MIN_INLIERS="${SFM_MIN_INLIERS:-30}"
-  SFM_MIN_TRI_ANGLE="${SFM_MIN_TRI_ANGLE:-6}"
-  if [[ "$sfm_backend" == spirula ]]; then
-    SFM_SP_BA_LOSS="${SFM_SP_BA_LOSS:-huber}"
-    SFM_SP_BA_LOSS_PARAM="${SFM_SP_BA_LOSS_PARAM:-2}"
-  else
+  local sfm_backend="${1:-${SFM_METHOD:?}}"
+  if [[ "$sfm_backend" != spirula ]]; then
     SFM_SP_BA_LOSS="${SFM_SP_BA_LOSS:-}"
     SFM_SP_BA_LOSS_PARAM="${SFM_SP_BA_LOSS_PARAM:-}"
   fi
 }
 
 validate_sfm_geometry_config() {
-  local sfm_backend="${1:-${SFM_METHOD:-spirula}}"
-  local inliers="${SFM_MIN_INLIERS:-30}"
+  local sfm_backend="${1:-${SFM_METHOD:?}}"
+  local inliers="${SFM_MIN_INLIERS:?}"
   [[ "$inliers" =~ ^[1-9][0-9]*$ ]] &&
     awk -v x="$inliers" 'BEGIN { exit !(x >= 4 && x <= 1000000) }' ||
     config_error "SFM_MIN_INLIERS doit être un entier dans [4,1000000]."
   if [[ "$sfm_backend" == spirula ]]; then
-    config_choice SFM_SP_BA_LOSS "${SFM_SP_BA_LOSS:-huber}" 'trivial|huber|cauchy'
+    config_choice SFM_SP_BA_LOSS "${SFM_SP_BA_LOSS:?}" 'trivial|huber|cauchy'
   fi
   local name value
   for name in SFM_MAX_ERROR SFM_MIN_TRI_ANGLE; do
     case "$name" in
-      SFM_MAX_ERROR) value="${SFM_MAX_ERROR:-2}" ;;
-      SFM_MIN_TRI_ANGLE) value="${SFM_MIN_TRI_ANGLE:-6}" ;;
+      SFM_MAX_ERROR) value="${SFM_MAX_ERROR:?}" ;;
+      SFM_MIN_TRI_ANGLE) value="${SFM_MIN_TRI_ANGLE:?}" ;;
     esac
     [[ "$value" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
       awk -v x="$value" -v name="$name" 'BEGIN {
@@ -115,7 +109,7 @@ validate_sfm_geometry_config() {
       }' || config_error "$name hors limites : erreur [0.1,100], angle ]0,90]."
   done
   if [[ "$sfm_backend" == spirula ]]; then
-    local loss_scale="${SFM_SP_BA_LOSS_PARAM:-2}"
+    local loss_scale="${SFM_SP_BA_LOSS_PARAM:?}"
     [[ "$loss_scale" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
       awk -v x="$loss_scale" 'BEGIN { exit !(x > 0 && x <= 1000) }' ||
       config_error "SFM_SP_BA_LOSS_PARAM hors limites : échelle ]0,1000]."
@@ -156,9 +150,9 @@ validate_spirula_photometric_config() {
     [[ "$sfm_backend" == spirula ]] ||
       config_error "SFM_SP_POSITIONS est propre au SfM Spirula."
     [[ -f "$value" ]] || config_error "SFM_SP_POSITIONS introuvable : $value"
-    [[ "${SFM_SP_POSITIONS_MODE:-prior}" == prior || "${SFM_SP_POSITIONS_MODE:-}" == gauge ]] ||
+    [[ "${SFM_SP_POSITIONS_MODE:?}" == prior || "${SFM_SP_POSITIONS_MODE:-}" == gauge ]] ||
       config_error "SFM_SP_POSITIONS_MODE doit valoir prior ou gauge."
-    [[ "${SFM_SP_POSITIONS_GPS:-full}" == horizontal || "${SFM_SP_POSITIONS_GPS:-}" == full ]] ||
+    [[ "${SFM_SP_POSITIONS_GPS:?}" == horizontal || "${SFM_SP_POSITIONS_GPS:-}" == full ]] ||
       config_error "SFM_SP_POSITIONS_GPS doit valoir horizontal ou full."
   fi
 }
@@ -166,7 +160,7 @@ validate_spirula_photometric_config() {
 # Validations communes aux pipelines images/vidéos et Panoramax : les variables doivent être chargées
 # (load_pipeline_defaults). Les masques SfM héritent de TRAIN_MASKS_* quand ils sont vides.
 validate_sfm_spirula_config() {
-  [[ "${SFM_METHOD:-spirula}" == spirula ]] || return 0
+  [[ "${SFM_METHOD:?}" == spirula ]] || return 0
   config_choice SFM_SP_FEATURES "$SFM_SP_FEATURES" 'sift|aliked-n16rot|aliked-n32|loma-b128|loma-b'
   config_choice SFM_SP_MATCHER "$SFM_SP_MATCHER" 'bruteforce|lightglue|loma-b128|loma-b|loma-r|loma-l|loma-g'
   config_choice SFM_SP_PAIRS "$SFM_SP_PAIRS" 'auto|prefilter|exhaustive|sequential'

@@ -69,7 +69,7 @@ grid_run() {
   load_pipeline_defaults "$repo_root" libs
   source "$config"
   reject_legacy_config || return 1
-  [[ "${PIPELINE_CLEANUP_ON_SUCCESS:-false}" == true || "${PIPELINE_CLEANUP_ON_SUCCESS:-false}" == false ]] ||
+  [[ "${PIPELINE_CLEANUP_ON_SUCCESS:?}" == true || "${PIPELINE_CLEANUP_ON_SUCCESS:?}" == false ]] ||
     die "PIPELINE_CLEANUP_ON_SUCCESS doit valoir true ou false."
   [[ "$SPLIT_NUM_BLOCKS" == 1 ]] || die "Mode GRID : SPLIT_NUM_BLOCKS doit valoir 1 (actuel : $SPLIT_NUM_BLOCKS)."
   is_positive_integer "$NUM_CPUS" || die "NUM_CPUS doit être un entier >= 1."
@@ -153,7 +153,7 @@ grid_run() {
     tile_conf="$tile_dir/tile.conf"
 
     if [[ -f "$splat_out" && "$redo" != true ]]; then
-      "${PYTHON_BIN:-python3}" "$repo_root/tools/libs/python/pipeline_report.py" merge-grid \
+      "${PYTHON_BIN:?}" "$repo_root/tools/libs/python/pipeline_report.py" merge-grid \
         --workspace "$tile_dir" --output "$tile_report" --allow-missing || return 1
       echo "[SKIP] $id : déjà exporté"
       return 0
@@ -209,7 +209,7 @@ EOF
       echo "[SKIP] $id : aucun splat dans la dalle après découpage, rien exporté"
       return 0
     fi
-    "${PYTHON_BIN:-python3}" "$repo_root/tools/libs/python/pipeline_report.py" merge-grid \
+    "${PYTHON_BIN:?}" "$repo_root/tools/libs/python/pipeline_report.py" merge-grid \
       --workspace "$tile_dir" --output "$tile_report" || return 1
     cleanup_pipeline_artifacts "$tile_dir" "$splat_out" true || return 1
     echo "[OK] $id -> $splat_out"

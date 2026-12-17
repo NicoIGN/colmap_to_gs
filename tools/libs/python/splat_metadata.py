@@ -125,7 +125,7 @@ def main():
                         help="georef_stats.json ; sinon gauge.txt du même dossier ; absents : pas de géoréférencement")
     args = parser.parse_args()
     from crs import epsg_code  # noqa: E402  (script : tools/libs/python est le dossier courant)
-    epsg = epsg_code(os.environ.get("GEOREF_CRS", "EPSG:2154"))
+    epsg = epsg_code(os.environ["GEOREF_CRS"])
     reference = load_reference(args.stats, epsg)
     extent = splat_extent(args.splat) if reference.get("output_reference") else None
     metadata = build_metadata(args.splat, args.pipeline, reference, extent)

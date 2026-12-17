@@ -4,35 +4,35 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)/tools/libs/scr
 
 validate_config() {
   local config_errors=0 name value train_backend="${TRAIN_BACKEND:-spirula}"
-  config_choice PIPELINE_CLEANUP_ON_SUCCESS "${PIPELINE_CLEANUP_ON_SUCCESS:-false}" 'true|false'
+  config_choice PIPELINE_CLEANUP_ON_SUCCESS "${PIPELINE_CLEANUP_ON_SUCCESS:?}" 'true|false'
   reject_legacy_config || return 1
-  config_choice SFM_METHOD "${SFM_METHOD:-spirula}" 'spirula|hloc'
-  if [[ "${SFM_METHOD:-spirula}" == hloc ]]; then
-    [[ "${HLOC_CAMERA_MODEL:-OPENCV}" == EQUIRECTANGULAR && "${PANORAMAX_PICTURE_TYPE:-all}" == 360 ]] ||
+  config_choice SFM_METHOD "${SFM_METHOD:?}" 'spirula|hloc'
+  if [[ "${SFM_METHOD:?}" == hloc ]]; then
+    [[ "${HLOC_CAMERA_MODEL:?}" == EQUIRECTANGULAR && "${PANORAMAX_PICTURE_TYPE:?}" == 360 ]] ||
       config_error "Panoramax HLOC exige PANORAMAX_PICTURE_TYPE=360 et HLOC_CAMERA_MODEL=EQUIRECTANGULAR."
     [[ -z "${SFM_SP_PAIR_MAX_DISTANCE:-}" ]] ||
       config_error "SFM_SP_PAIR_MAX_DISTANCE est réservé à Spirula."
     [[ "${SFM_MVS_DENSIFY:-false}" != true ]] || config_error "MVS n'est pas disponible pour Panoramax HLOC."
-    config_positive_integer SFM_EQUIRECTANGULAR_VIEW_SIZE "${SFM_EQUIRECTANGULAR_VIEW_SIZE:-1024}"
-    value="${SFM_EQUIRECTANGULAR_VIEW_SIZE:-1024}"
+    config_positive_integer SFM_EQUIRECTANGULAR_VIEW_SIZE "${SFM_EQUIRECTANGULAR_VIEW_SIZE:?}"
+    value="${SFM_EQUIRECTANGULAR_VIEW_SIZE:?}"
     [[ "$value" =~ ^[1-9][0-9]*$ ]] && (( value >= 2 )) ||
       config_error "SFM_EQUIRECTANGULAR_VIEW_SIZE doit être >= 2."
-    config_choice HLOC_PAIRS "${HLOC_PAIRS:-retrieval}" 'retrieval|exhaustive'
+    config_choice HLOC_PAIRS "${HLOC_PAIRS:?}" 'retrieval|exhaustive'
     config_positive_integer HLOC_NUM_NEIGHBORS "${HLOC_NUM_NEIGHBORS:?}"
   fi
   config_choice TRAIN_BACKEND "$train_backend" 'spirula|nerfstudio'
   [[ -z "${MASKS_IMAGE:-}" || -f "$MASKS_IMAGE" ]] ||
     config_error "MASKS_IMAGE doit être un fichier existant."
   if [[ "$train_backend" == nerfstudio ]]; then
-    config_positive_integer TRAIN_NS_DOWNSCALE_FACTOR "${TRAIN_NS_DOWNSCALE_FACTOR:-1}"
-    case "${TRAIN_MASKS:-off}" in
+    config_positive_integer TRAIN_NS_DOWNSCALE_FACTOR "${TRAIN_NS_DOWNSCALE_FACTOR:?}"
+    case "${TRAIN_MASKS:?}" in
       on|true|1|yes)
         [[ "${TRAIN_MASKS_BACKEND:?}" == segmentation ]] ||
           config_error "Nerfstudio : utiliser TRAIN_MASKS_BACKEND=segmentation avec Mask2Former ou SegFormer." ;;
     esac
   fi
   validate_sfm_geometry_config
-  validate_spirula_photometric_config "${TRAIN_BACKEND:-spirula}" "${SFM_METHOD:-spirula}"
+  validate_spirula_photometric_config "${TRAIN_BACKEND:-spirula}" "${SFM_METHOD:?}"
   if [[ -n "${SFM_SP_IMAGE_EXPOSURE:-}" && -n "${SFM_SP_PAIR_MAX_DISTANCE:-}" ]]; then
     config_error "SFM_SP_IMAGE_EXPOSURE n'est pas disponible avec le filtrage GPS des paires (SFM_SP_PAIR_MAX_DISTANCE)."
   fi
@@ -50,11 +50,11 @@ validate_config() {
   if [[ "$train_backend" == spirula ]]; then
     config_positive_integer TRAIN_SP_CAP_MAX "${TRAIN_SP_CAP_MAX:-}"
   fi
-  config_positive_integer SFM_MAX_IMAGE_SIZE "${SFM_MAX_IMAGE_SIZE:-4096}"
+  config_positive_integer SFM_MAX_IMAGE_SIZE "${SFM_MAX_IMAGE_SIZE:?}"
   config_positive_integer SFM_ALIKED_MAX_FEATURES "${SFM_ALIKED_MAX_FEATURES:?}"
-  config_choice SFM_CAMERA_MODEL "${SFM_CAMERA_MODEL:-opencv}" \
+  config_choice SFM_CAMERA_MODEL "${SFM_CAMERA_MODEL:?}" \
     'opencv|pinhole|opencv-fisheye|equirectangular'
-  if [[ "${SFM_CAMERA_MODEL:-opencv}" == equirectangular && "$train_backend" != spirula && "${SFM_METHOD:-spirula}" != hloc ]]; then
+  if [[ "${SFM_CAMERA_MODEL:?}" == equirectangular && "$train_backend" != spirula && "${SFM_METHOD:?}" != hloc ]]; then
     config_error "SFM_CAMERA_MODEL=equirectangular exige TRAIN_BACKEND=spirula."
   fi
   for name in PANORAMAX_IMAGE_MAX NUM_CPUS; do
@@ -62,24 +62,24 @@ validate_config() {
     [[ -z "$value" ]] || config_positive_integer "$name" "$value"
   done
   validate_sfm_spirula_config
-  config_positive_integer SFM_SP_PREFILTER_NEIGHBORS "${SFM_SP_PREFILTER_NEIGHBORS:-16}"
-  config_choice TRAIN_SP_WARP_SPHERICAL "${TRAIN_SP_WARP_SPHERICAL:-true}" 'true|false'
+  config_positive_integer SFM_SP_PREFILTER_NEIGHBORS "${SFM_SP_PREFILTER_NEIGHBORS:?}"
+  config_choice TRAIN_SP_WARP_SPHERICAL "${TRAIN_SP_WARP_SPHERICAL:?}" 'true|false'
   validate_training_config
   inherit_sfm_masks_config
   validate_masks_config
   validate_merge_config
-  config_choice PANORAMAX_QUALITY "${PANORAMAX_QUALITY:-hd}" 'hd|sd|thumb'
-  config_choice PANORAMAX_PICTURE_TYPE "${PANORAMAX_PICTURE_TYPE:-all}" 'all|normal|360'
-  config_choice PANORAMAX_MULTI_CAM "${PANORAMAX_MULTI_CAM:-false}" 'true|false|1|0|yes|no|on|off'
-  case "${PANORAMAX_MULTI_CAM:-false}" in
+  config_choice PANORAMAX_QUALITY "${PANORAMAX_QUALITY:?}" 'hd|sd|thumb'
+  config_choice PANORAMAX_PICTURE_TYPE "${PANORAMAX_PICTURE_TYPE:?}" 'all|normal|360'
+  config_choice PANORAMAX_MULTI_CAM "${PANORAMAX_MULTI_CAM:?}" 'true|false|1|0|yes|no|on|off'
+  case "${PANORAMAX_MULTI_CAM:?}" in
     true|1|yes|on)
       [[ -z "${SFM_CAMERA_MODE:-}" || "$SFM_CAMERA_MODE" == folder ]] ||
         config_error "PANORAMAX_MULTI_CAM=true est incompatible avec SFM_CAMERA_MODE='$SFM_CAMERA_MODE' : chaque taille d'image devient une caméra (mode folder). Mettre SFM_CAMERA_MODE=folder ou le retirer de la configuration." ;;
   esac
-  config_choice TRAIN_CLEAN "${TRAIN_CLEAN:-false}" 'true|false|1|0|yes|no|on|off'
-  config_choice PANORAMAX_REPLACE_REQUEST "${PANORAMAX_REPLACE_REQUEST:-false}" 'true|false|1|0|yes|no|on|off'
-  config_choice EXPORT_FILTER_MODE "${EXPORT_FILTER_MODE:-apply}" 'diagnostic|apply|off'
-  value="${EXPORT_FILTER_SIZE_FACTOR:-10}"
+  config_choice TRAIN_CLEAN "${TRAIN_CLEAN:?}" 'true|false|1|0|yes|no|on|off'
+  config_choice PANORAMAX_REPLACE_REQUEST "${PANORAMAX_REPLACE_REQUEST:?}" 'true|false|1|0|yes|no|on|off'
+  config_choice EXPORT_FILTER_MODE "${EXPORT_FILTER_MODE:?}" 'diagnostic|apply|off'
+  value="${EXPORT_FILTER_SIZE_FACTOR:?}"
   [[ "$value" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
     awk -v x="$value" 'BEGIN { exit !(x > 1 && x / 2 < x) }' ||
     config_error "EXPORT_FILTER_SIZE_FACTOR='$value' doit être fini et > 1."
@@ -89,17 +89,17 @@ validate_config() {
       awk -v x="$value" 'BEGIN { exit !(x > 0 && x / 2 < x) }' ||
       config_error "SFM_SP_PAIR_MAX_DISTANCE='$value' doit être un nombre fini strictement positif."
   fi
-  value="${EXPORT_SPLAT_NAME:-panoramax.splat}"
+  value="${EXPORT_SPLAT_NAME:?}"
   [[ "$value" != */* && "$value" != .* && ( "$value" != *.* || "$value" == *.splat ) ]] ||
     config_error "EXPORT_SPLAT_NAME='$value' doit être un nom sans chemin, avec ou sans extension .splat."
   validate_bbox_config
-  value="${PANORAMAX_API_URL:-https://explore.panoramax.fr/api}"
+  value="${PANORAMAX_API_URL:?}"
   [[ "$value" =~ ^https?://[^/[:space:]]+(/[^[:space:]]*)?$ ]] ||
     config_error "PANORAMAX_API_URL='$value' doit être une URL HTTP(S)."
 
   if [[ "${1:-local}" == slurm ]]; then
-    config_positive_integer NUM_CPUS "${NUM_CPUS:-2}"
-    config_positive_integer NUM_GPUS "${NUM_GPUS:-1}"
+    config_positive_integer NUM_CPUS "${NUM_CPUS:?}"
+    config_positive_integer NUM_GPUS "${NUM_GPUS:?}"
     value="${SLURM_MEMORY:-64G}"
     [[ "$value" =~ ^[0-9]+[KkMmGgTt]?$ ]] ||
       config_error "SLURM_MEMORY='$value' attend un entier et une unité K, M, G ou T facultative."

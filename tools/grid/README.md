@@ -94,9 +94,11 @@ Dans `GRID_OUTPUT_DIR` (défaut `OUTPUT_DIR/grid`) :
   Avec `GRID_POSITIONS`, son origine est le centre de la dalle ; avec un fichier métrique global,
   l'origine de celui-ci est conservée.
 
-Les dalles déjà présentes dans `splats/` sont ignorées. `--redo` en mode grille
-est actuellement transmis à une phase `all` qui le refuse : ne pas l'utiliser
-pour relancer une dalle.
+Les dalles déjà présentes dans `splats/` sont ignorées. `--redo` les recalcule : il
+est transmis à la phase `all` de chaque dalle, qui supprime SfM, blocs et
+entraînement (masques conservés) avant de tout refaire. Avec `--tile <id>`, seule
+cette dalle est refaite. Mode images uniquement : le pipeline Panoramax refuse `--redo`
+avec la phase `all`.
 
 ## Règles de découpage
 

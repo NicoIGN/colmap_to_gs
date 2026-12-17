@@ -149,7 +149,7 @@ def ternary_enabled():
     # Spirula training always uses three-class masks (0 ignore, 128 empty, 255 keep).
     return (os.environ.get("TRAIN_BACKEND") == "spirula"
             and (bool(os.environ.get("MASKS_IMAGE")) or edge_value() is not None
-                 or enabled(os.environ.get("TRAIN_MASKS", "off"))))
+                 or enabled(os.environ["TRAIN_MASKS"])))
 
 
 def policies():
@@ -637,7 +637,7 @@ def prepare_ternary_train(images, output, selected):
         if groups["ignore"] or groups["empty"]:
             print("[AVERTISSEMENT] TRAIN_MASKS_DIR fourni : les labels SAM ignore/empty ne sont pas recalculés.",
                   flush=True)
-    elif enabled(os.environ.get("TRAIN_MASKS", "off")) and groups["ignore"] and groups["empty"] \
+    elif enabled(os.environ["TRAIN_MASKS"]) and groups["ignore"] and groups["empty"] \
             and base.get("backend") == "spirula":
         # One Spirula pass: ignore labels as text, empty labels as feature text (0/128/255 output).
         directory = output / "train_masks_sam"
@@ -653,7 +653,7 @@ def prepare_ternary_train(images, output, selected):
             generate(settings, images, directory)
             record_inputs(directory, input_digest(images))
         sam_codes = directory
-    elif enabled(os.environ.get("TRAIN_MASKS", "off")):
+    elif enabled(os.environ["TRAIN_MASKS"]):
         for group, dilate in (("ignore", 0.002), ("empty", 0.0)):
             if not groups[group]:
                 continue

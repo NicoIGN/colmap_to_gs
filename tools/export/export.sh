@@ -3,7 +3,7 @@
 # Coordinate-frame selection stays upstream.
 
 cleanup_pipeline_artifacts() {
-  [[ "${PIPELINE_CLEANUP_ON_SUCCESS:-false}" == true && "${PIPELINE_DEFER_CLEANUP:-false}" != true ]] || return 0
+  [[ "${PIPELINE_CLEANUP_ON_SUCCESS:?}" == true && "${PIPELINE_DEFER_CLEANUP:-false}" != true ]] || return 0
   local workspace="$1" final="$2" config_file="${config:-${config_path:-}}" key
   local args=(--workspace "$workspace" --final "$final")
   [[ "${3:-false}" != true ]] || args+=(--grid-tile)
@@ -13,7 +13,7 @@ cleanup_pipeline_artifacts() {
     TRAIN_MASKS_SPIRULA_MODEL SPIRULA_ROOT VIDEO; do
     [[ -z "${!key:-}" ]] || args+=(--protect "${!key}")
   done
-  "${PYTHON_BIN:-python3}" "$repo_root/tools/libs/python/pipeline_cleanup.py" "${args[@]}"
+  "${PYTHON_BIN:?}" "$repo_root/tools/libs/python/pipeline_cleanup.py" "${args[@]}"
 }
 
 # Tail commun : métadonnées du splat final.

@@ -186,7 +186,8 @@ class ConversionTest(unittest.TestCase):
         args = ["worker", "--sparse-dir", str(self.sparse), "--images-dir", str(self.images),
                 "--output-dir", str(self.root / "trained"), "--name", "test.splat"]
         with patch.object(train_block_nerfstudio, "check_runtime"), \
-                patch.object(train_block_nerfstudio, "run", fake_run), patch.object(sys, "argv", args):
+                patch.object(train_block_nerfstudio, "run", fake_run), patch.object(sys, "argv", args), \
+                patch.dict(os.environ, TRAIN_NUM_ITER="100", TRAIN_NS_DOWNSCALE_FACTOR="1", TRAIN_CLEAN="false"):
             block_main()
             raw = self.root / "trained/splats/test.splat"
             xyz = np.frombuffer(raw.read_bytes()[:12], dtype="<f4")

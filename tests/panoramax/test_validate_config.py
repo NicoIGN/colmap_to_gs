@@ -154,9 +154,7 @@ SLURM_TIME_LIMIT=48:99:00
         for mode in ("local", "slurm"):
             result, root = self.execute("validate_config.sh", """
 SFM_SP_PAIR_MAX_DISTANCE=""
-NUM_CPUS=""
 PANORAMAX_IMAGE_MAX=""
-NUM_GPUS=""
 SFM_SP_MATCHER=bruteforce
 TRAIN_SP_SPLATS_PER_IMAGE=""
 TRAIN_SP_GROWTH_FACTOR=""

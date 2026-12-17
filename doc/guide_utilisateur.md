@@ -96,7 +96,16 @@ sont vérifiés ; les étapes déjà terminées peuvent être réutilisées. Un
 changement incompatible d'images ou de paramètres SfM nécessite un nouveau
 workspace. Ne pas supprimer `inputs.json` pour contourner ce contrôle.
 
-Hors grille, les phases images suivantes se lancent **en local** :
+Un calcul images enchaîne ces phases, dans cet ordre (`--phase all`, défaut) :
+
+1. `prepare` : sélection des images, masques, SfM (puis densification MVS si
+   activée), géoréférencement, filtrage de densité du sparse, découpage en blocs.
+   Il écrit `.prepare_done`.
+2. `train-block` : entraînement et export de chaque bloc (`gs/block_NNN/`).
+3. `merge` : fusion des splats de blocs, filtrage, écriture du splat final et de
+   ses métadonnées (`EXPORT_SPLAT_NAME`).
+
+Hors grille, ces phases se lancent **en local**, une à une :
 
 ```bash
 bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --phase prepare
@@ -104,26 +113,58 @@ bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" 
 bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --phase merge
 ```
 
-`prepare` prépare les images et masques, le SfM et les blocs ; `train-block`
-entraîne et exporte le bloc indiqué (sans `--block`, tous les blocs) ; `merge`
-fusionne les splats de blocs déjà exportés et écrit le résultat final, sans
-réentraîner ni refaire leur export. Tous les blocs doivent être terminés.
+- `--phase prepare` : exécute l'étape 1 seule.
+- `--phase train-block --block N` : entraîne et exporte le bloc `N` ; `--block` est
+  obligatoire avec cette phase et refusé avec les autres. Pour entraîner tous les
+  blocs, utiliser `--phase all`.
+- `--phase merge` : fusionne les splats de blocs déjà exportés et écrit le résultat
+  final, sans réentraîner ni refaire leur export. Tous les blocs doivent être terminés.
 
-Pour forcer une phase :
+Phases annexes, sans `--redo` : `georef` (refait le seul géoréférencement sur le
+SfM existant), `mask-setup`, `mask-sfm` et `mask-train` (masques).
+
+#### Refaire une phase (`--redo`)
 
 ```bash
+# 1. Réentraîner le bloc 0
 bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --phase train-block --block 0 --redo
+# 2. Refaire la fusion (obligatoire ensuite : l'étape 1 a supprimé le splat final)
 bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --phase merge --redo
 ```
 
-`--redo` sur `train-block` supprime les sorties et marqueurs du bloc concerné et
-les sorties de fusion, puis réentraîne le bloc. Il faut ensuite relancer
-`--phase merge` une fois tous les blocs prêts. Sur `merge`, il vérifie d'abord les
-exports des blocs, puis remplace les sorties de fusion ; il ne réentraîne pas.
-Le SfM est conservé. `--redo` est refusé pour `prepare` et `all`. Dans un
-workspace images multi-modèles, les blocs sont dans `models/N` : les phases
-de bloc au niveau parent n'agissent pas sur ces sous-modèles ; la fusion parent
-peut être relancée avec `--phase merge`.
+- `--phase train-block --block N --redo` : supprime les sorties et marqueurs du
+  bloc `N` (réentraînement forcé, comme `TRAIN_CLEAN=true`) et les sorties de
+  fusion (splat final, `.unfiltered.splat`, `.filter.json`, `.metadata.json`,
+  `.merge_done`), puis réentraîne et réexporte le bloc `N`. Les autres blocs et le
+  SfM sont conservés. Il faut ensuite lancer `--phase merge` une fois tous les blocs prêts.
+- `--phase merge --redo` : vérifie d'abord que chaque bloc a son splat brut et son
+  export terminé, supprime les sorties de fusion, puis refait seulement la
+  fusion. Aucun bloc n'est réentraîné.
+- `--phase all --redo` ou `--phase prepare --redo` : supprime SfM,
+  géoréférencement, découpage, blocs, entraînements et splat final, puis les
+  recalcule. Les images sélectionnées, `inputs.json` et les masques sont conservés.
+- Les autres phases (`georef`, `mask-*`) refusent `--redo`. Avec Panoramax, seuls
+  `train-block` et `merge` l'acceptent.
+- Dans un workspace images multi-modèles, les blocs sont dans `models/N` : les
+  phases de bloc au niveau parent n'agissent pas sur ces sous-modèles ; la fusion
+  parent peut être relancée avec `--phase merge`.
+
+#### Refaire une dalle en grille
+
+Les dalles déjà présentes dans `GRID_OUTPUT_DIR/splats/` sont ignorées. Pour en
+refaire une en grille **images**, relancer avec son identifiant (visible dans
+`grid/tiles.geojson` et `grid.log`) :
+
+```bash
+bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-grid.sh" --grid --tile tile_009_008 --redo
+```
+
+- `--tile ID` (répétable) limite le calcul aux dalles indiquées ; les autres ne sont pas touchées.
+- `--redo` ignore le « déjà exporté » de la dalle et relance son pipeline complet
+  (équivalent de `--phase all --redo`) : SfM, blocs et entraînement de la dalle
+  sont supprimés puis recalculés, masques conservés. Le splat de la dalle est
+  ensuite reclippé et remplace l'ancien dans `splats/`.
+- Sans `--tile`, `--redo` refait toutes les dalles.
 
 Pour Panoramax hors grille, les phases locales utilisent des arguments
 positionnels, par exemple `CONFIG train-block 0 --redo` ou `CONFIG merge --redo`.
@@ -131,8 +172,8 @@ Les lanceurs Slurm ne prennent pas ces options de phase.
 
 En grille **images**, `--grid --merge-only` termine l'export sans relancer l'entraînement
 (voir [tools/grid/README.md](../tools/grid/README.md#terminer-lexport-sans-relancer-lentraînement-images)).
-`--redo` seul en mode grille ne fonctionne pas actuellement : la phase `all`
-de chaque dalle le refuse.
+En grille Panoramax, `--redo` est refusé par la phase `all` de chaque dalle : il
+n'existe pas de relance forcée d'une dalle.
 
 Ces reprises exigent les intermédiaires nécessaires. Après un nettoyage réussi
 avec `PIPELINE_CLEANUP_ON_SUCCESS="true"`, ils peuvent avoir été supprimés.

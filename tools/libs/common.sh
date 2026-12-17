@@ -42,7 +42,7 @@ load_config() {
   source "$config"
   reject_legacy_config || exit 1
   reject_panoramax_params
-  init_sfm_geometry_config "${SFM_METHOD:-spirula}"
+  init_sfm_geometry_config "${SFM_METHOD:?}"
   for name in INPUT_IMAGES_DIR INPUT_RECURSIVE MASKS_SPIRULA_MODEL MASKS_SPIRULA_DEVICE \
     MASKS_LABELS MASKS_CONFIDENCE MASKS_DILATE MASKS_MAX_FRACTION; do
     if [[ "${!name+x}" == x ]]; then
@@ -82,9 +82,6 @@ load_config() {
       fi
     done
   fi
-  SFM_PREPARE_IMAGES="${SFM_PREPARE_IMAGES:-false}"
-  SFM_CAMERA_MODEL="${SFM_CAMERA_MODEL:-opencv}"
-  GEOREF_FROM_EXIF="${GEOREF_FROM_EXIF:-true}"
   if [[ -n "${BBOX:-}" && "$GEOREF_FROM_EXIF" != true &&
         -z "${GEOREF_GPX_FILE:-}" && -z "${SFM_SP_POSITIONS:-}" ]]; then
     die "BBOX exige un géoréférencement : activer GEOREF_FROM_EXIF ou fournir des positions métriques ou un GPX."
@@ -119,7 +116,7 @@ load_config() {
   validate_training_config
   config_choice SFM_IMAGES_RECURSIVE "$SFM_IMAGES_RECURSIVE" 'true|false'
   config_choice PIPELINE_RESUME "$PIPELINE_RESUME" 'true|false'
-  config_choice PIPELINE_CLEANUP_ON_SUCCESS "${PIPELINE_CLEANUP_ON_SUCCESS:-false}" 'true|false'
+  config_choice PIPELINE_CLEANUP_ON_SUCCESS "${PIPELINE_CLEANUP_ON_SUCCESS:?}" 'true|false'
   config_choice REMOVE_LOCKS "$REMOVE_LOCKS" 'true|false'
   if [[ "$REMOVE_LOCKS" == true && "$PIPELINE_RESUME" != true ]]; then
     config_error "REMOVE_LOCKS=true exige PIPELINE_RESUME=true."

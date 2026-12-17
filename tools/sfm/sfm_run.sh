@@ -24,12 +24,7 @@ done
 [[ -n "$sfm" && -n "$images" ]] || { echo "--sfm-dir et --images-dir sont obligatoires." >&2; exit 2; }
 die() { echo "[ERREUR] $*" >&2; exit 1; }
 
-PYTHON_BIN="${PYTHON_BIN:-python3}"
-SFM_METHOD="${SFM_METHOD:-spirula}"
 PIPELINE_RESUME="${PIPELINE_RESUME:-false}"
-export SFM_CAMERA_SPLIT="${SFM_CAMERA_SPLIT:-false}"
-export SFM_CAMERA_SPLIT_MIN_IMAGES="${SFM_CAMERA_SPLIT_MIN_IMAGES:-50}"
-SFM_MASKS="${SFM_MASKS:-off}"
 sparse="$sfm/sparse/0"
 
 case "$SFM_METHOD" in
