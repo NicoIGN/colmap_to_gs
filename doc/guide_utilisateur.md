@@ -172,7 +172,7 @@ Définition et valeurs par défaut des paramètres : `bash scripts/helper.sh <PA
 - `PANORAMAX_REPLACE_REQUEST` : `true` archive une requête différente puis retélécharge ; `false` arrête le lancement.
 
 **SfM**
-- `COLMAP_METHOD` : producteur du modèle (`spirula`, `colmap`, `hloc`, `nerfstudio`).
+- `SFM_METHOD` : producteur du modèle (`spirula`, `colmap`, `hloc`, `nerfstudio`).
 - `SFM_MAX_IMAGE_SIZE` : résolution maximale des images pour le SfM (`4096` par défaut). La réduire diminue fortement la mémoire GPU.
 - `SFM_ALIKED_MAX_FEATURES` : nombre maximal de points par image (`8192` par défaut).
 - `SFM_SP_QUALITY` : préréglage Spirula, de `low` à `extreme` (`high` par défaut).
@@ -192,9 +192,9 @@ Définition et valeurs par défaut des paramètres : `bash scripts/helper.sh <PA
 - `TRAIN_MASKS_EMPTY_LABELS` : labels SAM appris comme espace vide (`sky` par défaut).
 - `TRAIN_MASKS_IGNORE_LABELS` : labels SAM exclus de la perte (vide par défaut, ex. `person,car`). Un label ne peut pas être dans les deux listes.
 - `SFM_MASKS_EDGE_VALUE` / `TRAIN_MASKS_EDGE_VALUE` : vide (défaut) ; `0` ou `255` exclut les pixels de bord de chaque image ayant cette valeur de gris, du SfM ou de l'entraînement. Indépendants, s'appliquent à tous les backends.
-- Avec Spirula, les masques d'entraînement suivent la convention native 0/128/255 (`train_masks_ternary/` : 255 garder, 128 vide, 0 ignorer). Priorité : `IMAGE_MASK` et bords exclus, puis labels ignore, puis labels empty. `TRAIN_MASKS_MODE` et `TRAIN_MASK_ENCODING` n'existent plus.
+- Avec Spirula, les masques d'entraînement suivent la convention native 0/128/255 (`train_masks_ternary/` : 255 garder, 128 vide, 0 ignorer). Priorité : `MASKS_IMAGE` et bords exclus, puis labels ignore, puis labels empty. `TRAIN_MASKS_MODE` et `TRAIN_MASK_ENCODING` n'existent plus.
 - Avec une ROI Spirula (`TRAIN_SP_ROI_SPARSE_DILATE`), Spirula amont binarise le masque : le vide devient garder dans la ROI et ignorer hors ROI ; la classe ignorer est conservée. Le correctif optionnel `install/spirula/patch/v2026.12.15/0004-roi-keep-mask-classes.patch.disabled` (à renommer en `.patch`, puis `--update`) conserve les classes.
-- `TRAIN_MASKS_DIR` : dossier de masques PNG déjà calculés, réutilisé sans modèle ni GPU. Avec Spirula, il contient des masques 0/128/255 (0 ignorer, 128 vide, 255 garder) ; `IMAGE_MASK` et `AUTODETECT_EDGE_MASK_VALUE` restent appliqués par-dessus, et les labels SAM ne sont pas recalculés.
+- `TRAIN_MASKS_DIR` : dossier de masques PNG déjà calculés, réutilisé sans modèle ni GPU. Avec Spirula, il contient des masques 0/128/255 (0 ignorer, 128 vide, 255 garder) ; `MASKS_IMAGE` et `AUTODETECT_EDGE_MASK_VALUE` restent appliqués par-dessus, et les labels SAM ne sont pas recalculés.
 
 **Découpage**
 - `SPLIT_NUM_BLOCKS` : nombre de blocs **par modèle COLMAP** (`1` = un bloc par modèle). Plusieurs modèles représentatifs peuvent donc produire plusieurs entraînements avant fusion.
@@ -231,7 +231,7 @@ Définition et valeurs par défaut des paramètres : `bash scripts/helper.sh <PA
   intervient après la découpe réussie de chaque dalle ; les dalles en échec restent reprenables.
   Après nettoyage, les intermédiaires supprimés ne permettent plus de reprendre ou de refaire
   la fusion : utiliser cette option seulement si les résultats finaux suffisent.
-- `POSTPROCESS_FILTER_MODE` : `diagnostic` (exporte les candidats rejetés sans les retirer), `apply` (les retire, défaut) ou `off`.
+- `EXPORT_FILTER_MODE` : `diagnostic` (exporte les candidats rejetés sans les retirer), `apply` (les retire, défaut) ou `off`.
   Si `SFM_FILTER_DENSITY=true` et qu'il n'y a qu'un bloc, l'export Spirula utilise
   directement les points de `sparse_clean` pour la BBOX. Une BBOX ne garantit pas la proximité de
   chaque splat avec un point sparse.
@@ -239,7 +239,7 @@ Définition et valeurs par défaut des paramètres : `bash scripts/helper.sh <PA
   dans `bbox_clean`. Après nettoyage, ce rapport est archivé dans `logs/artifacts/`.
 
 **Export**
-- `MERGE_STRENGTH` : multiplicateur de taille des voxels de fusion (`1.0` par défaut).
+- `EXPORT_MERGE_STRENGTH` : multiplicateur de taille des voxels de fusion (`1.0` par défaut).
 - `EXPORT_SPLAT_NAME` : nom du fichier `.splat` exporté.
 
 **Grid** (`--grid`)
@@ -266,7 +266,7 @@ Définition et valeurs par défaut des paramètres : `bash scripts/helper.sh <PA
 - **Conversion des poses caméra IGNF `.CON` et du LiDAR `.LAZ`** :
   [tools/legacy/con_laz_to_orientations](../tools/legacy/con_laz_to_orientations/README.md).
 - **Masques de segmentation** :
-  [tools/masks](../tools/masks/README.md), notamment `IMAGE_MASK` pour un
+  [tools/masks](../tools/masks/README.md), notamment `MASKS_IMAGE` pour un
   masque commun aux images, avec ou sans segmentation.
 - **Filtrage et fusion des splats** :
   [tools/export](../tools/export/README.md).

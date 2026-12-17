@@ -17,10 +17,10 @@ export_name="block.splat"
 
 python_bin="${PYTHON_BIN:-python}"
 export_script="${EXPORT_SCRIPT:-$script_dir/../../export/export_ply.py}"
-export_filter_mode="${POSTPROCESS_FILTER_MODE:-apply}"
+export_filter_mode="${EXPORT_FILTER_MODE:-apply}"
 export_points_override=""
-shape_max_aspect_ratio="${POSTPROCESS_SHAPE_MAX_ASPECT_RATIO:-}"
-shape_isolation_factor="${POSTPROCESS_SHAPE_ISOLATION_FACTOR:-}"
+shape_max_aspect_ratio="${EXPORT_SHAPE_MAX_ASPECT_RATIO:-}"
+shape_isolation_factor="${EXPORT_SHAPE_ISOLATION_FACTOR:-}"
 
 quality="${TRAIN_SP_QUALITY:-}"
 distraction_robustness="${TRAIN_SP_DISTRACTION_ROBUSTNESS:-off}"

@@ -131,11 +131,11 @@ def load_all():
 
 
 def phases_of(key):
-    if key == "IMAGE_MASK":
+    if key == "MASKS_IMAGE":
         return ["sfm", "masques", "train"]
     if key in COMMON_KEYS:
         return ["commun"]
-    if key == "COLMAP_METHOD" or key.startswith("HLOC_"):
+    if key == "SFM_METHOD" or key.startswith("HLOC_"):
         return ["sfm"]
     if key == "PANORAMAX_MULTI_CAM":
         return ["download", "sfm"]
@@ -151,7 +151,7 @@ def phases_of(key):
         return ["train"]
     if key.startswith("SPLIT_"):
         return ["split"]
-    if key in {"EXPORT_SPLAT_NAME", "MERGE_STRENGTH"}:
+    if key in {"EXPORT_SPLAT_NAME", "EXPORT_MERGE_STRENGTH"}:
         return ["export"]
     if key.startswith("POSTPROCESS_"):
         return ["postprocess"]
@@ -161,7 +161,7 @@ def phases_of(key):
 
 
 def backends_of(key):
-    if key == "COLMAP_METHOD":
+    if key == "SFM_METHOD":
         return ["tous"]
     if key.startswith("HLOC_"):
         return ["hloc"]

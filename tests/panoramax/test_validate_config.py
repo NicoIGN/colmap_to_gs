@@ -29,13 +29,13 @@ def effective_panoramax_values():
 class ValidateConfigTest(unittest.TestCase):
     def test_missing_image_mask_is_rejected_before_launch(self):
         for script in ("../../scripts/local/panoramax_to_3dgs.sh", "launch.sh"):
-            result, root = self.execute(script, 'IMAGE_MASK="missing-image-mask.png"\n')
+            result, root = self.execute(script, 'MASKS_IMAGE="missing-image-mask.png"\n')
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("IMAGE_MASK", result.stderr)
+            self.assertIn("MASKS_IMAGE", result.stderr)
             self.assertFalse((root / "output").exists())
 
     def test_external_masks_and_image_mask_do_not_require_a_model(self):
-        extra = (f'IMAGE_MASK="{__file__}"\nSFM_MASKS=on\nTRAIN_MASKS=on\n'
+        extra = (f'MASKS_IMAGE="{__file__}"\nSFM_MASKS=on\nTRAIN_MASKS=on\n'
                  f'SFM_MASKS_DIR="{ROOT}"\nTRAIN_MASKS_DIR="{ROOT}"\n'
                  'SFM_MASKS_SPIRULA_MODEL=""\nTRAIN_MASKS_SPIRULA_MODEL=""\n'
                  'TRAIN_MASKS_BACKEND=spirula\n')
@@ -43,7 +43,7 @@ class ValidateConfigTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_hloc_360_requires_projection_and_disallows_spirula_pair_filter(self):
-        extra = ('COLMAP_METHOD=hloc\nPANORAMAX_PICTURE_TYPE=360\n'
+        extra = ('SFM_METHOD=hloc\nPANORAMAX_PICTURE_TYPE=360\n'
                  'HLOC_CAMERA_MODEL=EQUIRECTANGULAR\nTRAIN_BACKEND=nerfstudio\n')
         result, _ = self.execute("validate_config.sh", extra, "slurm")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -51,11 +51,11 @@ class ValidateConfigTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("réservé à Spirula", result.stderr)
         result, _ = self.execute("validate_config.sh",
-                                 'COLMAP_METHOD=hloc\nPANORAMAX_PICTURE_TYPE=all\n', "slurm")
+                                 'SFM_METHOD=hloc\nPANORAMAX_PICTURE_TYPE=all\n', "slurm")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("PANORAMAX_PICTURE_TYPE=360", result.stderr)
         result, _ = self.execute("validate_config.sh",
-                                 'COLMAP_METHOD=hloc\nPANORAMAX_PICTURE_TYPE=360\n'
+                                 'SFM_METHOD=hloc\nPANORAMAX_PICTURE_TYPE=360\n'
                                  'HLOC_CAMERA_MODEL=OPENCV\n', "slurm")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("HLOC_CAMERA_MODEL=EQUIRECTANGULAR", result.stderr)
@@ -112,10 +112,10 @@ BBOX="4,3,2,1"
 GEOREF_CRS=0
 PANORAMAX_API_URL=example.test
 EXPORT_SPLAT_NAME=bad.ply
-MERGE_STRENGTH=0
-POSTPROCESS_FILTER_MODE=aply
-POSTPROCESS_FILTER_SIZE_FACTOR=1
-POSTPROCESS_FILTER_SIZE_FACTOR=1
+EXPORT_MERGE_STRENGTH=0
+EXPORT_FILTER_MODE=aply
+EXPORT_FILTER_SIZE_FACTOR=1
+EXPORT_FILTER_SIZE_FACTOR=1
 TRAIN_SP_SPLATS_PER_IMAGE=0
 TRAIN_SP_GROWTH_FACTOR=1
 TRAIN_SP_REFINE_STOP_NUM_ITER=-1
@@ -140,8 +140,8 @@ SLURM_TIME_LIMIT=48:99:00
                      "SPLIT_NUM_BLOCKS", "TRAIN_NUM_ITER", "TRAIN_SP_CAP_MAX", "NUM_CPUS",
                      "SFM_SP_PAIR_MAX_DISTANCE", "SPLIT_OVERLAP_MAX_FRACTION", "TRAIN_CLEAN", "PANORAMAX_REPLACE_REQUEST",
                      "PANORAMAX_QUALITY", "BBOX", "GEOREF_CRS", "PANORAMAX_API_URL",
-                     "EXPORT_SPLAT_NAME", "MERGE_STRENGTH",
-                     "POSTPROCESS_FILTER_MODE", "POSTPROCESS_FILTER_SIZE_FACTOR",
+                     "EXPORT_SPLAT_NAME", "EXPORT_MERGE_STRENGTH",
+                     "EXPORT_FILTER_MODE", "EXPORT_FILTER_SIZE_FACTOR",
                      "TRAIN_SP_SPLATS_PER_IMAGE", "TRAIN_SP_GROWTH_FACTOR", "TRAIN_SP_REFINE_STOP_NUM_ITER",
                      "TRAIN_SP_FLOATER_SUPPRESSION", "TRAIN_SP_QUALITY", "TRAIN_SP_DISTRACTION_ROBUSTNESS", "SFM_MAX_ERROR", "TRAIN_MASKS", "TRAIN_MASKS_BACKEND",
                      "TRAIN_MASKS_CONFIDENCE", "TRAIN_MASKS_DILATE", "TRAIN_MASKS_MAX_FRACTION",
@@ -311,8 +311,8 @@ SFM_SP_PAIR_MAX_DISTANCE=30
                            "\n".join(path.read_text() for path in DEFAULT_FILES), re.MULTILINE)
         shared = {"OUTPUT_DIR", "SPIRULA_BIN", "SPIRULA_DEVICE", "PYTHON_BIN",
                   "MVK_CONFIG_LOG_LEVEL", "SS_NN_LOG", "NUM_CPUS", "NUM_GPUS",
-                  "PIPELINE_RESUME", "PIPELINE_CLEANUP_ON_SUCCESS", "REMOVE_LOCKS", "COLMAP_METHOD", "SFM_MVS_DENSIFY", "TRAIN_BACKEND",
-                  "KMP_DUPLICATE_LIB_OK", "BBOX_MARGIN", "IMAGE_MASK", "SFM_MASKS_EDGE_VALUE", "TRAIN_MASKS_EDGE_VALUE"}
+                  "PIPELINE_RESUME", "PIPELINE_CLEANUP_ON_SUCCESS", "REMOVE_LOCKS", "SFM_METHOD", "SFM_MVS_DENSIFY", "TRAIN_BACKEND",
+                  "KMP_DUPLICATE_LIB_OK", "BBOX_MARGIN", "MASKS_IMAGE", "SFM_MASKS_EDGE_VALUE", "TRAIN_MASKS_EDGE_VALUE"}
         prefixes = ("PANORAMAX_", "SFM_", "TRAIN_", "SPLIT_", "MASKS_", "HLOC_", "GEOREF_",
                     "MERGE_", "POSTPROCESS_", "EXPORT_", "SLURM_", "NS_", "GRID_")
         for name in names:

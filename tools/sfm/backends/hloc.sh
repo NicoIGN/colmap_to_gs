@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Backend HLOC : extraction, appariement et triangulation pycolmap (COLMAP_METHOD=hloc).
+# Backend HLOC : extraction, appariement et triangulation pycolmap (SFM_METHOD=hloc).
 set -Eeuo pipefail
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 # Étapes recover et refine : sans objet pour cette méthode.

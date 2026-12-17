@@ -219,7 +219,7 @@ def load_image_mask(path):
     with Image.open(io.BytesIO(data)) as image:
         if ("A" in image.getbands() or "transparency" in image.info) and \
                 image.convert("RGBA").getchannel("A").getextrema() != (255, 255):
-            raise ValueError(f"IMAGE_MASK ne doit pas contenir de transparence : {path}")
+            raise ValueError(f"MASKS_IMAGE ne doit pas contenir de transparence : {path}")
         pixels = np.asarray(image.convert("RGB") if image.mode in ("P", "PA", "LA", "RGBA") else image)
         if pixels.ndim == 3:
             pixels = np.any(pixels[..., :3] != 0, axis=2)
@@ -234,7 +234,7 @@ def validate_image_mask(images_dir, images, mask):
         with Image.open(images_dir / name) as image:
             if image.size != expected:
                 raise ValueError(
-                    f"IMAGE_MASK : dimensions {expected} incompatibles avec "
+                    f"MASKS_IMAGE : dimensions {expected} incompatibles avec "
                     f"{name} ({image.size}), dans l'orientation brute."
                 )
 

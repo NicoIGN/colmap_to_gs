@@ -115,7 +115,7 @@ class ConversionTest(unittest.TestCase):
         env = {
             "SFM_BACKEND_DIR": str(self.root / "native/sfm"), "SFM_BACKEND_IMAGES": str(self.images),
             "SFM_BACKEND_MASK_DIR": str(masks), "SFM_BACKEND_CAMERA_MODE": "folder",
-            "COLMAP_METHOD": "colmap",
+            "SFM_METHOD": "colmap",
             "SFM_COLMAP_BIN": "colmap", "SFM_COLMAP_USE_GPU": "false",
             "SFM_COLMAP_MATCHING": "exhaustive",
             "SFM_CAMERA_MODEL": "opencv", "SFM_MAX_IMAGE_SIZE": "2048",
@@ -143,7 +143,7 @@ class ConversionTest(unittest.TestCase):
         env = {
             "SFM_BACKEND_DIR": str(self.root / "ns/sfm"), "SFM_BACKEND_IMAGES": str(self.images),
             "SFM_BACKEND_CAMERA_MODE": "folder", "SFM_BACKEND_MASK_DIR": "",
-            "COLMAP_METHOD": "nerfstudio",
+            "SFM_METHOD": "nerfstudio",
             "SFM_COLMAP_MATCHING": "exhaustive", "SFM_COLMAP_BIN": "colmap",
             "SFM_NS_PROCESS_DATA_BIN": "ns-process-data", "SFM_CAMERA_MODEL": "opencv",
         }

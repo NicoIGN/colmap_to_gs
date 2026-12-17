@@ -246,7 +246,7 @@ def portable_record(record):
 
 
 # Each rule maps a setting prefix to the stage that consumes it and, when given,
-# to the COLMAP_METHOD values for which it matters. Unmatched settings are SfM.
+# to the SFM_METHOD values for which it matters. Unmatched settings are SfM.
 SETTING_RULES = (
     ("SFM_MASKS", "masks_sfm", None),
     ("TRAIN_MASKS", "masks_train", None),
@@ -342,7 +342,7 @@ def prepare(check=False, phase="prepare"):
     source = Path(os.environ["SFM_IMAGES_DIR"]).resolve()
     output = Path(os.environ["OUTPUT_DIR"]).resolve()
     recursive = os.environ["SFM_IMAGES_RECURSIVE"] == "true"
-    project = (os.environ.get("COLMAP_METHOD", "spirula") == "hloc"
+    project = (os.environ.get("SFM_METHOD", "spirula") == "hloc"
                and os.environ.get("HLOC_CAMERA_MODEL", "OPENCV") == "EQUIRECTANGULAR")
     selected_dir = output / ("panoramas" if project else "images")
     print(f"[images] Inventaire des fichiers dans {source}...", flush=True)
@@ -369,7 +369,7 @@ def prepare(check=False, phase="prepare"):
         image.extend([path.stat().st_size, file_sha256(path)])
         if index % 100 == 0 or index == len(images):
             print(f"[images] Calcul des empreintes : {index}/{len(images)}", flush=True)
-    method = os.environ.get("COLMAP_METHOD", "spirula")
+    method = os.environ.get("SFM_METHOD", "spirula")
     settings = {key: value for key, value in os.environ.items()
                 if key.startswith(("SFM_", "TRAIN_MASKS")) and key not in RESOURCE_ENV}
     if not project:

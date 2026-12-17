@@ -13,7 +13,7 @@ bash tools/sfm/run_standard_images.sh /chemin/config.sh
 
 ## 2. Entrées et sorties
 
-**Entrées.** Les images de `SFM_IMAGES_DIR` ; le modèle est produit par la méthode `COLMAP_METHOD`.
+**Entrées.** Les images de `SFM_IMAGES_DIR` ; le modèle est produit par la méthode `SFM_METHOD`.
 La conversion de poses caméra et de nuages (orientations JSON, PLY, `.CON`/`.LAZ`)
 est un outil [legacy](../legacy/con_laz_to_orientations/README.md), hors pipeline.
 
@@ -26,7 +26,7 @@ pas fournir un résultat géoréférencé à partir des EXIF.
 
 ## 3. Configuration et utilisation
 
-**Méthodes.** `COLMAP_METHOD` choisit la production des caméras et points :
+**Méthodes.** `SFM_METHOD` choisit la production des caméras et points :
 
 - `spirula` : SfM Spirula existant, masques et géoréférencement EXIF automatiques.
 - `colmap` : COLMAP direct avec SIFT, masques par image, matching exhaustif ou
@@ -128,7 +128,7 @@ modèles au niveau du parent.
 ## 4. Fonctionnement interne
 
 **Organisation.** Tout le code SfM est regroupé ici, avec une interface commune
-(`run_standard_images.sh` puis `sfm_run.sh`, qui appelle `backends/$COLMAP_METHOD.sh`) :
+(`run_standard_images.sh` puis `sfm_run.sh`, qui appelle `backends/$SFM_METHOD.sh`) :
 
 | Emplacement | Contenu |
 |---|---|

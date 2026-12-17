@@ -93,7 +93,7 @@ set_pipeline_stage "initialisation"
   die "PANORAMAX_QUALITY doit être hd, sd ou thumb."
 [[ "$PANORAMAX_PICTURE_TYPE" == all || "$PANORAMAX_PICTURE_TYPE" == normal || "$PANORAMAX_PICTURE_TYPE" == 360 ]] ||
   die "PANORAMAX_PICTURE_TYPE doit être all, normal ou 360."
-if [[ "$PANORAMAX_PICTURE_TYPE" == 360 && "${COLMAP_METHOD:-spirula}" == spirula && "${SFM_CAMERA_MODEL:-opencv}" != equirectangular ]]; then
+if [[ "$PANORAMAX_PICTURE_TYPE" == 360 && "${SFM_METHOD:-spirula}" == spirula && "${SFM_CAMERA_MODEL:-opencv}" != equirectangular ]]; then
   echo "[config] PANORAMAX_PICTURE_TYPE=360 : SFM_CAMERA_MODEL=equirectangular (au lieu de ${SFM_CAMERA_MODEL:-opencv})." >&2
   SFM_CAMERA_MODEL=equirectangular
 fi
@@ -292,7 +292,7 @@ PY
     printf 'source %q\n' "$config_path"
     printf '%s\n' 'unset BBOX ${!PANORAMAX_@}'
     [[ -z "$positions" ]] || printf 'SFM_SP_POSITIONS=%q\n' "$positions"
-    if [[ "$camera_model" == equirectangular && "${COLMAP_METHOD:-spirula}" == spirula ]]; then
+    if [[ "$camera_model" == equirectangular && "${SFM_METHOD:-spirula}" == spirula ]]; then
       printf 'SFM_CAMERA_MODEL=equirectangular\n'
     elif [[ -n "$focal" ]]; then
       printf 'SFM_SP_FOCAL=%q\n' "$focal"

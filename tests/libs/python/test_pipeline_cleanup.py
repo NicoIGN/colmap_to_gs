@@ -78,7 +78,7 @@ class PipelineCleanupTest(unittest.TestCase):
         fixed = workspace / "images/fixed.png"
         fixed.write_bytes(b"mask")
         (workspace / "images/generated.jpg").write_bytes(b"temporary")
-        cleanup(workspace, final, environ={"IMAGE_MASK": str(fixed)})
+        cleanup(workspace, final, environ={"MASKS_IMAGE": str(fixed)})
         self.assertEqual(fixed.read_bytes(), b"mask")
         self.assertFalse((workspace / "images/generated.jpg").exists())
 

@@ -129,7 +129,7 @@ if [[ -z "${SLURM_JOB_ID:-}" ]]; then
   exec > >(tee -a "$OUTPUT_DIR/logs/${phase}-${block:-all}.log") 2>&1
 fi
 export PYTHONUNBUFFERED=1
-export POSTPROCESS_FILTER_MODE
+export EXPORT_FILTER_MODE
 sfm="$OUTPUT_DIR/sfm"
 sfm_masks="$OUTPUT_DIR/feature_masks"
 train_masks="$OUTPUT_DIR/train_masks"
@@ -184,7 +184,7 @@ merge_model_splats() {
   metadata="$OUTPUT_DIR/models/${indices[0]}/${EXPORT_SPLAT_NAME%.*}.metadata.json"
   [[ -s "$metadata" ]] || die "Métadonnées absentes pour le modèle ${indices[0]} : $metadata"
   set_stage "fusion des splats des modèles"
-  merge_pipeline_splats "$OUTPUT_DIR/$EXPORT_SPLAT_NAME" "$MERGE_STRENGTH" "${splats[@]}"
+  merge_pipeline_splats "$OUTPUT_DIR/$EXPORT_SPLAT_NAME" "$EXPORT_MERGE_STRENGTH" "${splats[@]}"
   "$PYTHON_BIN" "$repo_root/tools/libs/python/splat_metadata.py" \
     --splat "$OUTPUT_DIR/$EXPORT_SPLAT_NAME" --pipeline images_to_3dgs --stats "$metadata"
   for index in "${indices[@]}"; do
@@ -361,17 +361,17 @@ if [[ "$phase" == all || "$phase" == train-block ]]; then
     set_stage "entraînement $id"
     args=(--sparse-dir "$blocks/$id" --images-dir "$selected" --output-dir "$gs_root/$id"
           --spirula-bin "$SPIRULA_BIN" --python-bin "$PYTHON_BIN"
-          --export-filter-mode "$POSTPROCESS_FILTER_MODE" --name "$id.splat")
+          --export-filter-mode "$EXPORT_FILTER_MODE" --name "$id.splat")
     if [[ "$TRAIN_BACKEND" == spirula && "$SFM_FILTER_DENSITY" == true &&
           "$SPLIT_NUM_BLOCKS" == 1 ]]; then
       args+=(--export-points "$OUTPUT_DIR/sparse_clean/points3D.bin")
     fi
     [[ "$redo" != true ]] || args+=(--clean)
-    [[ -z "${POSTPROCESS_SHAPE_MAX_ASPECT_RATIO:-}" ]] ||
-      args+=(--shape-max-aspect-ratio "$POSTPROCESS_SHAPE_MAX_ASPECT_RATIO" --shape-isolation-factor "$POSTPROCESS_SHAPE_ISOLATION_FACTOR")
-    if [[ "$TRAIN_BACKEND" == spirula && ( "$TRAIN_MASKS" == on || -n "${IMAGE_MASK:-}" || -n "${TRAIN_MASKS_EDGE_VALUE:-}" ) ]]; then
+    [[ -z "${EXPORT_SHAPE_MAX_ASPECT_RATIO:-}" ]] ||
+      args+=(--shape-max-aspect-ratio "$EXPORT_SHAPE_MAX_ASPECT_RATIO" --shape-isolation-factor "$EXPORT_SHAPE_ISOLATION_FACTOR")
+    if [[ "$TRAIN_BACKEND" == spirula && ( "$TRAIN_MASKS" == on || -n "${MASKS_IMAGE:-}" || -n "${TRAIN_MASKS_EDGE_VALUE:-}" ) ]]; then
       args+=(--masks-dir "$OUTPUT_DIR/train_masks_ternary")
-    elif [[ "$TRAIN_MASKS" == on || -n "${IMAGE_MASK:-}" || -n "${TRAIN_MASKS_EDGE_VALUE:-}" ]]; then
+    elif [[ "$TRAIN_MASKS" == on || -n "${MASKS_IMAGE:-}" || -n "${TRAIN_MASKS_EDGE_VALUE:-}" ]]; then
       args+=(--masks-dir "$train_masks")
     fi
     bash "$repo_root/tools/training/train_block.sh" "${args[@]}"

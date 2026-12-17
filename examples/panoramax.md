@@ -115,7 +115,7 @@ PANORAMAX_PROVIDER="gaelle.gabriel@paris.fr"
 ayant un seul provider, cela revient à `PANORAMAX_FILTERS="geovisio:producer=gaelle.gabriel@paris.fr"`.
 
 Pour les panoramas 360 avec HLOC, ajouter à la configuration
-`PANORAMAX_PICTURE_TYPE=360`, `COLMAP_METHOD=hloc` et
+`PANORAMAX_PICTURE_TYPE=360`, `SFM_METHOD=hloc` et
 `HLOC_CAMERA_MODEL=EQUIRECTANGULAR`. Les prérequis de reconstruction et
 d'entraînement et les limites de ce mode sont décrits dans la documentation.
 `PANORAMAX_PICTURE_TYPE=360` ou `normal` filtre le téléchargement : le type STAC

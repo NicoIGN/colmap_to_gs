@@ -3,14 +3,14 @@
 SFM_IMAGES_DIR="/chemin/images"
 OUTPUT_DIR="/chemin/dataset-colmap"
 PYTHON_BIN="python3"
-COLMAP_METHOD="spirula" # spirula | colmap | nerfstudio
+SFM_METHOD="spirula" # spirula | colmap | nerfstudio
 SPIRULA_BIN="/chemin/spirula"
-# --- COLMAP_METHOD=colmap uniquement ---
+# --- SFM_METHOD=colmap uniquement ---
 SFM_COLMAP_BIN="colmap"
 SFM_COLMAP_USE_GPU="false"
 # --- Matching COLMAP direct / ns-process-data ---
 SFM_COLMAP_MATCHING="exhaustive"
-# --- COLMAP_METHOD=nerfstudio uniquement ---
+# --- SFM_METHOD=nerfstudio uniquement ---
 SFM_NS_PROCESS_DATA_BIN="ns-process-data"
 SFM_CAMERA_MODEL="opencv"
 SFM_CAMERA_MODE="folder" # ns-process-data exige single (validé dans libs/common.sh)

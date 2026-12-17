@@ -134,7 +134,7 @@ class NativeMasksTest(unittest.TestCase):
         image = Image.new("L", (16, 8), 255)
         image.paste(0, (12, 0, 16, 8))
         image.save(fixed)
-        env = dict(self.env, OUTPUT_DIR=str(self.root), IMAGE_MASK=str(fixed),
+        env = dict(self.env, OUTPUT_DIR=str(self.root), MASKS_IMAGE=str(fixed),
                    NUM_CPUS="1", PYTHON_BIN=sys.executable, SPIRULA_BIN=str(self.binary),
                    SPIRULA_DEVICE="0")
         for prefix in ("SFM_MASKS", "TRAIN_MASKS"):
@@ -181,7 +181,7 @@ class NativeMasksTest(unittest.TestCase):
         image.paste(0, (12, 0, 16, 8))
         image.save(fixed)
         env = dict(
-            self.env, OUTPUT_DIR=str(self.root), IMAGE_MASK=str(fixed),
+            self.env, OUTPUT_DIR=str(self.root), MASKS_IMAGE=str(fixed),
             TRAIN_BACKEND="spirula", SFM_MASKS="off", TRAIN_MASKS="on",
             TRAIN_MASKS_BACKEND="spirula", TRAIN_MASKS_SPIRULA_MODEL=str(self.model),
             TRAIN_MASKS_EMPTY_LABELS="sky", TRAIN_MASKS_IGNORE_LABELS="person",

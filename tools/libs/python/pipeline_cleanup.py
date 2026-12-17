@@ -29,7 +29,7 @@ def input_paths(environ):
         if key in GENERATED_PATH_KEYS or not value:
             continue
         if key.endswith(("_DIR", "_FILE", "_PATH", "_ROOT", "_JSON", "_MODEL", "_POSITIONS", "_BIN")) \
-                or key in {"VIDEO", "IMAGE_MASK", "GEOREF_GPX_FILE"}:
+                or key in {"VIDEO", "MASKS_IMAGE", "GEOREF_GPX_FILE"}:
             path = Path(value).expanduser()
             if path.exists() or path.is_symlink():
                 paths.extend((path.absolute(), path.resolve()))

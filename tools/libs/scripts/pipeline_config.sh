@@ -80,7 +80,7 @@ validate_bbox_config() {
 }
 
 init_sfm_geometry_config() {
-  local sfm_backend="${1:-${COLMAP_METHOD:-spirula}}"
+  local sfm_backend="${1:-${SFM_METHOD:-spirula}}"
   SFM_MAX_ERROR="${SFM_MAX_ERROR:-2}"
   SFM_MIN_INLIERS="${SFM_MIN_INLIERS:-30}"
   SFM_MIN_TRI_ANGLE="${SFM_MIN_TRI_ANGLE:-6}"
@@ -94,7 +94,7 @@ init_sfm_geometry_config() {
 }
 
 validate_sfm_geometry_config() {
-  local sfm_backend="${1:-${COLMAP_METHOD:-spirula}}"
+  local sfm_backend="${1:-${SFM_METHOD:-spirula}}"
   local inliers="${SFM_MIN_INLIERS:-30}"
   [[ "$inliers" =~ ^[1-9][0-9]*$ ]] &&
     awk -v x="$inliers" 'BEGIN { exit !(x >= 4 && x <= 1000000) }' ||
@@ -166,7 +166,7 @@ validate_spirula_photometric_config() {
 # Validations communes aux pipelines images/vidéos et Panoramax : les variables doivent être chargées
 # (load_pipeline_defaults). Les masques SfM héritent de TRAIN_MASKS_* quand ils sont vides.
 validate_sfm_spirula_config() {
-  [[ "${COLMAP_METHOD:-spirula}" == spirula ]] || return 0
+  [[ "${SFM_METHOD:-spirula}" == spirula ]] || return 0
   config_choice SFM_SP_FEATURES "$SFM_SP_FEATURES" 'sift|aliked-n16rot|aliked-n32|loma-b128|loma-b'
   config_choice SFM_SP_MATCHER "$SFM_SP_MATCHER" 'bruteforce|lightglue|loma-b128|loma-b|loma-r|loma-l|loma-g'
   config_choice SFM_SP_PAIRS "$SFM_SP_PAIRS" 'auto|prefilter|exhaustive|sequential'
@@ -176,13 +176,13 @@ validate_sfm_spirula_config() {
 
 validate_merge_config() {
   local name
-  for name in SPLIT_OVERLAP_MAX_FRACTION MERGE_STRENGTH; do
+  for name in SPLIT_OVERLAP_MAX_FRACTION EXPORT_MERGE_STRENGTH; do
     [[ "${!name}" =~ ^[0-9]+([.][0-9]+)?$ ]] ||
       config_error "$name doit être un nombre positif ou nul."
   done
-  awk -v o="$SPLIT_OVERLAP_MAX_FRACTION" -v s="$MERGE_STRENGTH" 'BEGIN {
+  awk -v o="$SPLIT_OVERLAP_MAX_FRACTION" -v s="$EXPORT_MERGE_STRENGTH" 'BEGIN {
       exit !(o < 1 && s > 0)
-    }' || config_error "SPLIT_OVERLAP_MAX_FRACTION doit être < 1 et MERGE_STRENGTH > 0 (voir config/defaults/*.default.sh)."
+    }' || config_error "SPLIT_OVERLAP_MAX_FRACTION doit être < 1 et EXPORT_MERGE_STRENGTH > 0 (voir config/defaults/*.default.sh)."
 }
 
 validate_training_config() {
@@ -303,6 +303,11 @@ reject_legacy_config() {
   [[ -z "${TRAIN_SP_REFINE_STOP_ITER+x}" ]] ||
     die "TRAIN_SP_REFINE_STOP_ITER n'existe plus : utiliser TRAIN_SP_REFINE_STOP_NUM_ITER (itérations sans densification)."
   for entry in \
+    COLMAP_METHOD:SFM_METHOD IMAGE_MASK:MASKS_IMAGE MERGE_STRENGTH:EXPORT_MERGE_STRENGTH \
+    POSTPROCESS_CLEANER:EXPORT_CLEANER POSTPROCESS_FILTER_MODE:EXPORT_FILTER_MODE \
+    POSTPROCESS_FILTER_SIZE_FACTOR:EXPORT_FILTER_SIZE_FACTOR \
+    POSTPROCESS_SHAPE_MAX_ASPECT_RATIO:EXPORT_SHAPE_MAX_ASPECT_RATIO \
+    POSTPROCESS_SHAPE_ISOLATION_FACTOR:EXPORT_SHAPE_ISOLATION_FACTOR \
     SFM_FEATURES:SFM_SP_FEATURES SFM_MATCHER:SFM_SP_MATCHER SFM_PAIRS:SFM_SP_PAIRS \
     SFM_BA_LOSS:SFM_SP_BA_LOSS SFM_BA_LOSS_PARAM:SFM_SP_BA_LOSS_PARAM \
     SFM_PAIR_MAX_DISTANCE:SFM_SP_PAIR_MAX_DISTANCE \
@@ -329,9 +334,9 @@ reject_legacy_config() {
     FLOATER_SUPPRESSION:TRAIN_SP_FLOATER_SUPPRESSION CLEAN_GS:TRAIN_CLEAN \
     QUALITY:TRAIN_SP_QUALITY NUM_ITERATIONS:TRAIN_NUM_ITER CLEAN:TRAIN_CLEAN \
     SAM_ACCEPT_LICENSE:MASKS_ACCEPT_LICENSE SPLAT_NAME:EXPORT_SPLAT_NAME \
-    SPLAT_MERGE_STRENGTH:MERGE_STRENGTH SPLAT_CLEANER:POSTPROCESS_CLEANER \
-    SPLAT_FILTER_MODE:POSTPROCESS_FILTER_MODE \
-    SPLAT_FILTER_SIZE_FACTOR:POSTPROCESS_FILTER_SIZE_FACTOR; do
+    SPLAT_MERGE_STRENGTH:EXPORT_MERGE_STRENGTH SPLAT_CLEANER:EXPORT_CLEANER \
+    SPLAT_FILTER_MODE:EXPORT_FILTER_MODE \
+    SPLAT_FILTER_SIZE_FACTOR:EXPORT_FILTER_SIZE_FACTOR; do
     name="${entry%%:*}"
     replacement="${entry#*:}"
     if [[ "${!name+x}" == x ]]; then

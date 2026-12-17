@@ -42,7 +42,7 @@ load_config() {
   source "$config"
   reject_legacy_config || exit 1
   reject_panoramax_params
-  init_sfm_geometry_config "${COLMAP_METHOD:-spirula}"
+  init_sfm_geometry_config "${SFM_METHOD:-spirula}"
   for name in INPUT_IMAGES_DIR INPUT_RECURSIVE MASKS_SPIRULA_MODEL MASKS_SPIRULA_DEVICE \
     MASKS_LABELS MASKS_CONFIDENCE MASKS_DILATE MASKS_MAX_FRACTION; do
     if [[ "${!name+x}" == x ]]; then
@@ -113,7 +113,7 @@ load_config() {
   reject_legacy_config || exit 1
   validate_bbox_config
   validate_sfm_geometry_config
-  validate_spirula_photometric_config "$TRAIN_BACKEND" "$COLMAP_METHOD"
+  validate_spirula_photometric_config "$TRAIN_BACKEND" "$SFM_METHOD"
   for name in SFM_MAX_IMAGE_SIZE SFM_ALIKED_MAX_FEATURES NUM_CPUS \
     SPLIT_NUM_BLOCKS TRAIN_NUM_ITER NUM_GPUS; do
     config_positive_integer "$name" "${!name}"
@@ -128,8 +128,8 @@ load_config() {
   fi
   config_choice SFM_FILTER_DENSITY "$SFM_FILTER_DENSITY" 'true|false'
   config_choice SFM_PREPARE_IMAGES "$SFM_PREPARE_IMAGES" 'true|false'
-  if [[ "$SFM_PREPARE_IMAGES" == true && "$COLMAP_METHOD" != spirula ]]; then
-    config_error "SFM_PREPARE_IMAGES=true exige COLMAP_METHOD=spirula."
+  if [[ "$SFM_PREPARE_IMAGES" == true && "$SFM_METHOD" != spirula ]]; then
+    config_error "SFM_PREPARE_IMAGES=true exige SFM_METHOD=spirula."
   fi
   if ! awk -v v="$SFM_DENSITY_VOTE_FRACTION" 'BEGIN { exit !(v > 0 && v < 1) }'; then
     config_error "SFM_DENSITY_VOTE_FRACTION='$SFM_DENSITY_VOTE_FRACTION' doit être dans ]0,1[."
@@ -146,15 +146,15 @@ load_config() {
   if ! [[ "$SFM_DENSITY_MIN_VIEWS" =~ ^[1-9][0-9]*$ ]]; then
     config_error "SFM_DENSITY_MIN_VIEWS='$SFM_DENSITY_MIN_VIEWS' doit être un entier >= 1."
   fi
-  config_choice COLMAP_METHOD "$COLMAP_METHOD" 'spirula|colmap|nerfstudio|hloc'
+  config_choice SFM_METHOD "$SFM_METHOD" 'spirula|colmap|nerfstudio|hloc'
   if [[ "${SFM_MVS_DENSIFY:-false}" == true ]] &&
      [[ "$(printf '%s' "${SFM_CAMERA_MODEL:-}" | tr '[:upper:]' '[:lower:]')" == equirectangular ]]; then
     config_error "SFM_MVS_DENSIFY=true est incompatible avec SFM_CAMERA_MODEL=equirectangular (panoramas 360°) : COLMAP ne dé-distord pas ce modèle."
   fi
-  [[ -z "$IMAGE_MASK" || -f "$IMAGE_MASK" ]] ||
-    config_error "IMAGE_MASK doit être un fichier existant."
+  [[ -z "$MASKS_IMAGE" || -f "$MASKS_IMAGE" ]] ||
+    config_error "MASKS_IMAGE doit être un fichier existant."
   config_positive_integer SFM_EQUIRECTANGULAR_VIEW_SIZE "$SFM_EQUIRECTANGULAR_VIEW_SIZE"
-  if [[ "$COLMAP_METHOD" == hloc && "$HLOC_CAMERA_MODEL" == EQUIRECTANGULAR ]]; then
+  if [[ "$SFM_METHOD" == hloc && "$HLOC_CAMERA_MODEL" == EQUIRECTANGULAR ]]; then
     [[ "$SFM_EQUIRECTANGULAR_VIEW_SIZE" =~ ^[1-9][0-9]*$ ]] &&
       (( SFM_EQUIRECTANGULAR_VIEW_SIZE >= 2 )) || config_error "SFM_EQUIRECTANGULAR_VIEW_SIZE doit être >= 2."
     [[ -z "$SFM_MASKS_DIR" && -z "$TRAIN_MASKS_DIR" ]] ||
@@ -170,14 +170,14 @@ load_config() {
   if [[ "$TRAIN_BACKEND" == nerfstudio ]]; then
     config_positive_integer TRAIN_NS_DOWNSCALE_FACTOR "$TRAIN_NS_DOWNSCALE_FACTOR"
   fi
-  if [[ "$COLMAP_METHOD" == nerfstudio && ( "$SFM_MASKS" == on || -n "$IMAGE_MASK" ) ]]; then
-    config_error "ns-process-data ne transmet pas les masques SfM ; utiliser COLMAP_METHOD=colmap ou spirula, ou désactiver SFM_MASKS et IMAGE_MASK."
+  if [[ "$SFM_METHOD" == nerfstudio && ( "$SFM_MASKS" == on || -n "$MASKS_IMAGE" ) ]]; then
+    config_error "ns-process-data ne transmet pas les masques SfM ; utiliser SFM_METHOD=colmap ou spirula, ou désactiver SFM_MASKS et MASKS_IMAGE."
   fi
-  if [[ "$COLMAP_METHOD" == nerfstudio ]]; then
+  if [[ "$SFM_METHOD" == nerfstudio ]]; then
     config_choice SFM_CAMERA_MODE "$SFM_CAMERA_MODE" 'single'
     config_choice SFM_CAMERA_MODEL "$SFM_CAMERA_MODEL" 'opencv|pinhole|simple_pinhole|opencv_fisheye'
   fi
-  if [[ "$COLMAP_METHOD" == hloc ]]; then
+  if [[ "$SFM_METHOD" == hloc ]]; then
     config_choice HLOC_PAIRS "$HLOC_PAIRS" 'retrieval|exhaustive'
     config_positive_integer HLOC_NUM_NEIGHBORS "$HLOC_NUM_NEIGHBORS"
     config_choice HLOC_CAMERA_MODEL "$HLOC_CAMERA_MODEL" 'OPENCV|SIMPLE_RADIAL|RADIAL|PINHOLE|SIMPLE_PINHOLE|FULL_OPENCV|EQUIRECTANGULAR'
@@ -217,10 +217,10 @@ load_config() {
   [[ "$SFM_PARTIAL_MIN_FRACTION" =~ ^0?\.[0-9]+$|^1(\.0+)?$ ]] &&
     awk -v v="$SFM_PARTIAL_MIN_FRACTION" 'BEGIN { exit !(v > 0 && v <= 1) }' ||
     config_error "SFM_PARTIAL_MIN_FRACTION='$SFM_PARTIAL_MIN_FRACTION' doit être dans ]0, 1]."
-  if [[ "$SFM_CAMERA_SPLIT" == true && ( "$COLMAP_METHOD" != spirula || "$SFM_CAMERA_MODE" == image ) ]]; then
-    config_error "SFM_CAMERA_SPLIT=true exige COLMAP_METHOD=spirula et SFM_CAMERA_MODE folder ou single."
+  if [[ "$SFM_CAMERA_SPLIT" == true && ( "$SFM_METHOD" != spirula || "$SFM_CAMERA_MODE" == image ) ]]; then
+    config_error "SFM_CAMERA_SPLIT=true exige SFM_METHOD=spirula et SFM_CAMERA_MODE folder ou single."
   fi
-  if [[ "$COLMAP_METHOD" == spirula && "$SFM_SP_PAIRS" == sequential && "$SFM_CAMERA_SPLIT" == true ]]; then
+  if [[ "$SFM_METHOD" == spirula && "$SFM_SP_PAIRS" == sequential && "$SFM_CAMERA_SPLIT" == true ]]; then
     config_error "SFM_SP_PAIRS=sequential exige SFM_CAMERA_SPLIT=false : les sous-dossiers de caméras ne préservent pas l'ordre temporel global."
   fi
   validate_merge_config

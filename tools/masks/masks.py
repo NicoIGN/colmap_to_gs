@@ -148,17 +148,17 @@ def edge_value(prefix="TRAIN_MASKS"):
 def ternary_enabled():
     # Spirula training always uses three-class masks (0 ignore, 128 empty, 255 keep).
     return (os.environ.get("TRAIN_BACKEND") == "spirula"
-            and (bool(os.environ.get("IMAGE_MASK")) or edge_value() is not None
+            and (bool(os.environ.get("MASKS_IMAGE")) or edge_value() is not None
                  or enabled(os.environ.get("TRAIN_MASKS", "off"))))
 
 
 def policies():
     result = {}
     image_mask = None
-    if os.environ.get("IMAGE_MASK"):
-        _, image_mask = load_image_mask(os.environ["IMAGE_MASK"])
+    if os.environ.get("MASKS_IMAGE"):
+        _, image_mask = load_image_mask(os.environ["MASKS_IMAGE"])
     for prefix in ("SFM_MASKS", "TRAIN_MASKS"):
-        # Ternary training masks carry IMAGE_MASK and the edge as codes in their own directory.
+        # Ternary training masks carry MASKS_IMAGE and the edge as codes in their own directory.
         fixed = {}
         if not (prefix == "TRAIN_MASKS" and ternary_enabled()):
             if image_mask:
@@ -272,7 +272,7 @@ def generate(settings, images, output):
     if report.get("status") != "complete":
         raise ValueError(f"Masques incomplets : {output}")
     if report.get("settings", {}).get("image_mask") != settings.get("image_mask"):
-        raise ValueError("IMAGE_MASK a changé pendant la génération des masques.")
+        raise ValueError("MASKS_IMAGE a changé pendant la génération des masques.")
     print(f"[masques] {output.name} : calcul terminé", flush=True)
 
 
@@ -322,7 +322,7 @@ def _prepare_policy(settings, images, directory):
     if fixed:
         image_mask, current = load_image_mask(fixed["path"])
         if current != fixed:
-            raise ValueError("IMAGE_MASK a changé pendant la préparation des masques.")
+            raise ValueError("MASKS_IMAGE a changé pendant la préparation des masques.")
         validate_image_mask(images, list_images(images), image_mask)
 
     if settings and set(settings) <= {"image_mask", "edge_value"}:
@@ -423,7 +423,7 @@ def _prepare_policy(settings, images, directory):
             return None
 
         if recorded.get("image_mask") != settings.get("image_mask"):
-            return incompatible("IMAGE_MASK modifié")
+            return incompatible("MASKS_IMAGE modifié")
         if recorded.get("edge_value") != settings.get("edge_value"):
             return incompatible("Bord exclu modifié")
         for key, value in (
@@ -446,7 +446,7 @@ def _prepare_policy(settings, images, directory):
     if os.environ.get("PIPELINE_RESUME") == "true" and directory.is_dir():
         report = verify_report(strict=True)
         if fixed and report is None and any(directory.iterdir()):
-            raise ValueError(f"Masques existants sans provenance IMAGE_MASK : {directory}")
+            raise ValueError(f"Masques existants sans provenance MASKS_IMAGE : {directory}")
         try:
             validate_masks(images, directory)
         except MissingMaskError:
@@ -562,7 +562,7 @@ def write_ternary_train_masks(images, empty_dir, ignore_dir, image_mask, mask_se
                               base_dir=None, external_dir=None):
     """Write three-class training masks in Spirula's convention: 255 keep, 128 empty, 0 ignore.
 
-    Priority: ignore (IMAGE_MASK and border pixels, then SAM ignore labels) over empty (SAM empty labels) over keep.
+    Priority: ignore (MASKS_IMAGE and border pixels, then SAM ignore labels) over empty (SAM empty labels) over keep.
     empty_dir and ignore_dir are SAM mask folders (0 = labelled); None when the group has no labels.
     base_dir, when set, is a folder of ready ternary masks used instead of keep everywhere.
     """
@@ -611,8 +611,8 @@ def prepare_ternary_train(images, output, selected):
         raise ValueError(f"Labels de masques modifiés : {existing}. Sauvegarder ce dossier ou choisir un nouvel OUTPUT_DIR.")
     from PIL import Image
     image_mask, mask_settings = None, None
-    if os.environ.get("IMAGE_MASK"):
-        image_mask, mask_settings = load_image_mask(os.environ["IMAGE_MASK"])
+    if os.environ.get("MASKS_IMAGE"):
+        image_mask, mask_settings = load_image_mask(os.environ["MASKS_IMAGE"])
         validate_image_mask(images, list_images(images), image_mask)
     edge = edge_value()
     external = selected.get("external_dir")
@@ -736,10 +736,10 @@ def check(output, settings, perspective):
             recorded = report.get("settings", {})
             recorded = recorded.get("requested_policy", recorded)
             if recorded.get("image_mask") != settings[prefix]["image_mask"]:
-                raise ValueError(f"IMAGE_MASK modifié : {output / directory}")
+                raise ValueError(f"MASKS_IMAGE modifié : {output / directory}")
             mask, current = load_image_mask(settings[prefix]["image_mask"]["path"])
             if current != settings[prefix]["image_mask"]:
-                raise ValueError("IMAGE_MASK a changé pendant la vérification.")
+                raise ValueError("MASKS_IMAGE a changé pendant la vérification.")
             validate_image_mask(output / "images", list_images(output / "images"), mask)
     if ternary_enabled():
         directory = output / "train_masks_ternary"
@@ -754,10 +754,10 @@ def check(output, settings, perspective):
         if recorded.get("ignore_labels") != train_groups()["ignore"] or \
                 recorded.get("empty_labels") != train_groups()["empty"]:
             raise ValueError(f"Labels d'entraînement modifiés : {directory}")
-        if os.environ.get("IMAGE_MASK"):
-            _, current = load_image_mask(os.environ["IMAGE_MASK"])
+        if os.environ.get("MASKS_IMAGE"):
+            _, current = load_image_mask(os.environ["MASKS_IMAGE"])
             if recorded.get("image_mask") != current:
-                raise ValueError(f"IMAGE_MASK modifié : {directory}")
+                raise ValueError(f"MASKS_IMAGE modifié : {directory}")
 
 
 def main():

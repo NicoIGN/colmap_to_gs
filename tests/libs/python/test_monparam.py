@@ -16,7 +16,7 @@ class HelperTest(unittest.TestCase):
             text=True, capture_output=True,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("IMAGE_MASK", result.stdout)
+        self.assertIn("MASKS_IMAGE", result.stdout)
 
     def test_bbox_documented_without_default_is_listed(self):
         result = subprocess.run(
@@ -29,11 +29,11 @@ class HelperTest(unittest.TestCase):
     def test_direct_helper_loads_defaults_outside_repository(self):
         with tempfile.TemporaryDirectory() as directory:
             result = subprocess.run(
-                ["bash", str(HELPER), "COLMAP_METHOD", "HLOC_CAMERA_MODEL"],
+                ["bash", str(HELPER), "SFM_METHOD", "HLOC_CAMERA_MODEL"],
                 cwd=directory, text=True, capture_output=True,
             )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("COLMAP_METHOD", result.stdout)
+        self.assertIn("SFM_METHOD", result.stdout)
         self.assertIn("HLOC_CAMERA_MODEL", result.stdout)
         self.assertIn("OPENCV", result.stdout)
 

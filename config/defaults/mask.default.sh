@@ -7,7 +7,7 @@ SFM_MASKS="off"
 TRAIN_MASKS="off"
 # Masque commun optionnel : 0 = masqué, toute valeur non nulle = gardé.
 # Appliqué au SfM et à l'entraînement, même sans segmentation.
-IMAGE_MASK=""
+MASKS_IMAGE=""
 # Actif uniquement si TRAIN_MASKS=on. Dossiers optionnels de masques PNG déjà calculés. Chemin vide = génération
 # normale ; renseigner un dossier complet pour le réutiliser sans modèle/GPU.
 TRAIN_MASKS_DIR=""
@@ -20,7 +20,7 @@ TRAIN_MASKS_SPIRULA_MODEL=""
 TRAIN_MASKS_IGNORE_LABELS=""
 TRAIN_MASKS_EMPTY_LABELS="sky"
 # Nécessite TRAIN_MASKS=on. Vide : désactivé. 0 ou 255 : les pixels de bord de chaque image
-# ayant cette valeur de gris sont exclus de la perte (ignore), comme IMAGE_MASK.
+# ayant cette valeur de gris sont exclus de la perte (ignore), comme MASKS_IMAGE.
 SFM_MASKS_EDGE_VALUE=""
 TRAIN_MASKS_EDGE_VALUE=""
 TRAIN_MASKS_CONFIDENCE="0.5"     # [0,1]. Actif uniquement si TRAIN_MASKS=on.

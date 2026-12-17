@@ -91,7 +91,7 @@ et `.err`.
 ### Préparation COLMAP
 
 L'[outil images vers COLMAP](../sfm/README.md)
-est appelé avant le découpage. `COLMAP_METHOD` choisit `spirula` (défaut),
+est appelé avant le découpage. `SFM_METHOD` choisit `spirula` (défaut),
 `colmap`, `nerfstudio` (`ns-process-data`) ou `hloc`
 (SfM Hierarchical-Localization, `HLOC_*`).
 Il peut être lancé seul ; les résultats compatibles sont réutilisés.
@@ -188,7 +188,7 @@ images.
   [`config/defaults/georef.default.sh`](../../config/defaults/georef.default.sh).
   Le seuil d'angle cible les profondeurs mal contraintes ; augmenter ces exigences peut aussi éliminer
   des bâtiments lointains valides et fragmenter la reconstruction.
-- Avec `COLMAP_METHOD=spirula`, sans GPX, Spirula utilise les coordonnées GPS EXIF valides
+- Avec `SFM_METHOD=spirula`, sans GPX, Spirula utilise les coordonnées GPS EXIF valides
   d'au moins deux images. Le mode est `full` si toutes les images géolocalisées
   ont une altitude, sinon `horizontal` ; les paires d'images proches sont alors
   ajoutées dans un rayon de 30 m. Si un GPX est configuré, l'EXIF est ignoré.
@@ -225,7 +225,7 @@ les doublons dans leurs zones de recouvrement, sans modifier leurs coordonnées.
 
 - Sélection : l'espace est découpé en petites cellules (voxels) ; dans chacune,
   les splats du bloc au meilleur score moyen sont conservés.
-- `MERGE_STRENGTH` : règle la taille des cellules et donc l'intensité de la
+- `EXPORT_MERGE_STRENGTH` : règle la taille des cellules et donc l'intensité de la
   fusion ; `EXPORT_SPLAT_NAME` définit le nom du fichier final. Voir
   [`config/defaults/export.default.sh`](../../config/defaults/export.default.sh).
 - Nombre final : peut être inférieur à la somme des budgets des blocs.
@@ -511,6 +511,6 @@ est toujours recalculée et un export dont la commande a changé est relancé au
 La fusion seule exige tous les blocs terminés. Elle fusionne les splats exportés par bloc
 (`gs/block_NNN/splats/block_NNN.splat`) sans recadrage supplémentaire. Le nettoyage est fait
 à l'export par `tools/export/export_ply.py` : il retire les splats dont le support 3σ
-dépasse de la bbox des points 3D COLMAP (`POSTPROCESS_FILTER_MODE`, `apply` ou `diagnostic`).
+dépasse de la bbox des points 3D COLMAP (`EXPORT_FILTER_MODE`, `apply` ou `diagnostic`).
 Les diagnostics sont conservés à côté du splat par bloc.
 La fusion écrit `OUTPUT_DIR/EXPORT_SPLAT_NAME`, sans réentraîner.

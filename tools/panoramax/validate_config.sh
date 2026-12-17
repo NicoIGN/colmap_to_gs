@@ -6,8 +6,8 @@ validate_config() {
   local config_errors=0 name value train_backend="${TRAIN_BACKEND:-spirula}"
   config_choice PIPELINE_CLEANUP_ON_SUCCESS "${PIPELINE_CLEANUP_ON_SUCCESS:-false}" 'true|false'
   reject_legacy_config || return 1
-  config_choice COLMAP_METHOD "${COLMAP_METHOD:-spirula}" 'spirula|hloc'
-  if [[ "${COLMAP_METHOD:-spirula}" == hloc ]]; then
+  config_choice SFM_METHOD "${SFM_METHOD:-spirula}" 'spirula|hloc'
+  if [[ "${SFM_METHOD:-spirula}" == hloc ]]; then
     [[ "${HLOC_CAMERA_MODEL:-OPENCV}" == EQUIRECTANGULAR && "${PANORAMAX_PICTURE_TYPE:-all}" == 360 ]] ||
       config_error "Panoramax HLOC exige PANORAMAX_PICTURE_TYPE=360 et HLOC_CAMERA_MODEL=EQUIRECTANGULAR."
     [[ -z "${SFM_SP_PAIR_MAX_DISTANCE:-}" ]] ||
@@ -21,8 +21,8 @@ validate_config() {
     config_positive_integer HLOC_NUM_NEIGHBORS "${HLOC_NUM_NEIGHBORS:-20}"
   fi
   config_choice TRAIN_BACKEND "$train_backend" 'spirula|nerfstudio'
-  [[ -z "${IMAGE_MASK:-}" || -f "$IMAGE_MASK" ]] ||
-    config_error "IMAGE_MASK doit être un fichier existant."
+  [[ -z "${MASKS_IMAGE:-}" || -f "$MASKS_IMAGE" ]] ||
+    config_error "MASKS_IMAGE doit être un fichier existant."
   if [[ "$train_backend" == nerfstudio ]]; then
     config_positive_integer TRAIN_NS_DOWNSCALE_FACTOR "${TRAIN_NS_DOWNSCALE_FACTOR:-1}"
     case "${TRAIN_MASKS:-off}" in
@@ -32,7 +32,7 @@ validate_config() {
     esac
   fi
   validate_sfm_geometry_config
-  validate_spirula_photometric_config "${TRAIN_BACKEND:-spirula}" "${COLMAP_METHOD:-spirula}"
+  validate_spirula_photometric_config "${TRAIN_BACKEND:-spirula}" "${SFM_METHOD:-spirula}"
   if [[ -n "${SFM_SP_IMAGE_EXPOSURE:-}" && -n "${SFM_SP_PAIR_MAX_DISTANCE:-}" ]]; then
     config_error "SFM_SP_IMAGE_EXPOSURE n'est pas disponible avec le filtrage GPS des paires (SFM_SP_PAIR_MAX_DISTANCE)."
   fi
@@ -54,7 +54,7 @@ validate_config() {
   config_positive_integer SFM_ALIKED_MAX_FEATURES "${SFM_ALIKED_MAX_FEATURES:-4096}"
   config_choice SFM_CAMERA_MODEL "${SFM_CAMERA_MODEL:-opencv}" \
     'opencv|pinhole|opencv-fisheye|equirectangular'
-  if [[ "${SFM_CAMERA_MODEL:-opencv}" == equirectangular && "$train_backend" != spirula && "${COLMAP_METHOD:-spirula}" != hloc ]]; then
+  if [[ "${SFM_CAMERA_MODEL:-opencv}" == equirectangular && "$train_backend" != spirula && "${SFM_METHOD:-spirula}" != hloc ]]; then
     config_error "SFM_CAMERA_MODEL=equirectangular exige TRAIN_BACKEND=spirula."
   fi
   for name in PANORAMAX_IMAGE_MAX NUM_CPUS; do
@@ -78,11 +78,11 @@ validate_config() {
   esac
   config_choice TRAIN_CLEAN "${TRAIN_CLEAN:-false}" 'true|false|1|0|yes|no|on|off'
   config_choice PANORAMAX_REPLACE_REQUEST "${PANORAMAX_REPLACE_REQUEST:-false}" 'true|false|1|0|yes|no|on|off'
-  config_choice POSTPROCESS_FILTER_MODE "${POSTPROCESS_FILTER_MODE:-apply}" 'diagnostic|apply|off'
-  value="${POSTPROCESS_FILTER_SIZE_FACTOR:-10}"
+  config_choice EXPORT_FILTER_MODE "${EXPORT_FILTER_MODE:-apply}" 'diagnostic|apply|off'
+  value="${EXPORT_FILTER_SIZE_FACTOR:-10}"
   [[ "$value" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
     awk -v x="$value" 'BEGIN { exit !(x > 1 && x / 2 < x) }' ||
-    config_error "POSTPROCESS_FILTER_SIZE_FACTOR='$value' doit être fini et > 1."
+    config_error "EXPORT_FILTER_SIZE_FACTOR='$value' doit être fini et > 1."
   value="${SFM_SP_PAIR_MAX_DISTANCE:-}"
   if [[ -n "$value" ]]; then
     [[ "$value" =~ ^[0-9]+([.][0-9]+)?$ ]] &&

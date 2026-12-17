@@ -60,7 +60,7 @@ class ProjectionTest(unittest.TestCase):
             env = dict(os.environ, SFM_IMAGES_DIR=str(source), OUTPUT_DIR=str(output),
                        SFM_IMAGES_RECURSIVE="true", HLOC_CAMERA_MODEL="EQUIRECTANGULAR",
                        SFM_EQUIRECTANGULAR_VIEW_SIZE="8", SFM_MASKS="off", TRAIN_MASKS="off",
-                       COLMAP_METHOD="hloc", SFM_COLMAP_MATCHING="exhaustive", SFM_COLMAP_USE_GPU="false",
+                       SFM_METHOD="hloc", SFM_COLMAP_MATCHING="exhaustive", SFM_COLMAP_USE_GPU="false",
                        HLOC_FEATURES="sift", HLOC_MATCHER="NN-mutual", HLOC_PAIRS="exhaustive",
                        HLOC_RETRIEVAL="netvlad", HLOC_NUM_NEIGHBORS="20")
             script = Path(__file__).resolve().parents[2] / "tools/prepare/prepare_images.py"
@@ -106,7 +106,7 @@ class ProjectionTest(unittest.TestCase):
             env = dict(os.environ, SFM_IMAGES_DIR=str(source), OUTPUT_DIR=str(output),
                        SFM_IMAGES_RECURSIVE="true", HLOC_CAMERA_MODEL="OPENCV",
                        SFM_EQUIRECTANGULAR_VIEW_SIZE="8", SFM_MASKS="off", TRAIN_MASKS="off",
-                       COLMAP_METHOD="hloc", SFM_COLMAP_MATCHING="exhaustive",
+                       SFM_METHOD="hloc", SFM_COLMAP_MATCHING="exhaustive",
                        SFM_COLMAP_USE_GPU="false")
             script = Path(__file__).resolve().parents[2] / "tools/prepare/prepare_images.py"
             result = subprocess.run([sys.executable, str(script)], env=env,
@@ -122,7 +122,7 @@ class ProjectionTest(unittest.TestCase):
             python = root / "python"
             python.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
             python.chmod(0o755)
-            env = dict(os.environ, OUTPUT_DIR=str(root), COLMAP_METHOD="hloc",
+            env = dict(os.environ, OUTPUT_DIR=str(root), SFM_METHOD="hloc",
                        PYTHON_BIN=str(python), SFM_MASKS="off", SFM_CAMERA_MODE="folder",
                        HLOC_FEATURES="sift", HLOC_MATCHER="NN-mutual",
                        HLOC_PAIRS="exhaustive", HLOC_RETRIEVAL="netvlad",
@@ -157,7 +157,7 @@ class ProjectionTest(unittest.TestCase):
                        'repo_root="$1"; source "$repo_root/tools/libs/common.sh"; load_config "$2"',
                        "_", str(repo), str(config)]
             base = (f'SFM_IMAGES_DIR="{source}"\nOUTPUT_DIR="{root / "out"}"\n'
-                    'COLMAP_METHOD=hloc\nSFM_MASKS=off\nTRAIN_MASKS=off\n')
+                    'SFM_METHOD=hloc\nSFM_MASKS=off\nTRAIN_MASKS=off\n')
             for model, extra, success, message in (
                     ("EQUIRECTANGULAR", "", True, ""),
                     ("EQUIRECTANGULAR", f'GEOREF_GPX_FILE="{gpx}"\n', False, "GEOREF_GPX_FILE"),

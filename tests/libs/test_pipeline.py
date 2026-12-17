@@ -32,7 +32,7 @@ class ImagesPipelineTest(unittest.TestCase):
         image = Image.new("L", (2, 2), 255)
         image.putpixel((0, 0), 0)
         image.save(fixed)
-        self.append(f'IMAGE_MASK="{fixed}"\nSFM_MASKS=off\nTRAIN_MASKS=off')
+        self.append(f'MASKS_IMAGE="{fixed}"\nSFM_MASKS=off\nTRAIN_MASKS=off')
         self.assert_ok(self.run_pipeline())
         commands = self.commands()
         self.assertFalse(any(command[0] == "generate_masks.py" for command in commands))
@@ -93,7 +93,7 @@ class ImagesPipelineTest(unittest.TestCase):
         self.config.write_text(
             f'SFM_IMAGES_DIR="{self.images}"\nOUTPUT_DIR="{self.output}"\n'
             f'SPIRULA_BIN="{self.bin / "spirula"}"\nPYTHON_BIN="{self.bin / "python"}"\n'
-            'COLMAP_METHOD="spirula"\n'
+            'SFM_METHOD="spirula"\n'
             'SFM_MASKS=on\nTRAIN_MASKS=on\n'
             f'TRAIN_MASKS_SPIRULA_MODEL="{self.model}"\nMASKS_ACCEPT_LICENSE=true\n'
             'NUM_GPUS=2\nSPLIT_NUM_BLOCKS=4\n'
@@ -232,10 +232,10 @@ if args[0] == "sfm":
     assert get("--reuse-matches") == ("auto" if os.environ.get("PIPELINE_RESUME") == "true" else "redo")
     split_pass = args[2].endswith("sfm_cameras/images")
     if split_pass:
-        if os.environ["SFM_MASKS"] == "on" or os.environ.get("IMAGE_MASK"):
+        if os.environ["SFM_MASKS"] == "on" or os.environ.get("MASKS_IMAGE"):
             assert get("--masks").endswith("sfm_cameras/masks")
             assert Path(get("--masks"), "cam_01/h01/photo.jpg.png").is_file()
-    elif os.environ["SFM_MASKS"] == "on" or os.environ.get("IMAGE_MASK"):
+    elif os.environ["SFM_MASKS"] == "on" or os.environ.get("MASKS_IMAGE"):
         if os.environ.get("PIPELINE_RESUME") == "true":
             assert Path(get("--masks"), "root.jpg.png").is_file()
         else:
@@ -294,7 +294,7 @@ else:
     assert get("--quality") == "__TRAIN_SP_QUALITY__"
     output = Path(get("--output-dir-prefix"))
     data = Path(get("--data"))
-    if os.environ["TRAIN_MASKS"] == "on" or os.environ.get("IMAGE_MASK"):
+    if os.environ["TRAIN_MASKS"] == "on" or os.environ.get("MASKS_IMAGE"):
         assert get("--mask-mode") == "segment_and_ignore"
         assert "--mask-encoding" not in args
         expected = "train_masks_ternary"
@@ -1082,7 +1082,7 @@ if "--wait" in args:
         self.assertEqual(sfm[sfm.index("--image-exposure") + 1], "-1.5")
 
         before = len(self.commands())
-        self.append('COLMAP_METHOD="colmap"')
+        self.append('SFM_METHOD="colmap"')
         result = self.run_pipeline("--phase", "prepare")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("SFM_SP_IMAGE_EXPOSURE est propre", result.stdout + result.stderr)
@@ -1126,11 +1126,11 @@ if "--wait" in args:
                 self.assertEqual(tuple(sfm[sfm.index(flag) + 1] for flag in flags), values)
 
     def test_hloc_accepts_spirula_defaults_without_sp_overrides(self):
-        self.append('COLMAP_METHOD="hloc"\nHLOC_PAIRS="retrieval"\nHLOC_RETRIEVAL="netvlad"')
+        self.append('SFM_METHOD="hloc"\nHLOC_PAIRS="retrieval"\nHLOC_RETRIEVAL="netvlad"')
         result = self.run_pipeline("--phase", "prepare")
         output = result.stdout + result.stderr
-        self.assertNotIn("ne s'appliquent qu'à COLMAP_METHOD=spirula", output)
-        self.assertNotIn("ne s'applique qu'à COLMAP_METHOD=spirula", output)
+        self.assertNotIn("ne s'appliquent qu'à SFM_METHOD=spirula", output)
+        self.assertNotIn("ne s'applique qu'à SFM_METHOD=spirula", output)
 
     def test_geometry_change_refuses_reuse(self):
         self.assert_ok(self.run_pipeline("--phase", "prepare"))

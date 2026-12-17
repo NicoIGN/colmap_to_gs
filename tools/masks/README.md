@@ -35,7 +35,7 @@ tools/masks/
 Le fichier `masks.json` de chaque dossier signe les réglages et le hash des images :
 des masques dont les images ont changé sont refusés.
 
-`IMAGE_MASK` désigne un fichier image commun à toutes les images :
+`MASKS_IMAGE` désigne un fichier image commun à toutes les images :
 **0 = masqué, toute valeur non nulle = gardé**, sans transparence
 (les masques 0/1 sont acceptés). Les sorties restent normalisées en 0/255.
 Ses dimensions doivent être
@@ -56,7 +56,7 @@ explicitement à `ignore`. Un changement de fichier ou de
 contenu invalide les masques et la signature SfM ; choisir un nouveau workspace
 si le SfM existe déjà.
 Dans `masks.json` et les diagnostics verbose, les fractions et cartes de
-segmentation décrivent le masque calculé avant ajout d'`IMAGE_MASK`.
+segmentation décrivent le masque calculé avant ajout d'`MASKS_IMAGE`.
 
 Exemple d’invocation :
 

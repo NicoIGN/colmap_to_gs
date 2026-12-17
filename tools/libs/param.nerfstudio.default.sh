@@ -6,7 +6,7 @@ SFM_IMAGES_DIR="/chemin/images"
 OUTPUT_DIR="/chemin/resultats-nerfstudio"
 PYTHON_BIN="/chemin/conda/envs/nerfstudio/bin/python"
 SPIRULA_BIN="/chemin/spirula"
-COLMAP_METHOD="spirula" # ou colmap pour COLMAP/SIFT direct avec masques
+SFM_METHOD="spirula" # ou colmap pour COLMAP/SIFT direct avec masques
 TRAIN_BACKEND="nerfstudio"
 
 # Les options d'entrainement TRAIN_SP_* de la configuration source ne

@@ -26,7 +26,7 @@ source "$config_path"
 source "$repo_root/tools/panoramax/validate_config.sh"
 reject_legacy_config || exit 1
 : "${OUTPUT_DIR:?OUTPUT_DIR requis}"
-export POSTPROCESS_CLEANER="${POSTPROCESS_CLEANER:-contextual}"
+export EXPORT_CLEANER="${EXPORT_CLEANER:-contextual}"
 
 # Site-specific modules (Vulkan, drivers, Conda) must be loaded on the node.
 if [[ -n "${SLURM_ENV_SETUP:-}" ]]; then

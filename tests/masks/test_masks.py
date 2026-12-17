@@ -206,7 +206,7 @@ class ImageMaskTests(unittest.TestCase):
         mask.putpixel((3, 0), 0)
         mask.convert("1").save(self.fixed)
         self.env = patch.dict(os.environ, {
-            "OUTPUT_DIR": str(self.root), "IMAGE_MASK": str(self.fixed),
+            "OUTPUT_DIR": str(self.root), "MASKS_IMAGE": str(self.fixed),
             "SFM_MASKS": "off", "TRAIN_MASKS": "off", "NUM_CPUS": "1",
         }, clear=True)
         self.env.start()
@@ -237,7 +237,7 @@ class ImageMaskTests(unittest.TestCase):
         marker.write_text(json.dumps(dict(recorded, signature=legacy)))
         moved = self.root / "elsewhere.png"
         moved.write_bytes(self.fixed.read_bytes())
-        os.environ["IMAGE_MASK"] = str(moved)
+        os.environ["MASKS_IMAGE"] = str(moved)
         prepare_masks.prepare()
         prepare_masks.check(self.root, prepare_masks.policies(), perspective=False)
         Image.new("L", (4, 2), 255).save(moved)
@@ -293,7 +293,7 @@ class TernaryTrainMasksTests(unittest.TestCase):
         ignore_sam.putpixel((1, 1), 0)
         ignore_sam.save(self.ignore_sam / "photo.png.png")
         self.env = patch.dict(os.environ, {
-            "OUTPUT_DIR": str(self.root), "IMAGE_MASK": str(self.fixed), "TRAIN_BACKEND": "spirula",
+            "OUTPUT_DIR": str(self.root), "MASKS_IMAGE": str(self.fixed), "TRAIN_BACKEND": "spirula",
             "SFM_MASKS": "off", "TRAIN_MASKS": "off", "TRAIN_MASKS_EMPTY_LABELS": "sky",
             "TRAIN_MASKS_IGNORE_LABELS": "", "NUM_CPUS": "1",
         }, clear=True)
@@ -327,7 +327,7 @@ class TernaryTrainMasksTests(unittest.TestCase):
         self.write(self.sam, self.ignore_sam, True)
         moved = self.root / "elsewhere.png"
         moved.write_bytes(self.fixed.read_bytes())
-        os.environ["IMAGE_MASK"] = str(moved)
+        os.environ["MASKS_IMAGE"] = str(moved)
         selected = {"backend": "spirula"}
         with patch.object(prepare_masks, "write_ternary_train_masks") as write:
             prepare_masks.prepare_ternary_train(self.images, self.root, selected)

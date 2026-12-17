@@ -4,9 +4,9 @@
 # Producteur du modèle : spirula | colmap | nerfstudio | hloc.
 # Le mode nerfstudio appelle ns-process-data (COLMAP/SIFT) et exige NVIDIA/CUDA.
 # hloc : SfM complet via Hierarchical-Localization + pycolmap (voir HLOC_*).
-COLMAP_METHOD="spirula"
+SFM_METHOD="spirula"
 
-# --- COLMAP_METHOD=hloc uniquement ---
+# --- SFM_METHOD=hloc uniquement ---
 # Extraction de points : superpoint_aachen | superpoint_max | superpoint_inloc | r2d2 |
 # d2net-ss | sift | sosnet | disk | dir | netvlad | openibl | cosplace (globaux, non utilisables ici).
 HLOC_FEATURES="superpoint_max"
@@ -22,13 +22,13 @@ HLOC_CAMERA_MODEL="OPENCV"
 # Les vues servent aussi à l'entraînement, avec focale pinhole fixée.
 SFM_EQUIRECTANGULAR_VIEW_SIZE="1024"
 
-# --- COLMAP_METHOD=colmap uniquement ---
+# --- SFM_METHOD=colmap uniquement ---
 SFM_COLMAP_BIN="colmap"
 # true | false : GPU pour l'extraction et le matching COLMAP (exige un build CUDA).
 SFM_COLMAP_USE_GPU="true"
 # --- Matching COLMAP direct / ns-process-data ---
 SFM_COLMAP_MATCHING="exhaustive"          # exhaustive | sequential
-# --- COLMAP_METHOD=nerfstudio uniquement ---
+# --- SFM_METHOD=nerfstudio uniquement ---
 SFM_NS_PROCESS_DATA_BIN="ns-process-data"
 
 # ============================================================================
@@ -51,7 +51,7 @@ SFM_MAX_ERROR="2"         # [0.1,100], pixels d'extraction : vérification + map
 SFM_MIN_INLIERS="30"      # entier [4,1000000] par paire, pas par point 3D
 SFM_MIN_TRI_ANGLE="6"     # ]0,90] degrés ; augmente = moins de faible parallaxe
 
-# --- COLMAP_METHOD=spirula uniquement ---
+# --- SFM_METHOD=spirula uniquement ---
 # Extracteur de points : sift | aliked-n16rot | aliked-n32 | loma-b128 | loma-b.
 SFM_SP_FEATURES="aliked-n16rot"
 # Appariement : bruteforce | lightglue | loma-b128 | loma-b | loma-r | loma-l | loma-g.

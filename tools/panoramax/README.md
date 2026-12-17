@@ -144,7 +144,7 @@ Utiliser un nouveau `OUTPUT_DIR` :
 
 ```bash
 PANORAMAX_PICTURE_TYPE="360"
-COLMAP_METHOD="hloc"
+SFM_METHOD="hloc"
 HLOC_CAMERA_MODEL="EQUIRECTANGULAR"
 SFM_EQUIRECTANGULAR_VIEW_SIZE="1024"
 ```
@@ -272,14 +272,14 @@ directes. Ces éléments latéraux conservent les références nécessaires pour
 retrouver/interpréter ce repère.
 
 - Filtre géométrique : **global, après fusion**, sans seuil en mètres.
-- `POSTPROCESS_FILTER_MODE="apply"` : défaut ; valeurs alternatives
+- `EXPORT_FILTER_MODE="apply"` : défaut ; valeurs alternatives
   `"apply"` ou `"off"`.
   Le mode `diagnostic` conserve la scène et exporte les grands splats
   périphériques sans support de surface dans `NOM.rejected.splat` ; `apply`
   retire les candidats après examen ; `off` désactive le test.
 - Sorties : `NOM.unfiltered.splat` conserve la fusion d'origine ;
   `NOM.filter.json` donne les compteurs.
-- `POSTPROCESS_FILTER_SIZE_FACTOR="10"` : règle le rapport de taille locale ;
+- `EXPORT_FILTER_SIZE_FACTOR="10"` : règle le rapport de taille locale ;
   défaut `10`.
 Voir [la description et les limites du filtre](../export/README.md).
 
