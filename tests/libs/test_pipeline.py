@@ -1224,7 +1224,7 @@ if "--wait" in args:
                 self.assertEqual(sfm[sfm.index("--masks") + 1], str(output / "feature_masks"))
                 self.assertTrue((output / "scene.splat").is_file())
 
-    def test_identical_prefixed_policies_share_one_generation(self):
+    def test_empty_labels_generate_feature_and_empty_train_masks(self):
         self.append('SFM_MASKS_LABELS=""\n'
                     'SPIRULA_DEVICE="NVIDIA A40"')
         self.assert_ok(self.run_pipeline("--phase", "prepare"))
@@ -1278,7 +1278,7 @@ if "--wait" in args:
         self.assertEqual(sfm[sfm.index("--masks") + 1], str(new_output / "feature_masks"))
         self.assertEqual(sfm[sfm.index("--threads") + 1], "8")
 
-    def test_segmentation_backend_reuses_panoramax_variables(self):
+    def test_segmentation_backend_is_passed_to_mask_generation(self):
         model = self.root / "transformers-model"
         model.mkdir()
         self.append(f'TRAIN_MASKS_BACKEND=segmentation\nTRAIN_MASKS_MODEL="{model}"\n'
