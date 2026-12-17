@@ -178,7 +178,7 @@ if name == "generate_masks.py":
     assert float(get("--max-masked-fraction")) == float(os.environ[prefix + "_MAX_FRACTION"])
     if get("--backend") == "spirula":
         assert "--accept-spirula-license" in args
-        assert get("--model") == os.environ[prefix + "_SPIRULA_MODEL"]
+        assert os.path.realpath(get("--model")) == os.path.realpath(os.environ[prefix + "_SPIRULA_MODEL"])
         assert get("--spirula-device") == os.environ["SPIRULA_DEVICE"]
     else:
         assert "--accept-spirula-license" not in args
