@@ -12,7 +12,10 @@ SFM_SP_POSITIONS=""
 SFM_SP_POSITIONS_MODE="prior"
 # Mode GPS de Spirula avec SFM_SP_POSITIONS_MODE=prior : horizontal (niveau, échelle) ou full (altitude).
 SFM_SP_POSITIONS_GPS="full"
-
+# Valeurs : true | false. Avec BBOX, conserve les images sans position GPS connue
+# (EXIF ou SFM_SP_POSITIONS) au lieu de les exclure de la sélection spatiale.
+# Ces images sont conservées sans pouvoir vérifier leur appartenance à la BBOX.
+GEOREF_USE_NON_GEOLOCALIZED_IMAGES="false"
 # ============================================================================
 # Géoréférencement GPX OPTIONNEL, avant découpage
 # ============================================================================

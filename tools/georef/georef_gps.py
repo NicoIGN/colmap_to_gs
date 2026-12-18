@@ -121,34 +121,77 @@ def positions(projection, metadata_dir=None):
     return result
 
 
-def write_positions(gps, path):
-    """Écrit un fichier de positions ENU (`image X Y Z`) à partir de GPS {nom: (lat, lon, alt)}.
-
-    Origine = moyenne des GPS (longitude en moyenne circulaire). L'altitude est obligatoire.
-    """
+def write_positions(gps, path, allow_missing=False):
+    """Écrit les positions ENU ; exclut les images sans altitude si allow_missing=True."""
     located = {name: value for name, value in gps.items() if value is not None}
     if len(located) < 3:
         raise ValueError(f"{len(located)} image(s) avec GPS : au moins 3 requises pour le recalage.")
-    missing_altitude = [name for name, (_, _, altitude) in located.items() if altitude is None]
+
+    missing_altitude = [
+        name for name, (_, _, altitude) in located.items()
+        if altitude is None
+    ]
     if missing_altitude:
-        raise ValueError(f"Altitude GPS absente pour {len(missing_altitude)} image(s) "
-                         f"(exemples : {', '.join(missing_altitude[:3])}).")
+        if not allow_missing:
+            raise ValueError(
+                f"Altitude GPS absente pour {len(missing_altitude)} image(s) "
+                f"(exemples : {', '.join(missing_altitude[:3])})."
+            )
+
+        print(
+            f"[AVERTISSEMENT] {len(missing_altitude)} image(s) sans altitude GPS exclue(s) "
+            f"(exemples : {', '.join(missing_altitude[:3])}).",
+            flush=True,
+        )
+        located = {
+            name: value for name, value in located.items()
+            if value[2] is not None
+        }
+
+    if len(located) < 3:
+        raise ValueError(
+            f"{len(located)} image(s) avec GPS et altitude : au moins 3 requises."
+        )
+
+    if len(located) < 3:
+        raise ValueError(
+            f"{len(located)} image(s) avec GPS et altitude : "
+            "au moins 3 requises pour le recalage."
+        )
+
     for name in located:
         if len(name.split()) != 1:
-            raise ValueError(f"Nom d'image avec espace non supporté dans le fichier de positions : {name}")
+            raise ValueError(
+                f"Nom d'image avec espace non supporté dans le fichier de positions : {name}"
+            )
+
     names = sorted(located)
     geographic = np.array([located[name] for name in names], dtype=float)
     origin = geographic.mean(axis=0)
+
     longitude = np.radians(geographic[:, 1])
-    mean_sine, mean_cosine = np.mean(np.sin(longitude)), np.mean(np.cos(longitude))
+    mean_sine = np.mean(np.sin(longitude))
+    mean_cosine = np.mean(np.cos(longitude))
     if math.hypot(mean_sine, mean_cosine) < 1e-6:
         raise ValueError("Positions GPS trop dispersées pour définir une origine locale.")
+
     origin[1] = math.degrees(math.atan2(mean_sine, mean_cosine))
-    local = (geodetic_to_ecef(geographic[:, 0], geographic[:, 1], geographic[:, 2]) -
-             geodetic_to_ecef(*origin)) @ enu_rotation(origin).T
-    lines = [f"# origin_lat {origin[0]:.9f}", f"# origin_lon {origin[1]:.9f}", f"# origin_alt {origin[2]:.3f}",
-             "# crs local_ENU"]
-    lines += [f"{name} {x:.6f} {y:.6f} {z:.6f}" for name, (x, y, z) in zip(names, local)]
+
+    local = (
+        geodetic_to_ecef(geographic[:, 0], geographic[:, 1], geographic[:, 2])
+        - geodetic_to_ecef(*origin)
+    ) @ enu_rotation(origin).T
+
+    lines = [
+        f"# origin_lat {origin[0]:.9f}",
+        f"# origin_lon {origin[1]:.9f}",
+        f"# origin_alt {origin[2]:.3f}",
+        "# crs local_ENU",
+    ]
+    lines += [
+        f"{name} {x:.6f} {y:.6f} {z:.6f}"
+        for name, (x, y, z) in zip(names, local)
+    ]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -533,8 +576,8 @@ def pair_scale_ratio(local, target, max_pairs=20000):
     return {"median": float(p50), "p10": float(p10), "p90": float(p90), "pairs": int(len(ratios))}
 
 
-def model_centers(model, positions, positions_path):
-    """Noms appariés et centres caméra médians (repère du SfM), en exigeant une position pour chaque image posée."""
+def model_centers(model, positions, positions_path, allow_missing=False):
+    """Noms appariés et centres caméra médians ; les images sans position sont éventuellement ignorées."""
     centers, missing = {}, []
     for image in model.images.values():
         if not image.has_pose:
@@ -544,12 +587,19 @@ def model_centers(model, positions, positions_path):
             missing.append(image.name)
         else:
             centers.setdefault(name, []).append(image.projection_center())
+
     if missing:
-        raise ValueError(f"{len(missing)} image(s) du sparse sans position dans {positions_path.name} "
-                         f"(exemples : {', '.join(missing[:3])}). Toutes les images doivent être géoréférencées.")
+        message = (f"{len(missing)} image(s) du sparse sans position dans {positions_path.name} "
+                   f"(exemples : {', '.join(missing[:3])}).")
+        if not allow_missing:
+            raise ValueError(message + " Toutes les images doivent être géoréférencées.")
+        print(f"[GPS][AVERTISSEMENT] {message} Elles sont conservées dans le modèle "
+              "mais exclues du recalage.", flush=True)
+
     names = sorted(centers)
     if len(names) < 3:
-        raise ValueError(f"{len(names)} image(s) du sparse trouvée(s) dans les positions (au moins 3 requises).")
+        raise ValueError(f"{len(names)} image(s) du sparse trouvée(s) dans les positions "
+                         "(au moins 3 requises).")
     return names, np.array([np.median(centers[name], axis=0) for name in names])
 
 
@@ -787,7 +837,8 @@ def write_debug_geojson(directory, names, sfm, gps, residuals, status, origin):
 
 def run_positions(sparse, output, positions_path, epsg, max_error, mode="check", sparse_origin="positions",
                   max_shift=0.5, vertical_method="fit", colmap_bin="colmap", image_dir=None, time_offset=False,
-                  use_altitude=True, debug_geojson=None, align_method="offset-mode"):
+                  use_altitude=True, debug_geojson=None, align_method="offset-mode",
+                  use_non_geolocalized_images=False):
     origin = read_header_origin(positions_path)
     if origin is None:
         raise ValueError(f"En-tête origin_lat/origin_lon/origin_alt absent : {positions_path}")
@@ -798,7 +849,7 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
     metric_frame = read_gauge_metric(sparse)
     positions = {name: np.array(to_local_enu(xyz, crs, origin)) for name, xyz in read_positions(positions_path).items()}
     model = pycolmap.Reconstruction(str(sparse))
-    names, local = model_centers(model, positions, positions_path)
+    names, local = model_centers(model, positions, positions_path, allow_missing=use_non_geolocalized_images)
     target = np.array([positions[name] for name in names])
     # Spirula (mode prior) centre son repère ENU sur la moyenne des GPS de ses images enregistrées,
     # pas sur celle de tout le jeu : on ramène les centres dans le repère des positions avant le recalage.
@@ -820,7 +871,7 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
                         raise ValueError("dossier d'images (--images) absent")
                     with tempfile.TemporaryDirectory() as work_dir:
                         model = gravity_oriented_model(model, colmap_bin, "image-orientation", image_dir, work_dir)
-                        names, local = model_centers(model, positions, positions_path)
+                        names, local = model_centers(model, positions, positions_path, allow_missing=use_non_geolocalized_images)
                     target = np.array([positions[name] for name in names])
                     local = local + offset
                     alignment, fit = "vertical", fit_vertical_sim
@@ -837,7 +888,7 @@ def run_positions(sparse, output, positions_path, epsg, max_error, mode="check",
                 raise ValueError(f"GEOREF_VERTICAL_METHOD={vertical_method} exige le dossier d'images (--images).")
             with tempfile.TemporaryDirectory() as work_dir:
                 model = gravity_oriented_model(model, colmap_bin, vertical_method, image_dir, work_dir)
-                names, local = model_centers(model, positions, positions_path)
+                names, local = model_centers(model, positions, positions_path, allow_missing=use_non_geolocalized_images)
             target = np.array([positions[name] for name in names])
             local = local + offset
     else:
@@ -997,6 +1048,9 @@ def main():
     parser.add_argument("--use-altitude", choices=("true", "false"), default="true",
                         help="--positions : false évalue consensus, décalage temporel, inliers et RMS en horizontal "
                              "seulement (l'altitude GPS reste utilisée pour la translation verticale du recalage)")
+    parser.add_argument("--use-non-geolocalized-images", choices=("true", "false"), default="false",
+                         help="--positions : conserver dans le modèle les images reconstruites sans position GPS, "
+                            "en les excluant du recalage")
     parser.add_argument("--align-method", choices=ALIGN_METHODS, default="offset-mode",
                         help="--positions : consensus = translation moyenne des inliers du RANSAC (seuil --max-error) ; "
                              "offset-mode = rotation/échelle sur un consensus large (3 m), translation = mode des écarts GPS - SfM")
@@ -1015,7 +1069,8 @@ def main():
                 parser.error(f"--output requis en mode {args.mode}.")
             run_positions(args.sparse, args.output, args.positions, args.epsg, args.max_error, args.mode,
                           args.sparse_origin, args.max_shift, args.vertical_method, args.colmap_bin, args.images,
-                          args.time_offset == "true", args.use_altitude == "true", args.debug_geojson, args.align_method)
+                          args.time_offset == "true", args.use_altitude == "true", args.debug_geojson, args.align_method,
+                          args.use_non_geolocalized_images == "true")
             return
         if args.output is None:
             parser.error("--output requis sans --positions")
