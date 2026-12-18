@@ -132,21 +132,26 @@ def write_positions(gps, path, allow_missing=False):
         if altitude is None
     ]
     if missing_altitude:
-        if not allow_missing:
+        if not allow_missing_altitude:
             raise ValueError(
                 f"Altitude GPS absente pour {len(missing_altitude)} image(s) "
                 f"(exemples : {', '.join(missing_altitude[:3])})."
             )
+
         print(
-            f"[AVERTISSEMENT] {len(missing_altitude)} image(s) sans altitude GPS "
-            f"exclue(s) du fichier de positions (exemples : "
-            f"{', '.join(missing_altitude[:3])}).",
+            f"[AVERTISSEMENT] {len(missing_altitude)} image(s) sans altitude GPS exclue(s) "
+            f"(exemples : {', '.join(missing_altitude[:3])}).",
             flush=True,
         )
         located = {
             name: value for name, value in located.items()
             if value[2] is not None
         }
+
+    if len(located) < 3:
+        raise ValueError(
+            f"{len(located)} image(s) avec GPS et altitude : au moins 3 requises."
+        )
 
     if len(located) < 3:
         raise ValueError(

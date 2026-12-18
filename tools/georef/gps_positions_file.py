@@ -90,7 +90,7 @@ def main():
         write_positions(
             gps,
             args.output,
-            allow_missing_altitude=args.use_non_geolocalized_images == "true",
+            allow_missing=args.use_non_geolocalized_images == "true",
         )
     except (OSError, ValueError, KeyError, TypeError) as error:
         sys.exit(f"[ERREUR] Positions GPS : {error}")
