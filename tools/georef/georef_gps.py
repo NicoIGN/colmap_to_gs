@@ -69,26 +69,14 @@ def xmp_gps(path):
     return _xmp_dms(latitude, "N", "S"), _xmp_dms(longitude, "E", "W"), altitude
 
 
-def image_gps(path, diagnostics=None):
+def image_gps(path):
     with Image.open(path) as image:
         gps = image.getexif().get_ifd(0x8825)
-
     lat = _gps_coordinate(gps, 1, 2, "N", "S", 90)
     lon = _gps_coordinate(gps, 3, 4, "E", "W", 180)
-
     if lat is None or lon is None:
-        xmp = xmp_gps(path)
-        xmp_lat, xmp_lon, xmp_altitude = xmp
-
-        if xmp_lat is not None and xmp_lon is not None:
-            if diagnostics is not None:
-                diagnostics["xmp"] += 1
-            return xmp_lat, xmp_lon, xmp_altitude
-
-        if diagnostics is not None:
-            diagnostics["absent"] += 1
-        return None, None, None
-
+        # Sidecar XMP : remplace l'EXIF quand celui-ci n'a pas de GPS.
+        return xmp_gps(path)
     altitude = None
     try:
         value = float(gps[6])
@@ -99,143 +87,106 @@ def image_gps(path, diagnostics=None):
             altitude = -value if ref == 1 else value
     except (KeyError, TypeError, ValueError, ZeroDivisionError):
         pass
-
-    if diagnostics is not None:
-        diagnostics["exif"] += 1
-
     return lat, lon, altitude
 
 
 def positions(projection, metadata_dir=None):
     root = Path(projection["source"])
     result = {}
-
-    diagnostics = {
-        "exif": 0,
-        "xmp": 0,
-        "absent": 0,
-    }
-
-    metadata_used = 0
-    missing_coordinates = []
-    missing_altitude = []
-
     for entry in projection["images"]:
         name = entry["name"]
-        lat, lon, altitude = image_gps(root / name, diagnostics)
-        if lat is None or lon is None:
-            print(f"[GPS][DEBUG] {name} : coordonnées absentes EXIF/XMP", flush=True)
-            
+        lat, lon, altitude = image_gps(root / name)
         if metadata_dir:
             path = metadata_dir / (Path(name).stem + ".json")
             if not path.is_file():
                 raise ValueError(f"Métadonnées GPS absentes : {path}")
-
             data = json.loads(path.read_text())
             geometry = data.get("feature", {}).get("geometry", {})
             coordinates = geometry.get("coordinates", [])
-
             if geometry.get("type") == "Point" and len(coordinates) >= 2:
                 lon, lat = coordinates[:2]
-                metadata_used += 1
-
                 if len(coordinates) >= 3 and coordinates[2] is not None:
                     altitude = coordinates[2]
-
-                print(
-                    f"[GPS][DEBUG] {name} : coordonnées JSON utilisées "
-                    f"(lat={lat}, lon={lon}, altitude={altitude})",
-                    flush=True
-                )
-            else:
-                print(
-                    f"[GPS][DEBUG] {name} : JSON sans géométrie Point exploitable "
-                    f"(geometry_type={geometry.get('type')}, coordinates={coordinates})",
-                    flush=True
-                )
-
         if (isinstance(lat, bool) or isinstance(lon, bool) or
                 not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)) or
                 not math.isfinite(lat) or not math.isfinite(lon) or
                 not -90 <= lat <= 90 or not -180 <= lon <= 180):
             result[name] = None
-            missing_coordinates.append(name)
             continue
-
         if altitude is not None and (isinstance(altitude, bool) or
                                      not isinstance(altitude, (int, float)) or
                                      not math.isfinite(altitude)):
             raise ValueError(f"Altitude GPS invalide : {name}")
-
-        result[name] = [
-            float(lat),
-            float(lon),
-            None if altitude is None else float(altitude)
-        ]
-
-        if altitude is None:
-            missing_altitude.append(name)
-
-    total = len(result)
-    located = total - len(missing_coordinates)
-
-    print(
-        f"[GPS] Images examinées : {total} | "
-        f"EXIF : {diagnostics['exif']} | "
-        f"XMP : {diagnostics['xmp']} | "
-        f"Sans coordonnées EXIF/XMP : {diagnostics['absent']}"
-    )
-
-    if metadata_dir:
-        print(f"[GPS] Coordonnées récupérées depuis les JSON : {metadata_used}")
-
-    print(
-        f"[GPS] Bilan final : {located}/{total} géolocalisées | "
-        f"{len(missing_coordinates)} sans coordonnées | "
-        f"{len(missing_altitude)} sans altitude"
-    )
-
-    if missing_coordinates:
-        print("[GPS] Images sans coordonnées (20 premières) :")
-        for name in missing_coordinates[:20]:
-            print(f"  - {name}")
-
-    if missing_altitude:
-        print("[GPS] Images géolocalisées sans altitude (20 premières) :")
-        for name in missing_altitude[:20]:
-            print(f"  - {name}")
-
+        result[name] = [float(lat), float(lon), None if altitude is None else float(altitude)]
     return result
 
 
-def write_positions(gps, path):
-    """Écrit un fichier de positions ENU (`image X Y Z`) à partir de GPS {nom: (lat, lon, alt)}.
-
-    Origine = moyenne des GPS (longitude en moyenne circulaire). L'altitude est obligatoire.
-    """
+def write_positions(gps, path, allow_missing=False):
+    """Écrit les positions ENU ; exclut les images sans altitude si allow_missing=True."""
     located = {name: value for name, value in gps.items() if value is not None}
     if len(located) < 3:
         raise ValueError(f"{len(located)} image(s) avec GPS : au moins 3 requises pour le recalage.")
-    missing_altitude = [name for name, (_, _, altitude) in located.items() if altitude is None]
+
+    missing_altitude = [
+        name for name, (_, _, altitude) in located.items()
+        if altitude is None
+    ]
     if missing_altitude:
-        raise ValueError(f"Altitude GPS absente pour {len(missing_altitude)} image(s) "
-                         f"(exemples : {', '.join(missing_altitude[:3])}).")
+        if not allow_missing:
+            raise ValueError(
+                f"Altitude GPS absente pour {len(missing_altitude)} image(s) "
+                f"(exemples : {', '.join(missing_altitude[:3])})."
+            )
+        print(
+            f"[AVERTISSEMENT] {len(missing_altitude)} image(s) sans altitude GPS "
+            f"exclue(s) du fichier de positions (exemples : "
+            f"{', '.join(missing_altitude[:3])}).",
+            flush=True,
+        )
+        located = {
+            name: value for name, value in located.items()
+            if value[2] is not None
+        }
+
+    if len(located) < 3:
+        raise ValueError(
+            f"{len(located)} image(s) avec GPS et altitude : "
+            "au moins 3 requises pour le recalage."
+        )
+
     for name in located:
         if len(name.split()) != 1:
-            raise ValueError(f"Nom d'image avec espace non supporté dans le fichier de positions : {name}")
+            raise ValueError(
+                f"Nom d'image avec espace non supporté dans le fichier de positions : {name}"
+            )
+
     names = sorted(located)
     geographic = np.array([located[name] for name in names], dtype=float)
     origin = geographic.mean(axis=0)
+
     longitude = np.radians(geographic[:, 1])
-    mean_sine, mean_cosine = np.mean(np.sin(longitude)), np.mean(np.cos(longitude))
+    mean_sine = np.mean(np.sin(longitude))
+    mean_cosine = np.mean(np.cos(longitude))
     if math.hypot(mean_sine, mean_cosine) < 1e-6:
         raise ValueError("Positions GPS trop dispersées pour définir une origine locale.")
+
     origin[1] = math.degrees(math.atan2(mean_sine, mean_cosine))
-    local = (geodetic_to_ecef(geographic[:, 0], geographic[:, 1], geographic[:, 2]) -
-             geodetic_to_ecef(*origin)) @ enu_rotation(origin).T
-    lines = [f"# origin_lat {origin[0]:.9f}", f"# origin_lon {origin[1]:.9f}", f"# origin_alt {origin[2]:.3f}",
-             "# crs local_ENU"]
-    lines += [f"{name} {x:.6f} {y:.6f} {z:.6f}" for name, (x, y, z) in zip(names, local)]
+
+    local = (
+        geodetic_to_ecef(geographic[:, 0], geographic[:, 1], geographic[:, 2])
+        - geodetic_to_ecef(*origin)
+    ) @ enu_rotation(origin).T
+
+    lines = [
+        f"# origin_lat {origin[0]:.9f}",
+        f"# origin_lon {origin[1]:.9f}",
+        f"# origin_alt {origin[2]:.3f}",
+        "# crs local_ENU",
+    ]
+    lines += [
+        f"{name} {x:.6f} {y:.6f} {z:.6f}"
+        for name, (x, y, z) in zip(names, local)
+    ]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -343,25 +294,6 @@ def run_exif(projection_path, sparse, output, epsg, metadata_dir=None, allow_mis
         axis = {"up": (0, 0, 1), "down": (0, 0, -1)}.get(face, (0, -1, 0))
         up_vectors.setdefault(original, []).append(image.cam_from_world().rotation.matrix().T @ axis)
     names = sorted(name for name in centers if gps.get(name) is not None)
-
-    reconstructed = len(centers)
-    geolocated = len(names)
-    without_gps = sorted(name for name in centers if gps.get(name) is None)
-
-    print(
-        f"[GPS][DEBUG] Images reconstruites : {reconstructed} | "
-        f"avec coordonnées GPS : {geolocated} | "
-        f"sans coordonnées GPS : {len(without_gps)}",
-        flush=True
-    )
-
-    if without_gps:
-        print(
-            "[GPS][DEBUG] Images reconstruites sans GPS (20 premières) : "
-            + ", ".join(without_gps[:20]),
-            flush=True
-        )
-
     output.mkdir(parents=True, exist_ok=True)
     marker.write_text(json.dumps({"signature": signature, "status": "partial"}) + "\n")
     (output / "gps_positions.json").write_text(json.dumps(gps, indent=2, allow_nan=False) + "\n")

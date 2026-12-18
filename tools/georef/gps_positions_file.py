@@ -73,15 +73,33 @@ def main():
     parser.add_argument("--panoramax-dataset", type=Path, help="Dossier Panoramax (metadata/ STAC), avec --images.")
     parser.add_argument("--metadata", type=Path, help="Métadonnées Panoramax (JSON par image), avec --projection.")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--use-non-geolocalized-images",
+        choices=("true", "false"),
+        default="false",
+    )
     args = parser.parse_args()
+
     try:
-        gps = from_images(args.images, args.panoramax_dataset) if args.images else from_projection(args.projection, args.metadata)
+        gps = (
+            from_images(args.images, args.panoramax_dataset)
+            if args.images
+            else from_projection(args.projection, args.metadata)
+        )
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        write_positions(gps, args.output)
+        write_positions(
+            gps,
+            args.output,
+            allow_missing_altitude=args.use_non_geolocalized_images == "true",
+        )
     except (OSError, ValueError, KeyError, TypeError) as error:
         sys.exit(f"[ERREUR] Positions GPS : {error}")
-    located = sum(value is not None for value in gps.values())
-    print(f"[GPS] {located} image(s) géolocalisée(s) dans {args.output}", flush=True)
+
+    located = sum(
+        value is not None and value[2] is not None
+        for value in gps.values()
+    )
+    print(f"[GPS] {located} image(s) avec GPS et altitude dans {args.output}", flush=True)
 
 
 if __name__ == "__main__":

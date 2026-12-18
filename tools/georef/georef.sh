@@ -95,7 +95,7 @@ georef_run() {
       local positions_args=(--images "$OUTPUT_DIR/images")
       [[ ! -f "$OUTPUT_DIR/projection.json" ]] || positions_args=(--projection "$OUTPUT_DIR/projection.json")
       "$PYTHON_BIN" "$repo_root/tools/georef/gps_positions_file.py" "${positions_args[@]}" \
-        --output "$OUTPUT_DIR/georef/gps_positions.txt"
+        --output "$OUTPUT_DIR/georef/gps_positions.txt" --use-non-geolocalized-images "$GEOREF_USE_NON_GEOLOCALIZED_IMAGES"
       "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" --sparse "$input" --output "$output" \
         --positions "$OUTPUT_DIR/georef/gps_positions.txt" --crs "$GEOREF_CRS" --mode align \
         --max-error 20 --sparse-origin positions --use-non-geolocalized-images "$GEOREF_USE_NON_GEOLOCALIZED_IMAGES"
