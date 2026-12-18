@@ -132,7 +132,7 @@ def write_positions(gps, path, allow_missing=False):
         if altitude is None
     ]
     if missing_altitude:
-        if not allow_missing_altitude:
+        if not allow_missing:
             raise ValueError(
                 f"Altitude GPS absente pour {len(missing_altitude)} image(s) "
                 f"(exemples : {', '.join(missing_altitude[:3])})."
