@@ -23,7 +23,7 @@ EXTENSIONS = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp", ".bmp"}
 GPS_IFD = 0x8825
 
 
-def filter_bbox(images, bbox, epsg, margin, metric_path):
+def filter_bbox(images, bbox, epsg, margin, metric_path, include_non_geolocalized=False):
     from pyproj import CRS, Transformer
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "vector"))
@@ -62,7 +62,10 @@ def filter_bbox(images, bbox, epsg, margin, metric_path):
         if metric_path:
             coordinates = rows.get(relative)
             if coordinates is None:
-                skipped += 1
+                if include_non_geolocalized:
+                    selected.append(image)
+                else:
+                    skipped += 1
                 continue
             latitude, longitude, _ = enu_to_geodetic(*coordinates, origin)
         else:
@@ -74,7 +77,10 @@ def filter_bbox(images, bbox, epsg, margin, metric_path):
             except (OSError, ValueError):
                 latitude = longitude = None
             if latitude is None or longitude is None:
-                skipped += 1
+                if include_non_geolocalized:
+                    selected.append(image)
+                else:
+                    skipped += 1
                 continue
         x, y = transformer.transform(longitude, latitude, errcheck=True)
         if not math.isfinite(x) or not math.isfinite(y):
@@ -360,9 +366,14 @@ def prepare(check=False, phase="prepare"):
     bbox = os.environ.get("BBOX", "")
     if bbox:
         print("[BBOX] Sélection des images avant lecture de leur contenu...", flush=True)
-        images = filter_bbox(images, bbox, epsg_code(os.environ["GEOREF_CRS"]),
-                             os.environ.get("BBOX_MARGIN", "0"),
-                             os.environ.get("SFM_SP_POSITIONS", ""))
+        images = filter_bbox(
+            images,
+            bbox,
+            epsg_code(os.environ["GEOREF_CRS"]),
+            os.environ.get("BBOX_MARGIN", "0"),
+            os.environ.get("SFM_SP_POSITIONS", ""),
+            os.environ.get("GEOREF_USE_NON_GEOLOCALIZED_IMAGES", "false").lower() == "true",
+        )
     print(f"[images] Calcul des empreintes : 0/{len(images)}", flush=True)
     for index, image in enumerate(images, 1):
         path = Path(image[1])
