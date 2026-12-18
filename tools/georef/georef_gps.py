@@ -123,7 +123,9 @@ def positions(projection, metadata_dir=None):
     for entry in projection["images"]:
         name = entry["name"]
         lat, lon, altitude = image_gps(root / name, diagnostics)
-
+        if lat is None or lon is None:
+            print(f"[GPS][DEBUG] {name} : coordonnées absentes EXIF/XMP", flush=True)
+            
         if metadata_dir:
             path = metadata_dir / (Path(name).stem + ".json")
             if not path.is_file():
@@ -139,6 +141,18 @@ def positions(projection, metadata_dir=None):
 
                 if len(coordinates) >= 3 and coordinates[2] is not None:
                     altitude = coordinates[2]
+
+                print(
+                    f"[GPS][DEBUG] {name} : coordonnées JSON utilisées "
+                    f"(lat={lat}, lon={lon}, altitude={altitude})",
+                    flush=True
+                )
+            else:
+                print(
+                    f"[GPS][DEBUG] {name} : JSON sans géométrie Point exploitable "
+                    f"(geometry_type={geometry.get('type')}, coordinates={coordinates})",
+                    flush=True
+                )
 
         if (isinstance(lat, bool) or isinstance(lon, bool) or
                 not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)) or
@@ -329,6 +343,25 @@ def run_exif(projection_path, sparse, output, epsg, metadata_dir=None, allow_mis
         axis = {"up": (0, 0, 1), "down": (0, 0, -1)}.get(face, (0, -1, 0))
         up_vectors.setdefault(original, []).append(image.cam_from_world().rotation.matrix().T @ axis)
     names = sorted(name for name in centers if gps.get(name) is not None)
+
+    reconstructed = len(centers)
+    geolocated = len(names)
+    without_gps = sorted(name for name in centers if gps.get(name) is None)
+
+    print(
+        f"[GPS][DEBUG] Images reconstruites : {reconstructed} | "
+        f"avec coordonnées GPS : {geolocated} | "
+        f"sans coordonnées GPS : {len(without_gps)}",
+        flush=True
+    )
+
+    if without_gps:
+        print(
+            "[GPS][DEBUG] Images reconstruites sans GPS (20 premières) : "
+            + ", ".join(without_gps[:20]),
+            flush=True
+        )
+
     output.mkdir(parents=True, exist_ok=True)
     marker.write_text(json.dumps({"signature": signature, "status": "partial"}) + "\n")
     (output / "gps_positions.json").write_text(json.dumps(gps, indent=2, allow_nan=False) + "\n")
