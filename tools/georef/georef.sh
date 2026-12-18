@@ -86,7 +86,7 @@ georef_run() {
       cp -- "$GEOREF_GPX_FILE" "$OUTPUT_DIR/georef/source.gpx"
       "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" --sparse "$input" --output "$output" \
         --positions "$OUTPUT_DIR/georef/gpx_positions.txt" --crs "$GEOREF_CRS" --mode align \
-        --max-error 20 --sparse-origin positions
+        --max-error 20 --sparse-origin positions --use-non-geolocalized-images "$GEOREF_USE_NON_GEOLOCALIZED_IMAGES"
       "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$output"
       ;;
     exif)
@@ -98,7 +98,7 @@ georef_run() {
         --output "$OUTPUT_DIR/georef/gps_positions.txt"
       "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" --sparse "$input" --output "$output" \
         --positions "$OUTPUT_DIR/georef/gps_positions.txt" --crs "$GEOREF_CRS" --mode align \
-        --max-error 20 --sparse-origin positions
+        --max-error 20 --sparse-origin positions --use-non-geolocalized-images "$GEOREF_USE_NON_GEOLOCALIZED_IMAGES"
       "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$output"
       ;;
     positions)
@@ -108,7 +108,8 @@ georef_run() {
         --positions "$SFM_SP_POSITIONS" --crs "$GEOREF_CRS" --mode "$GEOREF_POSITIONS_MODE" \
         --max-error "$GEOREF_POSITIONS_MAX_ERROR" --max-shift "$GEOREF_POSITIONS_MAX_SHIFT" --sparse-origin "$(georef_sparse_origin)" \
         --vertical-method "$GEOREF_VERTICAL_METHOD" --colmap-bin "$SFM_COLMAP_BIN" --images "$OUTPUT_DIR/images" \
-        --time-offset "$GEOREF_POSITIONS_TIME_OFFSET" --use-altitude "$GEOREF_POSITIONS_USE_ALTITUDE" --align-method "$GEOREF_ALIGN_METHOD"
+        --time-offset "$GEOREF_POSITIONS_TIME_OFFSET" --use-altitude "$GEOREF_POSITIONS_USE_ALTITUDE" --align-method "$GEOREF_ALIGN_METHOD" \
+        --use-non-geolocalized-images "$GEOREF_USE_NON_GEOLOCALIZED_IMAGES"
       "$PYTHON_BIN" "$repo_root/tools/sfm/resume.py" "$output"
       ;;
   esac
@@ -124,7 +125,7 @@ georef_check() {
     exif | gpx)
       "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" --sparse "$OUTPUT_DIR/georef/0" \
         --positions "$OUTPUT_DIR/georef/$([[ "$georef_mode" == gpx ]] && echo gpx_positions.txt || echo gps_positions.txt)" --crs "$GEOREF_CRS" --mode check \
-        --max-error 20 --sparse-origin positions
+        --max-error 20 --sparse-origin positions --use-non-geolocalized-images "$GEOREF_USE_NON_GEOLOCALIZED_IMAGES"
       ;;
     positions)
       # Avec align/fallback, le recalage a déjà été appliqué : on vérifie le résultat georef/0 (repère positions).
@@ -133,12 +134,14 @@ georef_check() {
           --positions "$SFM_SP_POSITIONS" --crs "$GEOREF_CRS" --mode check \
           --max-error "$GEOREF_POSITIONS_MAX_ERROR" --max-shift "$GEOREF_POSITIONS_MAX_SHIFT" --sparse-origin "$(georef_sparse_origin)" \
           --vertical-method "$GEOREF_VERTICAL_METHOD" --colmap-bin "$SFM_COLMAP_BIN" --images "$OUTPUT_DIR/images" \
-          --time-offset "$GEOREF_POSITIONS_TIME_OFFSET" --use-altitude "$GEOREF_POSITIONS_USE_ALTITUDE" --align-method "$GEOREF_ALIGN_METHOD"
+          --time-offset "$GEOREF_POSITIONS_TIME_OFFSET" --use-altitude "$GEOREF_POSITIONS_USE_ALTITUDE" --align-method "$GEOREF_ALIGN_METHOD" \
+          --use-non-geolocalized-images "$GEOREF_USE_NON_GEOLOCALIZED_IMAGES"
       else
         "$PYTHON_BIN" "$repo_root/tools/georef/georef_gps.py" --sparse "$OUTPUT_DIR/georef/0" \
           --positions "$SFM_SP_POSITIONS" --crs "$GEOREF_CRS" --mode check \
           --max-error "$GEOREF_POSITIONS_MAX_ERROR" --max-shift "$GEOREF_POSITIONS_MAX_SHIFT" --sparse-origin positions \
-          --time-offset "$GEOREF_POSITIONS_TIME_OFFSET" --use-altitude "$GEOREF_POSITIONS_USE_ALTITUDE" --align-method "$GEOREF_ALIGN_METHOD"
+          --time-offset "$GEOREF_POSITIONS_TIME_OFFSET" --use-altitude "$GEOREF_POSITIONS_USE_ALTITUDE" --align-method "$GEOREF_ALIGN_METHOD" \
+          --use-non-geolocalized-images "$GEOREF_USE_NON_GEOLOCALIZED_IMAGES"
       fi
       ;;
   esac
