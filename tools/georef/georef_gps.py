@@ -244,6 +244,7 @@ def run_exif(projection_path, sparse, output, epsg, metadata_dir=None, allow_mis
         raise ValueError("Sortie GPS non vide sans signature : choisir un nouveau workspace.")
     if check:
         raise ValueError("Géoréférencement GPS absent : lancer la préparation.")
+
     model = pycolmap.Reconstruction(sparse)
     centers, up_vectors = {}, {}
     for image in model.images.values():
@@ -255,10 +256,25 @@ def run_exif(projection_path, sparse, output, epsg, metadata_dir=None, allow_mis
         # Images perspectives : l'axe vertical est supposé être -Y caméra (caméra à l'horizontale).
         axis = {"up": (0, 0, 1), "down": (0, 0, -1)}.get(face, (0, -1, 0))
         up_vectors.setdefault(original, []).append(image.cam_from_world().rotation.matrix().T @ axis)
-    names = sorted(name for name in centers if gps.get(name) is not None)
+
+    # Ne retenir que les panoramas reconstruits avec des coordonnées planimétriques valides.
+    all_names = sorted(centers)
+    names = [
+        name for name in all_names
+        if gps.get(name) is not None
+    ]
+    missing_gps = len(all_names) - len(names)
+
+    # Le recalage 3D nécessite une altitude pour chaque panorama.
+    # Sinon, le recalage horizontal utilise toutes les coordonnées planimétriques disponibles.
+    all_altitudes = all(
+        gps[name][2] is not None for name in names
+    )
+
     output.mkdir(parents=True, exist_ok=True)
     marker.write_text(json.dumps({"signature": signature, "status": "partial"}) + "\n")
     (output / "gps_positions.json").write_text(json.dumps(gps, indent=2, allow_nan=False) + "\n")
+
     def unreferenced(reason):
         if not allow_missing:
             raise ValueError(reason)
@@ -268,21 +284,55 @@ def run_exif(projection_path, sparse, output, epsg, metadata_dir=None, allow_mis
             {"status": "unreferenced", "gps_count": len(names), "reason": reason}, indent=2) + "\n")
         finish()
 
+    if missing_gps:
+        print(
+            f"[GPS] {missing_gps} panorama(s) sans coordonnées planimétriques ignoré(s) pour le recalage.",
+            flush=True
+        )
+
     if len(names) < 3:
-        unreferenced("Moins de trois panoramas reconstruits avec GPS : recalage impossible.")
+        unreferenced("Moins de trois panoramas reconstruits avec des coordonnées GPS planimétriques : recalage impossible.")
         return
-    geographic = np.array([[*gps[name][:2], gps[name][2] if gps[name][2] is not None else 0]
-                           for name in names])
-    all_altitudes = all(gps[name][2] is not None for name in names)
-    origin = geographic.mean(axis=0)
+
+    if all_altitudes:
+        geographic = np.array([
+            [gps[name][0], gps[name][1], gps[name][2]]
+            for name in names
+        ])
+    else:
+        # En horizontal fit, l'altitude est inconnue et ne doit pas être remplacée
+        # par zéro dans les positions géographiques.
+        geographic = np.array([
+            [gps[name][0], gps[name][1]]
+            for name in names
+        ])
+
+    origin = np.array([
+        np.mean(geographic[:, 0]),
+        np.mean(geographic[:, 1]),
+        np.mean(geographic[:, 2]) if all_altitudes else 0.0
+    ])
+
     longitude = np.radians(geographic[:, 1])
     mean_sine, mean_cosine = np.mean(np.sin(longitude)), np.mean(np.cos(longitude))
     if math.hypot(mean_sine, mean_cosine) < 1e-6:
         raise ValueError("Positions GPS trop dispersées pour définir une origine locale.")
     origin[1] = math.degrees(math.atan2(mean_sine, mean_cosine))
-    target = (geodetic_to_ecef(geographic[:, 0], geographic[:, 1], geographic[:, 2]) -
-              geodetic_to_ecef(*origin)) @ enu_rotation(origin).T
+
+    if all_altitudes:
+        target = (
+            geodetic_to_ecef(geographic[:, 0], geographic[:, 1], geographic[:, 2]) -
+            geodetic_to_ecef(*origin)
+        ) @ enu_rotation(origin).T
+    else:
+        # La transformation horizontale ne dépend que de la latitude et longitude.
+        target = (
+            geodetic_to_ecef(geographic[:, 0], geographic[:, 1], np.zeros(len(names))) -
+            geodetic_to_ecef(origin[0], origin[1], 0)
+        ) @ enu_rotation(origin).T
+
     local = np.array([np.median(centers[name], axis=0) for name in names])
+
     if all_altitudes:
         for points in (local, target):
             singular = np.linalg.svd(points - points.mean(axis=0), compute_uv=False)
@@ -300,27 +350,53 @@ def run_exif(projection_path, sparse, output, epsg, metadata_dir=None, allow_mis
             unreferenced(str(error))
             return
         mode = "horizontal"
-        print("[AVERTISSEMENT] Altitudes GPS incomplètes : hauteur locale non géoréférencée ; "
-              "orientation verticale estimée en supposant les panoramas redressés.", flush=True)
-    residuals = np.linalg.norm((apply_sim(local, sim) - target)[:, :2 if mode == "horizontal" else 3], axis=1)
+        print(
+            "[AVERTISSEMENT] Altitudes GPS incomplètes : hauteur locale non géoréférencée ; "
+            "orientation verticale estimée en supposant les panoramas redressés.",
+            flush=True
+        )
+
+    residuals = np.linalg.norm(
+        (apply_sim(local, sim) - target)[:, :2 if mode == "horizontal" else 3],
+        axis=1
+    )
     rmse = float(np.sqrt(np.mean(residuals ** 2)))
     maximum = float(residuals.max())
     if not math.isfinite(rmse) or not math.isfinite(maximum) or maximum > 20:
         raise ValueError(f"Recalage GPS incohérent : erreur maximale {maximum:.2f} m (>20 m).")
+
     model.transform(pycolmap.Sim3d(sim[0], pycolmap.Rotation3d(sim[1]), sim[2]))
     model.write(output)
+
     projected = projection_reference(origin, epsg)
-    projected["height_note"] = ("Hauteurs GPS brutes supposées ellipsoïdales WGS84 ; pas de correction géoïde."
-                                if all_altitudes else "Altitude inconnue : origine verticale arbitraire.")
-    ref = {"type": "local_ENU", "units": "meters", "axes": ["East", "North", "Up"],
-           "origin_lat_lon_height": origin.tolist(), "origin_projected": projected,
-           "altitude_georeferenced": all_altitudes}
-    report = {"status": "georeferenced", "mode": mode, "gps_count": len(names),
-              "rmse_m": rmse, "max_error_m": maximum,
-              "output_reference": ref}
+    projected["height_note"] = (
+        "Hauteurs GPS brutes supposées ellipsoïdales WGS84 ; pas de correction géoïde."
+        if all_altitudes else
+        "Altitude inconnue : origine verticale arbitraire."
+    )
+    ref = {
+        "type": "local_ENU",
+        "units": "meters",
+        "axes": ["East", "North", "Up"],
+        "origin_lat_lon_height": origin.tolist(),
+        "origin_projected": projected,
+        "altitude_georeferenced": all_altitudes
+    }
+    report = {
+        "status": "georeferenced",
+        "mode": mode,
+        "gps_count": len(names),
+        "gps_missing_count": missing_gps,
+        "rmse_m": rmse,
+        "max_error_m": maximum,
+        "output_reference": ref
+    }
     (output / "georef_stats.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     finish()
-    print(f"[GPS] Recalage {mode} : {len(names)} panoramas, RMS {rmse:.2f} m ; repère ENU local.", flush=True)
+    print(
+        f"[GPS] Recalage {mode} : {len(names)} panoramas, RMS {rmse:.2f} m ; repère ENU local.",
+        flush=True
+    )
 
 
 def read_positions(path):
