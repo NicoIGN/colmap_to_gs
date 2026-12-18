@@ -126,12 +126,11 @@ diff --git a/src/data/ScenePartition.h b/src/data/ScenePartition.h
 index 142660bf..1228fe29 100644
 --- a/src/data/ScenePartition.h
 +++ b/src/data/ScenePartition.h
-@@ -187,11 +187,14 @@ struct RegionMaskStats {
- // Per frame of `ds`, a quarter-size PNG under `dir`: pixels whose nearest of
- // the `n` points (`xyz`, ds's frame) is inside or none and whose ray meets
- // `region` (`to_region` into its frame), plus a margin, ANDed with its mask.
-+// `classes`: masks are segment_and_ignore (0 ignore, 128 segment, 255 keep). Existing
-+// classes are kept inside the region and everything outside it becomes segment.
+@@ -187,11 +187,12 @@ struct RegionMaskStats {
+-// Per frame of ds, a quarter-size PNG under dir: pixels whose nearest of
+-// the n points (xyz, ds's frame) is inside or none and whose ray meets
+-// region (to_region into its frame), plus a margin, ANDed with its mask.
++// ROI mask classes: 0=ignore, 128=segment, 255=keep.
  std::vector<std::string> write_region_masks(const ParsedDataset& ds, const double* xyz, int64_t n,
                                              const uint8_t* point_inside,
                                              const std::string& dir, bool flip_existing,
