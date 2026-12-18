@@ -29,7 +29,7 @@ index c53636d8..8e4a600e 100644
              if (y >= 0)
                  for (int x = 0; x < gw; x++) keep[(size_t)y * gw + x] = col_run[(size_t)x] > 0 ? 255 : 0;
          }
-+        // classes: the existing mask's class per cell, 255 keep / 128 segment / 0 ignore, true polarity.
++        // classes: the existing mask's class per cell, 255 keep / 128 empty / 0 ignore, true polarity.
 +        std::vector<uint8_t> user_class;
 +        if (classes) user_class.assign(keep.size(), 255);
          if (i < (int64_t)ds.mask_filenames.size() && !ds.mask_filenames[(size_t)i].empty()) {
@@ -54,13 +54,13 @@ index c53636d8..8e4a600e 100644
          }
 -        int64_t dropped = 0;
 -        for (uint8_t k : keep) dropped += k == 0;
-+        // Inside the region the existing class stands; outside it the pixel is segment, not ignored.
++        // Inside the region the existing class stands; outside it the pixel is empty, not ignored.
 +        if (classes)
 +            for (size_t k = 0; k < keep.size(); k++) keep[k] = keep[k] ? user_class[k] : 128;
 +        int64_t dropped = 0, used = 0;
 +        for (uint8_t k : keep) {
 +            dropped += classes ? k != 255 : k == 0;
-+            used += k != 0;
++            used += k == 255;
 +        }
          masked += (double)dropped;
          total += (double)keep.size();
