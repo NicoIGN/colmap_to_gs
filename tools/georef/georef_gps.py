@@ -795,7 +795,7 @@ def write_debug_geojson(directory, names, sfm, gps, residuals, status, origin):
 def run_positions(sparse, output, positions_path, epsg, max_error, mode="check", sparse_origin="positions",
                   max_shift=0.5, vertical_method="fit", colmap_bin="colmap", image_dir=None, time_offset=False,
                   use_altitude=True, debug_geojson=None, align_method="offset-mode",
-                  use_non_geolocalized_images=False)):
+                  use_non_geolocalized_images=False):
     origin = read_header_origin(positions_path)
     if origin is None:
         raise ValueError(f"En-tête origin_lat/origin_lon/origin_alt absent : {positions_path}")
