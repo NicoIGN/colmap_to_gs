@@ -1,4 +1,3 @@
-
 diff --git a/src/app/TrainerCore.cpp b/src/app/TrainerCore.cpp
 index 4c9ca0f1..f580c1db 100644
 --- a/src/app/TrainerCore.cpp
@@ -76,13 +75,13 @@ index c53636d8..8e4a600e 100644
          out[(size_t)i] = (fs::path(dir) / name).string();
 @@ -1619,7 +1635,7 @@ std::vector<std::string> write_region_masks(const ParsedDataset& ds, const doubl
  namespace {
-
+ 
  // Part of every key: raise it when write_region_masks would give other masks for the same inputs.
 -constexpr int kRegionMaskRevision = 1;
 +constexpr int kRegionMaskRevision = 2;
  constexpr size_t kRegionMaskSets = 8;
  constexpr const char* kRegionMaskManifest = "masks.json";
-
+ 
 @@ -1637,12 +1653,12 @@ bool hex_name(const std::string& name) {
  // arrays, and the region's occupancy grid rather than its description, so two spellings of the
  // same input share a key and a region kind that carries its data elsewhere cannot go stale.
@@ -98,10 +97,10 @@ index c53636d8..8e4a600e 100644
      for (int64_t i = 0; i < ds.num_cameras; i++) {
          const FrameView f = frame_view(ds, i);
          bytes(f.R, sizeof f.R); bytes(f.t, sizeof f.t);
-@@ -1771,12 +1787,12 @@ std::vector<std::string> cached_region_masks(const ParsedDataset& ds, const doubl
+@@ -1771,12 +1787,12 @@ std::vector<std::string> cached_region_masks(const ParsedDataset& ds, const doub
                                               const uint8_t* point_inside, const std::string& dir,
                                               bool flip_existing, const std::string& cache_root,
-                                             RegionMaskStats* stats, const Region* region, const Sim3& to_region,
+                                              RegionMaskStats* stats, const Region* region, const Sim3& to_region,
 -                                             bool* reused) {
 +                                             bool* reused, bool classes) {
      if (reused) *reused = false;
@@ -114,7 +113,7 @@ index c53636d8..8e4a600e 100644
      const fs::path root = fs::path(cache_root);
      std::vector<std::string> out((size_t)ds.num_cameras);
      if (reuse_region_masks(root / key, key, ds.num_cameras, dir, out, stats)) {
-@@ -1784,7 +1800,7 @@ std::vector<std::string> cached_region_masks(const ParsedDataset& ds, const doubl
+@@ -1784,7 +1800,7 @@ std::vector<std::string> cached_region_masks(const ParsedDataset& ds, const doub
          return out;
      }
      RegionMaskStats written;
@@ -127,11 +126,12 @@ diff --git a/src/data/ScenePartition.h b/src/data/ScenePartition.h
 index 142660bf..1228fe29 100644
 --- a/src/data/ScenePartition.h
 +++ b/src/data/ScenePartition.h
-@@ -187,11 +187,13 @@ struct RegionMaskStats {
+@@ -187,11 +187,14 @@ struct RegionMaskStats {
  // Per frame of `ds`, a quarter-size PNG under `dir`: pixels whose nearest of
  // the `n` points (`xyz`, ds's frame) is inside or none and whose ray meets
  // `region` (`to_region` into its frame), plus a margin, ANDed with its mask.
-+// Existing classes are preserved inside the region; outside pixels become segment.
++// `classes`: masks are segment_and_ignore (0 ignore, 128 segment, 255 keep). Existing
++// classes are kept inside the region and everything outside it becomes segment.
  std::vector<std::string> write_region_masks(const ParsedDataset& ds, const double* xyz, int64_t n,
                                              const uint8_t* point_inside,
                                              const std::string& dir, bool flip_existing,
@@ -139,16 +139,16 @@ index 142660bf..1228fe29 100644
 -                                            const Region* region = nullptr, const Sim3& to_region = {});
 +                                            const Region* region = nullptr, const Sim3& to_region = {},
 +                                            bool classes = false);
-
+ 
  // write_region_masks, or the masks an earlier call kept under `cache_root` for the same cameras,
  // points, labels, region and existing masks, copied to `dir`; `*reused` says which. The last few
-@@ -200,7 +203,8 @@ std::vector<std::string> cached_region_masks(const ParsedDataset& ds, const doubl
-                                             const uint8_t* point_inside, const std::string& dir,
-                                             bool flip_existing, const std::string& cache_root,
-                                             RegionMaskStats* stats = nullptr, const Region* region = nullptr,
--                                            const Sim3& to_region = {}, bool* reused = nullptr);
-+                                            const Sim3& to_region = {}, bool* reused = nullptr,
-+                                            bool classes = false);
-
+@@ -200,7 +203,8 @@ std::vector<std::string> cached_region_masks(const ParsedDataset& ds, const doub
+                                              const uint8_t* point_inside, const std::string& dir,
+                                              bool flip_existing, const std::string& cache_root,
+                                              RegionMaskStats* stats = nullptr, const Region* region = nullptr,
+-                                             const Sim3& to_region = {}, bool* reused = nullptr);
++                                             const Sim3& to_region = {}, bool* reused = nullptr,
++                                             bool classes = false);
+ 
  // A distinct colour per part for displays, 0..1 RGB, stable across runs.
  void part_color(int part, float rgb[3]);
