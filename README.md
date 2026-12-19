@@ -1,11 +1,16 @@
 # COLMAP to Gaussian Splats
 
-Ce projet regroupe les outils nécessaires pour produire des scènes 3D en *Gaussian Splatting* (3DGS) à partir de vidéos, de photographies ou de flux d'images issus des services [Panoramax](https://panoramax.fr). Il couvre quatre grandes étapes :
+Ce projet regroupe les outils nécessaires pour produire des scènes 3D en **Gaussian Splatting (3DGS)** à partir de vidéos, de photographies ou de flux d'images issus de services [Panoramax](https://panoramax.fr). Il couvre cinq grandes étapes :
 
-- **La photogrammétrie (SfM)** : reconstruction des caméras et du nuage de points 3D avec HLOC, COLMAP ou Spirula.
-- **L'entraînement 3DGS** : génération et optimisation des gaussiennes avec Nerfstudio (Splatfacto) ou Spirula.
-- **L'export et le géoréférencement** : production de fichiers `.splat`, `.ply` ou 3D Tiles, avec possibilité de géoréférencer les scènes à partir des coordonnées GPS des images (EXIF), d'une trajectoire GPS au format GPX ou de fichiers externes de positions.
-- **La visualisation 3D** : un viewer web affiche les splats alignés avec des données externes : nuages LiDAR, bâtiments CityJSON (roofer), couches GeoJSON ou GeoPackage, et données COLMAP.
+- **La photogrammétrie (SfM)** : reconstruction des poses des caméras et du nuage de points 3D à partir des images, avec HLOC, COLMAP ou Spirula.
+
+- **L'entraînement 3DGS** : génération et optimisation des gaussiennes à partir du modèle SfM. Deux moteurs d'entraînement sont disponibles : [Spirula Studio](https://github.com/harry7557558/spirula-studio), utilisé par défaut, et [Nerfstudio (Splatfacto)](https://github.com/nerfstudio-project/nerfstudio).
+
+- **Le géoréférencement** : alignement de la reconstruction 3D dans un système de coordonnées géographiques, à partir des coordonnées GPS des images (EXIF), d'une trajectoire GPS au format GPX ou de fichiers externes contenant des positions de référence.
+
+- **L'export et le post-traitement** : production de scènes aux formats `.splat`, `.ply` ou **3D Tiles**, avec des opérations de filtrage, de fusion et de préparation des données pour leur visualisation.
+
+- **La visualisation 3D** : un viewer web permet d'explorer les scènes 3DGS et de les superposer à des données externes spatialement alignées : nuages de points LiDAR, bâtiments CityJSON (Roofer), couches GeoJSON ou GeoPackage et modèles SfM COLMAP.
 
 ```text
 Images → reconstruction des caméras et points 3D → entraînement 3DGS → export → visualisation
@@ -20,7 +25,7 @@ Pour une présentation de son principe, de son fonctionnement, de ses avantages 
 
 ## 2. Pipelines principaux
 
-Le projet propose 3 pipelines complets : à partir d'une vidéo, d'un dossier d'images ou d'un flux Panoramax, ils calculent un modèle 3D Gaussian Splatting. Des informations de positionnement des images permettent de le géoréférencer. Chaque pipeline existe en version exécutable sur la machine courante et en version lançable sur un serveur Slurm. Le résultat est un fichier `.splat` accompagné d'un fichier JSON de métadonnées.
+Le projet propose 3 pipelines complets : à partir d'une vidéo, d'un dossier d'images ou d'un flux Panoramax, ils calculent un modèle 3D Gaussian Splatting. Des informations de positionnement des images permettent de le géoréférencer. Le résultat est un fichier `.splat` accompagné d'un fichier JSON de métadonnées.
 
 > **Pour bien démarrer, consultez le [guide utilisateur](doc/guide_utilisateur.md)** : il aide à choisir le parcours, le moteur d'entraînement et le pipeline adaptés à votre point de départ.
 
@@ -31,9 +36,6 @@ bash scripts/launch_images_to_3dgs.sh /chemin/config_image.sh
 bash scripts/launch_videos_to_3dgs.sh /chemin/config_video.sh
 bash scripts/launch_panoramax_to_3dgs.sh /chemin/config_panoramax.sh
 ```
-
-Avec `--slurm`, le même lanceur soumet le calcul à Slurm, depuis le nœud de connexion. Voir le [guide Bash / Slurm](doc/lancement_bash_slurm.md) et [les exemples de configuration](scripts/README.md).
-
 ## 3. Environnement de travail
 
 Le projet fournit des environnements Conda adaptés aux différentes plateformes, avec les dépendances nécessaires à l’exécution des outils associés. Les configurations sont disponibles dans `environment/macos/` pour macOS et `environment/ign.slurm/` pour les environnements de calcul Slurm. L’environnement correspondant peut être créé et activé avec **Conda** ou **Mamba**, en utilisant le fichier `conda_env.yml` présent dans le répertoire concerné :
