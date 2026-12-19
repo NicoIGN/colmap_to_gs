@@ -34,8 +34,23 @@ d'entraînement. La formule et le paramètre de nettoyage après réussite sont 
 
 ### Cartes de profondeur et de normales
 
-Les réglages sont dans `config/defaults/geometry.default.sh` : `TRAIN_SP_GEOMETRY` (true génère
-`depths/` et `normals/` par `spirula geometry` avant l'entraînement), `TRAIN_SP_GEOMETRY_MODEL`
-(`moge2-vitb`, `metric3d-vit-small`, `marigold-v2`, etc. : identifiants de `spirula geometry --model`), `TRAIN_SP_DEPTH_SUPERVISION_WEIGHT` (vide ou 0 : désactivée) et
-`TRAIN_SP_NORMAL_SUPERVISION_WEIGHT` (vide : défaut Spirula). Les poids ne sont transmis à Spirula que si
-le dossier de cartes correspondant existe dans le bloc.
+Ce mécanisme permet d'enrichir l'entraînement des Gaussian Splats avec des informations géométriques estimées directement à partir des images. Avant l'entraînement, Spirula peut calculer deux types de cartes pour chaque image : les **cartes de profondeur** (`depths/`), qui estiment la distance des surfaces par rapport à la caméra, et les **cartes de normales** (`normals/`), qui décrivent l'orientation locale de ces surfaces. Ces informations servent de supervision supplémentaire pendant l'optimisation, en complément des contraintes photométriques et de la reconstruction SfM, afin de mieux contraindre la géométrie reconstruite.
+
+Les paramètres sont définis dans `config/defaults/geometry.default.sh` :
+
+- **`TRAIN_SP_GEOMETRY`** : active (`true`) ou désactive (`false`) le calcul des cartes de profondeur et de normales par `spirula geometry`, avant l'entraînement.
+
+- **`TRAIN_SP_GEOMETRY_MODEL`** : modèle utilisé pour estimer la géométrie des images. Il s'agit d'un modèle auxiliaire de prédiction de profondeur, distinct du modèle de Gaussian Splatting. Sa valeur est l'identifiant transmis à `spirula geometry --model`, sans chemin :
+  - `moge2-vits`, `moge2-vitb`, `moge2-vitl` : modèles MoGe 2 de différentes tailles ;
+  - `metric3d-vit-small`, `metric3d-vit-large` : modèles Metric3D ;
+  - `marigold-v2` : modèle Marigold v2.
+
+  Valeur par défaut : `moge2-vitb` (environ 0,4 seconde par image).
+
+  L'installation de Spirula (`install/spirula/install_spirula.sh`) enregistre automatiquement les poids des trois modèles MoGe 2 avec `spirula weights set`. Il n'est donc pas nécessaire de les installer manuellement. Metric3D nécessite une activation supplémentaire dans `install_weights.sh`. Marigold utilise le téléchargement intégré de Spirula.
+
+- **`TRAIN_SP_DEPTH_SUPERVISION_WEIGHT`** : poids de la supervision par les cartes de profondeur. Une valeur vide ou égale à `0` désactive cette supervision.
+
+- **`TRAIN_SP_NORMAL_SUPERVISION_WEIGHT`** : poids de la supervision par les cartes de normales. Une valeur vide laisse Spirula appliquer sa valeur par défaut.
+
+Les poids de supervision ne sont transmis à Spirula que si le dossier de cartes correspondant (`depths/` ou `normals/`) existe dans le bloc concerné. La génération des cartes et leur utilisation pendant l'entraînement sont donc deux opérations distinctes.
