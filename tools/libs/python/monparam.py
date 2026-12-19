@@ -37,7 +37,9 @@ SEGMENTATION_ONLY_KEYS = {
 SPIRULA_MODEL_KEYS = {"TRAIN_MASKS_SPIRULA_MODEL", "SFM_MASKS_SPIRULA_MODEL"}
 
 ASSIGNMENT = re.compile(r"^(?:export\s+)?([A-Z][A-Z0-9_]*)=(.*)$")
-ACTIVATION = re.compile(r"^Actifs? uniquement si ([A-Z0-9_]+=\S+?)\.?$")
+ACTIVATION = re.compile(
+    r"^Actifs? uniquement si ([A-Z][A-Z0-9_]*\s*(?:=|!=|>=|<=|>|<)\s*\S+?)\.?$"
+)
 SENTENCE_END = re.compile(r"(?<=\.)\s")
 COMMENTED_ASSIGNMENT = re.compile(r'^#\s*([A-Z][A-Z0-9_]*)="[^"]*"\s*$')
 INTERVAL = re.compile(r"[\[\]]\s*-?[\d.]+\s*,\s*-?[\d.]+\s*[\[\]]")

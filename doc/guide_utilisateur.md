@@ -208,14 +208,17 @@ Les paramètres du pipeline sont organisés par phase (préparation des images, 
   la fusion : utiliser cette option seulement si les résultats finaux suffisent.
 
 **Export**
-- `EXPORT_MERGE_STRENGTH` : multiplicateur de taille des voxels de fusion (`1.0` par défaut).
 - `EXPORT_SPLAT_NAME` : nom du fichier `.splat` exporté.
-- `EXPORT_FILTER_MODE` : `diagnostic` (exporte les candidats rejetés sans les retirer), `apply` (les retire, défaut) ou `off`.
-  Si `SFM_FILTER_DENSITY=true` et qu'il n'y a qu'un bloc, l'export Spirula utilise
-  directement les points de `sparse_clean` pour la BBOX. Une BBOX ne garantit pas la proximité de
-  chaque splat avec un point sparse.
-  `sparse_clean/density_report.json` indique les bornes XYZ des points conservés
-  dans `bbox_clean`. Après nettoyage, ce rapport est archivé dans `logs/artifacts/`.
+- `EXPORT_FILTER_MODE` : filtre contextuel des splats isolés ou aberrants :
+  - `diagnostic` : conserve tous les splats et exporte les candidats au rejet dans `<nom>.rejected.splat`.
+  - `apply` : supprime les candidats au rejet (défaut).
+  - `off` : désactive le filtre.
+  Si `SFM_FILTER_DENSITY=true` et qu'il n'y a qu'un bloc, l'export Spirula utilise directement les points de `sparse_clean` pour définir la BBOX. Cette BBOX ne garantit toutefois pas que chaque splat soit proche d'un point sparse.
+  `sparse_clean/density_report.json` indique les bornes XYZ des points conservés dans `bbox_clean`. Après nettoyage, ce rapport est archivé dans `logs/artifacts/`.
+- `EXPORT_MERGE_STRENGTH` : multiplicateur de la taille des voxels lors de la fusion spatiale des scènes 3DGS déjà alignées (`1.0` par défaut). Ce paramètre ne s'applique que lorsque plusieurs blocs sont exportés (`SPLIT_NUM_BLOCKS > 1`). Dans chaque voxel, seule la scène ayant le meilleur score moyen est conservée.
+  - Valeur inférieure à `1.0` : voxels plus petits, fusion plus prudente, davantage de détails conservés.
+  - Valeur supérieure à `1.0` : voxels plus grands, fusion plus agressive, davantage de doublons éliminés.
+  La taille de référence des voxels est calculée à partir de la taille médiane des splats.
 
 **Grid** (`--grid`)
 - Le mode grille découpe une zone géoréférencée en dalles calculées indépendamment (images ou Panoramax), chacune clippée à son emprise. Seule `GRID_BBOX` (dans `GEOREF_CRS`) définit l'emprise ; `BBOX` est interdit.
