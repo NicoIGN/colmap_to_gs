@@ -18,6 +18,7 @@ PHASES = {
     "commun": "utilisé par plusieurs phases",
     "download": "recherche et téléchargement Panoramax",
     "sfm": "SfM Spirula",
+    "georef": "géoréférencement des positions et du modèle SfM",
     "masques": "masques SfM et/ou entraînement",
     "split": "découpage en blocs",
     "train": "entraînement 3DGS des blocs",
@@ -148,6 +149,8 @@ def phases_of(key):
         return ["sfm", "masques"]
     if key.startswith("SFM_"):
         return ["sfm"]
+    if key.startswith("GEOREF_"):
+        return ["georef"]
     if key.startswith("TRAIN_MASKS"):
         return ["masques", "train"]
     if key.startswith("TRAIN_"):
@@ -245,10 +248,10 @@ def show_phase(params, phase):
     if phase not in PHASES:
         print(f"Phase inconnue : {phase}. Phases : {', '.join(PHASES)}")
         return 1
-    print(f"Phase {phase} ({PHASES[phase]}), commun inclus :")
+    print(f"Phase {phase} ({PHASES[phase]}) :")
     for key, param in params.items():
         phases = phases_of(key)
-        if phase in phases or "commun" in phases:
+        if phase in phases:
             scope = "toutes phases" if "commun" in phases else ", ".join(phases)
             print(f"  {key} = {param.default_text()}  [{scope}]")
             print(f"      {summary(param)}")
