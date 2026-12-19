@@ -48,7 +48,6 @@ mamba env create -f conda_env.yml
 mamba activate gsplat
 ```
 
-
 Depuis l'interface web, on importe une scène 3DGS, à laquelle on peut ajouter des données externes alignées sur le splat : LiDAR, CityJSON, GeoJSON, GeoPackage, modèle SfM COLMAP. Détails dans la [documentation du viewer](tools/viewer/README.md).
 
 ## 4. Liste des outils
@@ -93,36 +92,11 @@ Les scripts de lancement des pipelines et leur configuration sont décrits dans 
 
 ## 5. Exemples
 
-Les exemples de commandes sont regroupés dans le [README des exemples](examples/README.md).
+Des exemples de commandes sont regroupés dans le [README des exemples](examples/README.md).
 
-Ils couvrent notamment :
-
-- le lancement des pipelines images, vidéo et Panoramax ;
-- l'exécution locale ou la soumission des calculs sur Slurm ;
-- le téléchargement de données Panoramax par emprise ;
-- la préparation d'images et la reconstruction COLMAP ;
-- le traitement de données LiDAR ;
-- le mode GRID et la production de dalles géoréférencées ;
-- le post-traitement et la visualisation des résultats ;
-- le diagnostic du filtre de densité du modèle sparse.
-
-Pour les commandes de lancement et les paramètres des pipelines, consulter également le [README des scripts](scripts/README.md).
 
 ## 6. Tests
 
 Les tests Python sont regroupés dans `tests/`, avec une organisation en miroir des répertoires `tools/`, `environment/` et `install/`.
-
-Depuis la racine du dépôt, après activation de l'environnement Python du projet :
-
-```bash
-# Exécuter tous les tests, séquentiellement
-PYTHON_BIN=python tests/run_all.sh
-
-# Exécuter les tests d'une phase (correspondant à un sous-dossier de tests/)
-PYTHON_BIN=python tests/run_all.sh --phase masks
-
-# Exécuter un test ciblé
-python tests/libs/test_pipeline.py -k <nom>
-```
 
 Les tests disponibles et les modalités d'exécution sont détaillés dans le [README des tests](tests/README.md).
