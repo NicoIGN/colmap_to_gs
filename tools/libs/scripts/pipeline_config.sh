@@ -65,6 +65,10 @@ config_crs() {
 
 validate_bbox_config() {
   local value="${BBOX:-}"
+
+  config_choice GEOREF_USE_NON_GEOLOCALIZED_IMAGES \
+    "${GEOREF_USE_NON_GEOLOCALIZED_IMAGES:?}" 'true|false'
+
   config_crs GEOREF_CRS "${GEOREF_CRS:?}"
   [[ "${BBOX_MARGIN:?}" =~ ^[0-9]+([.][0-9]+)?$ ]] &&
     awk -v x="${BBOX_MARGIN:?}" 'BEGIN { exit !(x >= 0 && (x == 0 || x / 2 < x)) }' ||

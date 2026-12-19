@@ -47,6 +47,8 @@ dependencies:
   # Une seule libomp partagée (pycolmap) : évite « OMP: Error #15 » sur macOS.
   - llvm-openmp=22.1.7
 
+  - charset-normalizer
+
   ########################################
   # PIP (pycolmap, hloc / SuperGlue : voir install/colmap/install-hloc.sh)
   ########################################
