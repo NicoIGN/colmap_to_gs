@@ -22,7 +22,6 @@ PHASES = {
     "masques": "masques SfM et/ou entraînement",
     "split": "découpage en blocs",
     "train": "entraînement 3DGS des blocs",
-    "postprocess": "nettoyage des splats",
     "export": "fusion et export .splat",
     "slurm": "exécution Slurm et parallélisme",
 }
@@ -157,8 +156,6 @@ def phases_of(key):
         return ["train"]
     if key.startswith("SPLIT_"):
         return ["split"]
-    if key.startswith(("EXPORT_FILTER_", "EXPORT_SHAPE_", "EXPORT_CLEANER")):
-        return ["postprocess"]
     if key.startswith("EXPORT_"):
         return ["export"]
     if key.startswith("SLURM_"):
