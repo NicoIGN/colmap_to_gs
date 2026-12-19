@@ -8,7 +8,7 @@ Ce projet regroupe les outils nécessaires pour produire des scènes 3D en **Gau
 
 - **Le géoréférencement** : alignement de la reconstruction 3D dans un système de coordonnées géographiques, à partir des coordonnées GPS des images (EXIF), d'une trajectoire GPS au format GPX ou de fichiers externes contenant des positions de référence.
 
-- **L'export et le post-traitement** : production de scènes aux formats `.splat`, `.ply` ou **3D Tiles**, avec des opérations de filtrage, de fusion et de préparation des données pour leur visualisation.
+- **L'export et le post-traitement** : production de scènes aux formats `.splat`, conversion en **3D Tiles**, avec des opérations de filtrage, de fusion et de préparation des données pour leur visualisation.
 
 - **La visualisation 3D** : un viewer web permet d'explorer les scènes 3DGS et de les superposer à des données externes spatialement alignées : nuages de points LiDAR, bâtiments CityJSON (Roofer), couches GeoJSON ou GeoPackage et modèles SfM COLMAP.
 

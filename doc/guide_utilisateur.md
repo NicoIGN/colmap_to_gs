@@ -3,17 +3,14 @@
 [Accueil du projet](../README.md)
 
 Ce guide aide à choisir comment produire les données COLMAP et entraîner une
-scène 3D. Le [README général](../README.md#1-quest-ce-que-le-3dgs-)
-présente
-les Gaussian Splats et le principe général. Les commandes complètes, options,
-paramètres et détails de chaque outil sont documentés dans les README
+scène 3D. Les commandes complètes, options, paramètres et détails de chaque outil sont documentés dans les README
 spécialisés liés ci-dessous.
 
 ## 1. Installation
 
 1. **Environnement Conda** : les librairies nécessaires aux pipelines sont contenues dans l'environnement Conda de votre plateforme, dans [`environment/`](../environment/) (`macos`, `ign.slurm`, `google.colab`). Exemple : `conda env create --yes --file environment/macos/conda_env.yml`. Ensuite, activez-le avec `conda activate gsplat`.
 
-2. **Spirula Studio** : compilez-le avec [`install/spirula/install_spirula.sh`](../install/spirula/README.md), qui applique les bonnes options et télécharge le modèle SAM3 utilisé pour les masques.
+2. **Spirula Studio** : compilez-le avec [`install/spirula/install_spirula.sh`](../install/spirula/README.md), compilez-le avec `install/spirula/install_spirula.sh`, qui applique les options de compilation adaptées, télécharge le modèle SAM3 utilisé pour la génération des masques, ainsi que les poids des modèles de géométrie (MoGe-2, Metric3D, etc.).
 
 3. **COLMAP et HLOC** : HLOC améliore la mise en correspondance des images pour la reconstruction 3D. Si vous utilisez cette option, installez-le avec `bash install/colmap/install-hloc.sh`. Voir [HLOC sur GitHub](https://github.com/cvg/Hierarchical-Localization) et le [README SfM](../tools/sfm/README.md).
 
@@ -45,7 +42,7 @@ Le lanceur, lancé avec `bash` (pas `sbatch`), choisit le mode : sans `--slurm`,
 
 `--grid` et `--slurm` se combinent : `--grid` choisit le découpage, `--slurm` choisit où le calcul s'exécute.
 
-Exemple de configuration (images locales) :
+Exemple de configuration minimale à partir d'images en local :
 
 ```bash
 cat > "$DATA_ROOT/config-images.sh" <<'EOF'
@@ -70,9 +67,11 @@ bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" 
 
 Sortie : un `.splat` et ses métadonnées dans `OUTPUT_DIR`. Les journaux sont dans `OUTPUT_DIR/logs/`.
 
-Sans `--wait`, un retour réussi confirme seulement la soumission. Le détail des modes et des ressources est dans le [guide Bash / Slurm](lancement_bash_slurm.md), et les autres exemples sont dans [scripts/README.md](../scripts/README.md).
+Le détail des modes et des ressources est dans le [guide Bash / Slurm](lancement_bash_slurm.md).
 
-Pour limiter les images à une emprise sans grille, ajouter à la configuration :
+La description détailéle des pipelines et les autres exemples sont dans [scripts/README.md](../scripts/README.md).
+
+Pour limiter les images à une emprise sans grille - si les images possèdent des informations de géoréférencement - ajouter à la configuration :
 
 ```bash
 BBOX="651900,6863950,652000,6864000"
@@ -80,103 +79,10 @@ GEOREF_CRS="EPSG:2154"
 BBOX_MARGIN="30"
 ```
 
-La sélection utilise `SFM_SP_POSITIONS` si renseigné, sinon les GPS EXIF,
-et inclut les images situées dans la marge. Un GPX seul ne fournit pas de position
-par image pour cette sélection. Les images non localisables sont ignorées ; le
-calcul exige un géoréférencement réussi. Cette BBOX ne découpe pas le splat final.
-La sélection précède le calcul des empreintes : avec les positions métriques,
-les images hors emprise ne sont pas ouvertes. Une progression indique le nombre
-d'empreintes calculées parmi les images retenues.
+La sélection utilise `SFM_SP_POSITIONS` si renseigné (fichier texte associant chaque image à ses coordonnées métriques X Y Z), sinon les coordonnées GPS EXIF, et inclut les images situées dans la marge. Par défaut, les images non localisables sont ignorées ; le calcul exige un géoréférencement réussi.
 
-### Reprise et phases
+Si `GEOREF_USE_NON_GEOLOCALIZED_IMAGES=true`, les images sans géolocalisation sont également ajoutées à la sélection. Dans ce cas, il faut toutefois qu'une partie des images en entrée du calcul soit géolocalisable pour permettre le géoréférencement, et que les images non géoréférencées soient réellement connectées dans la scène SfM.
 
-Pour reprendre un calcul interrompu, conserver la même configuration et le
-workspace, avec `PIPELINE_RESUME="true"`. Les signatures et fichiers existants
-sont vérifiés ; les étapes déjà terminées peuvent être réutilisées. Un
-changement incompatible d'images ou de paramètres SfM nécessite un nouveau
-workspace. Ne pas supprimer `inputs.json` pour contourner ce contrôle.
-
-Un calcul images enchaîne ces phases, dans cet ordre (`--phase all`, défaut) :
-
-1. `prepare` : sélection des images, masques, SfM (puis densification MVS si
-   activée), géoréférencement, filtrage de densité du sparse, découpage en blocs.
-   Il écrit `.prepare_done`.
-2. `train-block` : entraînement et export de chaque bloc (`gs/block_NNN/`).
-3. `merge` : fusion des splats de blocs, filtrage, écriture du splat final et de
-   ses métadonnées (`EXPORT_SPLAT_NAME`).
-
-Hors grille, ces phases se lancent **en local**, une à une :
-
-```bash
-bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --phase prepare
-bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --phase train-block --block 0
-bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --phase merge
-```
-
-- `--phase prepare` : exécute l'étape 1 seule.
-- `--phase train-block --block N` : entraîne et exporte le bloc `N` ; `--block` est
-  obligatoire avec cette phase et refusé avec les autres. Pour entraîner tous les
-  blocs, utiliser `--phase all`.
-- `--phase merge` : fusionne les splats de blocs déjà exportés et écrit le résultat
-  final, sans réentraîner ni refaire leur export. Tous les blocs doivent être terminés.
-
-Phases annexes, sans `--redo` : `georef` (refait le seul géoréférencement sur le
-SfM existant), `mask-setup`, `mask-sfm` et `mask-train` (masques).
-
-#### Refaire une phase (`--redo`)
-
-```bash
-# 1. Réentraîner le bloc 0
-bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --phase train-block --block 0 --redo
-# 2. Refaire la fusion (obligatoire ensuite : l'étape 1 a supprimé le splat final)
-bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --phase merge --redo
-```
-
-- `--phase train-block --block N --redo` : supprime les sorties et marqueurs du
-  bloc `N` (réentraînement forcé, comme `TRAIN_CLEAN=true`) et les sorties de
-  fusion (splat final, `.unfiltered.splat`, `.filter.json`, `.metadata.json`,
-  `.merge_done`), puis réentraîne et réexporte le bloc `N`. Les autres blocs et le
-  SfM sont conservés. Il faut ensuite lancer `--phase merge` une fois tous les blocs prêts.
-- `--phase merge --redo` : vérifie d'abord que chaque bloc a son splat brut et son
-  export terminé, supprime les sorties de fusion, puis refait seulement la
-  fusion. Aucun bloc n'est réentraîné.
-- `--phase all --redo` ou `--phase prepare --redo` : supprime SfM,
-  géoréférencement, découpage, blocs, entraînements et splat final, puis les
-  recalcule. Les images sélectionnées, `inputs.json` et les masques sont conservés.
-- Les autres phases (`georef`, `mask-*`) refusent `--redo`. Avec Panoramax, seuls
-  `train-block` et `merge` l'acceptent.
-- Dans un workspace images multi-modèles, les blocs sont dans `models/N` : les
-  phases de bloc au niveau parent n'agissent pas sur ces sous-modèles ; la fusion
-  parent peut être relancée avec `--phase merge`.
-
-#### Refaire une dalle en grille
-
-Les dalles déjà présentes dans `GRID_OUTPUT_DIR/splats/` sont ignorées. Pour en
-refaire une en grille **images**, relancer avec son identifiant (visible dans
-`grid/tiles.geojson` et `grid.log`) :
-
-```bash
-bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-grid.sh" --grid --tile tile_009_008 --redo
-```
-
-- `--tile ID` (répétable) limite le calcul aux dalles indiquées ; les autres ne sont pas touchées.
-- `--redo` ignore le « déjà exporté » de la dalle et relance son pipeline complet
-  (équivalent de `--phase all --redo`) : SfM, blocs et entraînement de la dalle
-  sont supprimés puis recalculés, masques conservés. Le splat de la dalle est
-  ensuite reclippé et remplace l'ancien dans `splats/`.
-- Sans `--tile`, `--redo` refait toutes les dalles.
-
-Pour Panoramax hors grille, les phases locales utilisent des arguments
-positionnels, par exemple `CONFIG train-block 0 --redo` ou `CONFIG merge --redo`.
-Les lanceurs Slurm ne prennent pas ces options de phase.
-
-En grille **images**, `--grid --merge-only` termine l'export sans relancer l'entraînement
-(voir [tools/grid/README.md](../tools/grid/README.md#terminer-lexport-sans-relancer-lentraînement-images)).
-En grille Panoramax, `--redo` est refusé par la phase `all` de chaque dalle : il
-n'existe pas de relance forcée d'une dalle.
-
-Ces reprises exigent les intermédiaires nécessaires. Après un nettoyage réussi
-avec `PIPELINE_CLEANUP_ON_SUCCESS="true"`, ils peuvent avoir été supprimés.
 
 ## 3. Préparer les données et lancer un calcul
 
@@ -184,12 +90,39 @@ Le choix du moteur d'entraînement (`TRAIN_BACKEND`) se fait dans la configurati
 du pipeline. **Spirula** (défaut) intègre le SfM et les masques, pilote un budget
 de splats (`TRAIN_SP_QUALITY`) et produit un `.splat`. **Nerfstudio** (Splatfacto)
 exige PyTorch et NVIDIA/CUDA, sans repli CPU/Metal, utilise des masques en mode
-`ignore` et exporte en `.ply`. Le modèle COLMAP et le découpage restent communs
+`ignore` et exporte en `.ply`. Le modèle COLMAP en entrée du calcul ( apriori produit par le calcul SfM) et le découpage restent communs
 aux deux moteurs.
+
+#### Recherche de paramètres
+
+Pour consulter la définition, la description et la valeur par défaut d'un paramètre, utilisez :
+
+```bash
+bash scripts/helper.sh <PARAMÈTRE>
+```
+
+Pour afficher la liste des paramètres d'une phase donnée, avec leur description et leurs valeurs par défaut, utilisez l'option `--phase` :
+
+Par exemple:
+```bash
+bash scripts/helper.sh --phase train
+```
+
+Pour retrouver un paramètre à partir d'une chaîne de caractères ou d'un mot-clé, saisissez simplement ce terme. Si aucun paramètre ne correspond exactement, les paramètres dont le nom ou la description sont les plus proches sont affichés, avec leur valeur par défaut et une brève description.
+
+Exemple :
+
+```bash
+bash scripts/helper.sh MASK
+```
+
+La commande renvoie les paramètres `SFM_MASKS_*` et `TRAIN_MASKS_*`, permettant d'identifier rapidement les réglages associés aux masques pour les différentes phases du pipeline, sans connaître leur nom complet.
+
 
 #### Paramètres utiles par phase
 
-Définition et valeurs par défaut des paramètres : `bash scripts/helper.sh <PARAMÈTRE>`.
+Les paramètres du pipeline sont organisés par phase (préparation des images, SfM, géoréférencement, entraînement 3DGS, export, etc.). Ils permettent d'adapter le traitement aux données disponibles et aux ressources de calcul.
+
 
 **Commun**
 - `SFM_IMAGES_DIR` : dossier source des photos (`--images` peut le remplacer).
@@ -297,6 +230,97 @@ Définition et valeurs par défaut des paramètres : `bash scripts/helper.sh <PA
 - `SLURM_ACCOUNT` et `SLURM_QOS` : compte et QoS, vides = valeurs par défaut du cluster.
 - `SLURM_ENV_SETUP` : script sourcé sur chaque nœud pour charger l'environnement (modules, conda).
 
+
+## 3. Reprise et phases
+
+Pour reprendre un calcul interrompu, conserver la même configuration et le
+workspace, avec `PIPELINE_RESUME="true"`. Les signatures et fichiers existants
+sont vérifiés ; les étapes déjà terminées peuvent être réutilisées. Un
+changement incompatible d'images ou de paramètres SfM nécessite un nouveau
+workspace. Ne pas supprimer `inputs.json` pour contourner ce contrôle.
+
+Un calcul images enchaîne ces phases, dans cet ordre (`--phase all`, défaut) :
+
+1. `prepare` : sélection des images, masques, SfM (puis densification MVS si
+   activée), géoréférencement, filtrage de densité du sparse, découpage en blocs.
+   Il écrit `.prepare_done`.
+2. `train-block` : entraînement et export de chaque bloc (`gs/block_NNN/`).
+3. `merge` : fusion des splats de blocs, filtrage, écriture du splat final et de
+   ses métadonnées (`EXPORT_SPLAT_NAME`).
+
+Hors grille, ces phases se lancent **en local**, une à une :
+
+```bash
+bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --phase prepare
+bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --phase train-block --block 0
+bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --phase merge
+```
+
+- `--phase prepare` : exécute l'étape 1 seule.
+- `--phase train-block --block N` : entraîne et exporte le bloc `N` ; `--block` est
+  obligatoire avec cette phase et refusé avec les autres. Pour entraîner tous les
+  blocs, utiliser `--phase all`.
+- `--phase merge` : fusionne les splats de blocs déjà exportés et écrit le résultat
+  final, sans réentraîner ni refaire leur export. Tous les blocs doivent être terminés.
+
+Phases annexes, sans `--redo` : `georef` (refait le seul géoréférencement sur le
+SfM existant), `mask-setup`, `mask-sfm` et `mask-train` (masques).
+
+#### Refaire une phase (`--redo`)
+
+```bash
+# 1. Réentraîner le bloc 0
+bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --phase train-block --block 0 --redo
+# 2. Refaire la fusion (obligatoire ensuite : l'étape 1 a supprimé le splat final)
+bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-images.sh" --phase merge --redo
+```
+
+- `--phase train-block --block N --redo` : supprime les sorties et marqueurs du
+  bloc `N` (réentraînement forcé, comme `TRAIN_CLEAN=true`) et les sorties de
+  fusion (splat final, `.unfiltered.splat`, `.filter.json`, `.metadata.json`,
+  `.merge_done`), puis réentraîne et réexporte le bloc `N`. Les autres blocs et le
+  SfM sont conservés. Il faut ensuite lancer `--phase merge` une fois tous les blocs prêts.
+- `--phase merge --redo` : vérifie d'abord que chaque bloc a son splat brut et son
+  export terminé, supprime les sorties de fusion, puis refait seulement la
+  fusion. Aucun bloc n'est réentraîné.
+- `--phase all --redo` ou `--phase prepare --redo` : supprime SfM,
+  géoréférencement, découpage, blocs, entraînements et splat final, puis les
+  recalcule. Les images sélectionnées, `inputs.json` et les masques sont conservés.
+- Les autres phases (`georef`, `mask-*`) refusent `--redo`. Avec Panoramax, seuls
+  `train-block` et `merge` l'acceptent.
+- Dans un workspace images multi-modèles, les blocs sont dans `models/N` : les
+  phases de bloc au niveau parent n'agissent pas sur ces sous-modèles ; la fusion
+  parent peut être relancée avec `--phase merge`.
+
+#### Refaire une dalle en grille
+
+Les dalles déjà présentes dans `GRID_OUTPUT_DIR/splats/` sont ignorées. Pour en
+refaire une en grille **images**, relancer avec son identifiant (visible dans
+`grid/tiles.geojson` et `grid.log`) :
+
+```bash
+bash "$GIT_ROOT/scripts/launch_images_to_3dgs.sh" "$DATA_ROOT/config-grid.sh" --grid --tile tile_009_008 --redo
+```
+
+- `--tile ID` (répétable) limite le calcul aux dalles indiquées ; les autres ne sont pas touchées.
+- `--redo` ignore le « déjà exporté » de la dalle et relance son pipeline complet
+  (équivalent de `--phase all --redo`) : SfM, blocs et entraînement de la dalle
+  sont supprimés puis recalculés, masques conservés. Le splat de la dalle est
+  ensuite reclippé et remplace l'ancien dans `splats/`.
+- Sans `--tile`, `--redo` refait toutes les dalles.
+
+Pour Panoramax hors grille, les phases locales utilisent des arguments
+positionnels, par exemple `CONFIG train-block 0 --redo` ou `CONFIG merge --redo`.
+Les lanceurs Slurm ne prennent pas ces options de phase.
+
+En grille **images**, `--grid --merge-only` termine l'export sans relancer l'entraînement
+(voir [tools/grid/README.md](../tools/grid/README.md#terminer-lexport-sans-relancer-lentraînement-images)).
+En grille Panoramax, `--redo` est refusé par la phase `all` de chaque dalle : il
+n'existe pas de relance forcée d'une dalle.
+
+Ces reprises exigent les intermédiaires nécessaires. Après un nettoyage réussi
+avec `PIPELINE_CLEANUP_ON_SUCCESS="true"`, ils peuvent avoir été supprimés.
+
 ## 4. Consulter les guides des outils
 
 - **Lancement Bash ou Slurm, ressources et suivi des jobs** :
@@ -305,15 +329,11 @@ Définition et valeurs par défaut des paramètres : `bash scripts/helper.sh <PA
   [tools/prepare](../tools/prepare/README.md).
 - **Choix du producteur COLMAP** :
   [tools/sfm](../tools/sfm/README.md).
-- **Conversion des poses caméra IGNF `.CON` et du LiDAR `.LAZ`** :
-  [tools/legacy/con_laz_to_orientations](../tools/legacy/con_laz_to_orientations/README.md).
 - **Masques de segmentation** :
   [tools/masks](../tools/masks/README.md), notamment `MASKS_IMAGE` pour un
   masque commun aux images, avec ou sans segmentation.
 - **Filtrage et fusion des splats** :
   [tools/export](../tools/export/README.md).
-- **Installation de Spirula** :
-  [install/spirula](../install/spirula/README.md).
 - **Visualisation locale** :
   [tools/viewer](../tools/viewer/README.md).
 - **Conversion d'un SPLAT géoréférencé en 3D Tiles** :
@@ -339,8 +359,7 @@ commandes de validation et particularités de chaque outil.
 - Les scènes aériennes ou géoréférencées peuvent nécessiter des traitements
   complémentaires et ne garantissent pas à elles seules une reconstruction
   fiable.
-
-Le pipeline Nerfstudio conserve un `transforms.json` déjà présent. Pour repartir
+- Le pipeline Nerfstudio conserve un `transforms.json` déjà présent. Pour repartir
 des paramètres COLMAP courants, supprimer ce fichier avant de relancer
 `tools/libs/scripts/run.sh`. Les détails de ce comportement et des transformations sont
 dans le [guide Nerfstudio](nerfstudio.md#2-entrées-et-sorties).
