@@ -29,7 +29,7 @@ Le projet propose 3 pipelines complets : à partir d'une vidéo, d'un dossier d'
 
 > **Pour bien démarrer, consultez le [guide utilisateur](doc/guide_utilisateur.md)** : il aide à choisir le parcours, le moteur d'entraînement et le pipeline adaptés à votre point de départ.
 
-Exemples de lancement, sans Slurm (exécution sur la machine courante) :
+Exemples de lancement de pipelines complets :
 
 ```bash
 bash scripts/launch_images_to_3dgs.sh /chemin/config_image.sh
@@ -49,8 +49,6 @@ conda activate gsplat
 mamba env create -f conda_env.yml
 mamba activate gsplat
 ```
-
-Depuis l'interface web, on importe une scène 3DGS, à laquelle on peut ajouter des données externes alignées sur le splat : LiDAR, CityJSON, GeoJSON, GeoPackage, modèle SfM COLMAP. Détails dans la [documentation du viewer](tools/viewer/README.md).
 
 ## 4. Liste des outils
 
