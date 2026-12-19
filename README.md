@@ -50,8 +50,6 @@ mamba env create -f conda_env.yml
 mamba activate gsplat
 ```
 
-Depuis l'interface web, on importe une scène 3DGS, à laquelle on peut ajouter des données externes alignées sur le splat : LiDAR, CityJSON, GeoJSON, GeoPackage, modèle SfM COLMAP. Détails dans la [documentation du viewer](tools/viewer/README.md).
-
 ## 4. Liste des outils
 
 Le projet est organisé par étape du traitement. Chaque README décrit les entrées, les sorties, les paramètres et les commandes disponibles.
