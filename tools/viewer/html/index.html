@@ -8,6 +8,7 @@
 
   <link rel="stylesheet" href="./style.css" />
 
+  ```html
   <style>
     #viewer {
       position: fixed;
@@ -76,6 +77,32 @@
       opacity: 1;
     }
 
+    /* Logo IGN */
+    .ign-logo {
+      display: block;
+      width: 64px;
+      height: 64px;
+      object-fit: contain;
+      border-radius: 3px;
+      opacity: 0.9;
+    }
+
+    .scene-info-brand {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      flex-wrap: nowrap;
+    }
+
+    .scene-info-brand a {
+      display: inline-flex;
+      align-items: center;
+      flex-shrink: 0;
+      margin-right: 32px;
+    }
+
     /* Encarts repliables : informations en bas à droite, options en bas à gauche. */
     #sceneInfo,
     #optionsPanel {
@@ -114,6 +141,7 @@
     #sceneInfoHeader,
     #optionsHeader {
       display: flex;
+      flex-direction: row;
       flex-shrink: 0;
       align-items: center;
       justify-content: space-between;
@@ -122,7 +150,14 @@
       border-bottom: 1px solid rgba(255, 255, 255, 0.14);
     }
 
-    #sceneInfoTitle,
+    /* Logo et titre sur une seule ligne */
+    #sceneInfoTitle {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
     #optionsTitle {
       margin: 0;
       font-size: 14px;
@@ -314,7 +349,7 @@
       }
     }
   </style>
-
+  ```
   <script type="importmap">
   {
     "imports": {
@@ -483,17 +518,43 @@
     aria-labelledby="sceneInfoTitle"
     aria-expanded="true"
   >
-    <div id="sceneInfoHeader">
-      <h2 id="sceneInfoTitle">Informations sur la scène</h2>
 
-      <button
-        type="button"
-        id="toggleSceneInfo"
-        aria-label="Replier l’encart d’informations"
-        aria-controls="sceneInfoBody"
-        aria-expanded="true"
-      >−</button>
+  <div id="sceneInfoHeader">
+    <div class="scene-info-brand">
+      <a
+        href="https://www.ign.fr/"
+        target="_blank"
+        rel="noopener noreferrer"
+        title="Institut national de l'information géographique et forestière (IGN)"
+        aria-label="Site officiel de l'IGN"
+      >
+        <img
+          src="https://avatars.githubusercontent.com/u/7152524?s=200&v=4"
+          alt="IGN"
+          class="ign-logo"
+        />
+      </a>
+      
+      <h2 id="sceneInfoTitle">Informations sur la scène</h2>
     </div>
+
+    <button
+      type="button"
+      id="toggleSceneInfo"
+      aria-label="Replier l’encart d’informations"
+      aria-controls="sceneInfoBody"
+      aria-expanded="true"
+    >−</button>
+  </div>
+
+    <button
+      type="button"
+      id="toggleSceneInfo"
+      aria-label="Replier l’encart d’informations"
+      aria-controls="sceneInfoBody"
+      aria-expanded="true"
+    >−</button>
+  </div>
 
     <div id="sceneInfoBody">
       <dl class="scene-metadata">
