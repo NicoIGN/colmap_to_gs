@@ -1,3 +1,4 @@
+```css
 :root {
   color-scheme: dark;
   --panel: rgba(19, 23, 33, .93);
@@ -31,6 +32,18 @@ body {
   inset: 0;
 }
 
+#viewer {
+  position: fixed;
+  overflow: hidden;
+}
+
+#viewer > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
 #panel {
   position: absolute;
   top: 16px;
@@ -61,6 +74,7 @@ body {
 
 .row > button {
   flex: 1;
+  min-width: 0;
 }
 
 h1 {
@@ -195,7 +209,8 @@ textarea:disabled {
   gap: 6px;
 }
 
-.remove-btn {
+.remove-btn,
+.highlight-btn {
   padding: 0 5px;
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -245,17 +260,6 @@ textarea:disabled {
   display: flex;
   align-items: center;
   gap: 4px;
-}
-
-.highlight-btn {
-  padding: 0 5px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: transparent;
-  color: inherit;
-  font-size: 12px;
-  line-height: 16px;
-  cursor: pointer;
 }
 
 .highlight-btn[aria-pressed="true"] {
@@ -316,6 +320,10 @@ summary {
   min-width: 0;
 }
 
+#panel input[type="range"] {
+  min-width: 0;
+}
+
 .slider output {
   width: 24px;
   text-align: right;
@@ -361,20 +369,21 @@ textarea {
   font: 12px/1.4 sans-serif;
   pointer-events: none;
 }
-.feature-panel[hidden] {
-  display: none;
-}
+
 .feature-panel table {
   border-collapse: collapse;
 }
+
 .feature-panel td {
   padding: 1px 6px 1px 0;
   vertical-align: top;
 }
+
 .feature-panel td:first-child {
   color: #9fd8e6;
   white-space: nowrap;
 }
+
 .feature-panel td:last-child {
   word-break: break-word;
 }
@@ -453,18 +462,308 @@ textarea {
   padding: 4px 9px;
 }
 
-@media (max-width: 600px) {
-  #panel {
-    top: 10px;
-    left: 10px;
-    width: min(290px, calc(100vw - 20px));
-    max-height: calc(100dvh - 20px);
-  }
+/* Info-bulles */
 
-  #help {
-    display: none;
-  }
+.info {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.1em;
+  height: 1.1em;
+  margin-left: 0.4em;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 0.75em;
+  line-height: 1;
+  opacity: 0.75;
+  vertical-align: middle;
+  cursor: help;
 }
+
+.info::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 30;
+  width: max-content;
+  max-width: 260px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #111;
+  color: #fff;
+  font-size: 12px;
+  font-weight: normal;
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+
+.info:hover::after,
+.info:focus::after,
+.info:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* Logo IGN */
+
+.ign-logo {
+  display: block;
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  border-radius: 3px;
+  opacity: 0.9;
+}
+
+.scene-info-brand {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.scene-info-brand a {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-right: 32px;
+}
+
+/* Panneaux d'informations et d'options */
+
+#sceneInfo,
+#optionsPanel {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  top: auto;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  width: 380px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 12px;
+  background: rgba(18, 22, 30, 0.9);
+  color: #edf2f7;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-family: system-ui, sans-serif;
+  font-size: 12px;
+  line-height: 1.5;
+  user-select: text;
+}
+
+#optionsPanel {
+  left: 12px;
+  right: auto;
+  width: 300px;
+}
+
+#sceneInfoHeader,
+#optionsHeader {
+  display: flex;
+  flex-direction: row;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+/* Logo et titre sur une seule ligne */
+
+#sceneInfoTitle,
+#optionsTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+#sceneInfoTitle {
+  white-space: nowrap;
+}
+
+#toggleSceneInfo,
+#toggleOptions {
+  appearance: none;
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #edf2f7;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+#toggleSceneInfo:hover,
+#toggleOptions:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+#toggleSceneInfo:focus-visible,
+#toggleOptions:focus-visible {
+  outline: 2px solid #90caf9;
+  outline-offset: 3px;
+}
+
+#sceneInfoBody,
+#optionsBody {
+  min-height: 0;
+  padding: 12px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+
+#optionsBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#optionsBody select {
+  background: rgba(255, 255, 255, 0.06);
+  color: #edf2f7;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 6px;
+  padding: 3px 6px;
+}
+
+#sceneInfoBody[hidden],
+#sceneInfo[aria-expanded="false"] #sceneInfoBody,
+#optionsBody[hidden],
+#optionsPanel[aria-expanded="false"] #optionsBody {
+  display: none;
+}
+
+#sceneInfo[aria-expanded="false"] #sceneInfoHeader,
+#optionsPanel[aria-expanded="false"] #optionsHeader {
+  border-bottom: 0;
+}
+
+#sceneInfo .scene-metadata {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  gap: 7px 10px;
+  margin: 0;
+}
+
+#sceneInfo .scene-metadata dt {
+  color: #aebccc;
+}
+
+#sceneInfo .scene-metadata dd {
+  min-width: 0;
+  margin: 0;
+  white-space: pre-wrap;
+  font-variant-numeric: tabular-nums;
+}
+
+#sceneLayers {
+  display: grid;
+  gap: 7px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+#sceneLayers h3 {
+  margin: 0;
+  color: #aebccc;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+#layerList {
+  display: grid;
+  gap: 7px;
+}
+
+#sceneInfo .scene-messages {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+#sceneInfo .message-heading {
+  margin: 0 0 3px;
+  color: #aebccc;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Messages dans le panneau d'informations */
+
+#sceneInfo #status,
+#sceneInfo #collisionStatus,
+#sceneInfo #gifStatus {
+  position: static;
+  inset: auto;
+  display: block;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #edf2f7;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#sceneInfo #status[data-level="warning"],
+#sceneInfo #status.warning {
+  border-color: rgba(255, 193, 7, 0.5);
+  background: rgba(255, 193, 7, 0.09);
+  color: #ffe29a;
+}
+
+#sceneInfo #status[data-level="error"],
+#sceneInfo #status.error,
+#sceneInfo #collisionStatus.error,
+#sceneInfo #gifStatus.error {
+  border-color: rgba(255, 107, 107, 0.5);
+  background: rgba(255, 107, 107, 0.09);
+  color: #ffb4b4;
+}
+
+#sceneInfo #status[data-level="success"],
+#sceneInfo #status.success {
+  border-color: rgba(107, 213, 151, 0.45);
+  background: rgba(107, 213, 151, 0.08);
+  color: #b4f0cb;
+}
+
 .zoom-selection {
   position: fixed;
   z-index: 15;
@@ -482,3 +781,33 @@ textarea {
   letter-spacing: .05em;
   opacity: .7;
 }
+
+/* Responsive */
+
+@media (max-width: 600px) {
+  #panel {
+    top: 10px;
+    left: 10px;
+    width: min(290px, calc(100vw - 20px));
+    max-height: calc(100dvh - 20px);
+  }
+
+  #help {
+    display: none;
+  }
+}
+
+@media (max-width: 700px) {
+  #sceneInfo {
+    width: 300px;
+  }
+
+  #sceneInfoBody {
+    max-height: 34dvh;
+  }
+
+  #sceneInfo .scene-metadata {
+    grid-template-columns: 90px minmax(0, 1fr);
+  }
+}
+```
