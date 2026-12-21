@@ -1746,30 +1746,195 @@ async function exportCamera() {
   }
 }
 
+function fitImageDistance(imageWidth, imageHeight, horizontalFov, aspect, margin = 1.1) {
+    const fovH = horizontalFov;
+    const fovV = 2 * Math.atan(Math.tan(fovH / 2) / aspect);
+
+    const distanceH = imageWidth / (2 * Math.tan(fovH / 2));
+    const distanceV = imageHeight / (2 * Math.tan(fovV / 2));
+
+    return Math.max(distanceH, distanceV) * margin;
+}
+
+
+
 function goToImageView() {
   if (!canNavigate()) return;
 
   const pose = colmapLayer?.getShownImagePose();
+
   if (!pose) {
     setStatus("Aucune image COLMAP affichée.", true);
     return;
   }
 
   navigation.clearNavigation();
-  // L'axe vertical reste celui de l'application (axe principal courant).
+
+  // L'axe vertical reste celui de l'application.
   const axis = getPrincipalAxis();
-  applyCameraString([...pose.position, ...pose.target, axis.x, axis.y, axis.z].join(","));
-  // Même champ de vue que l'image : le rendu 3D se superpose à l'image affichée.
-  if (pose.horizontalFov) {
-    const aspect = canvas.clientWidth / canvas.clientHeight;
-    const halfH = (pose.horizontalFov * Math.PI) / 360;
-    camera.fov = (2 * Math.atan(Math.tan(halfH) / aspect) * 180) / Math.PI;
-    cameraEntity.camera.fov = camera.fov;
+
+  applyCameraString([
+    ...pose.position,
+    ...pose.target,
+    axis.x,
+    axis.y,
+    axis.z
+  ].join(","));
+
+  if (
+    Number.isFinite(pose.horizontalFov) &&
+    Number.isFinite(pose.verticalFov) &&
+    pose.horizontalFov > 0 &&
+    pose.verticalFov > 0
+  ) {
+    const rect = canvas.getBoundingClientRect();
+    const aspect = camera.aspect;
+
+    // Repère propre à l'image COLMAP.
+    const add = (a, b) => a.map((v, i) => v + b[i]);
+    const scale = (v, s) => v.map(x => x * s);
+
+    const position = pose.position;
+    const target = pose.target;
+    const forward = pose.forward;
+    const imageRight = pose.imageRight;
+    const imageUp = pose.imageUp;
+
+    const distance = Math.hypot(
+      ...target.map((v, i) => v - position[i])
+    );
+
+    // Dimensions du rectangle COLMAP à cette distance.
+    const halfWidth =
+      distance * Math.tan(pose.horizontalFov * Math.PI / 360);
+
+    const halfHeight =
+      distance * Math.tan(pose.verticalFov * Math.PI / 360);
+
+    // Centre du plan de l'image.
+    const center = add(position, scale(forward, distance));
+
+    // Axes COLMAP, indépendants de l'axe vertical du viewer.
+    const horizontal = scale(imageRight, halfWidth);
+    const vertical = scale(imageUp, halfHeight);
+
+    // Quatre coins dans le repère monde.
+    const corners = {
+      haut_gauche: add(add(center, scale(horizontal, -1)), vertical),
+      haut_droit: add(add(center, horizontal), vertical),
+      bas_droit: add(add(center, horizontal), scale(vertical, -1)),
+      bas_gauche: add(add(center, scale(horizontal, -1)), scale(vertical, -1))
+    };
+
+    // Met à jour la matrice de la caméra après son positionnement.
+    camera.updateMatrixWorld(true);
+
+    // Repère réel de la caméra Three.js.
+    const cameraPosition = camera.getWorldPosition(
+      new THREE.Vector3()
+    );
+
+    const cameraForward = camera.getWorldDirection(
+      new THREE.Vector3()
+    ).normalize();
+
+    const cameraRight = new THREE.Vector3()
+      .setFromMatrixColumn(camera.matrixWorld, 0)
+      .normalize();
+
+    const cameraUp = new THREE.Vector3()
+      .setFromMatrixColumn(camera.matrixWorld, 1)
+      .normalize();
+
+    // Étendue réelle des quatre coins dans le repère de la caméra.
+    let maxX = 0;
+    let maxY = 0;
+    let minDepth = Infinity;
+
+    const projectedCorners = {};
+
+    for (const [name, coordinates] of Object.entries(corners)) {
+      const relative = new THREE.Vector3(...coordinates)
+        .sub(cameraPosition);
+
+      const depth = relative.dot(cameraForward);
+
+      if (depth <= 0) {
+        console.error("[COLMAP GoToImageView] Coin derrière la caméra :", name, depth);
+        continue;
+      }
+
+      const x = relative.dot(cameraRight) / depth;
+      const y = relative.dot(cameraUp) / depth;
+
+      maxX = Math.max(maxX, Math.abs(x));
+      maxY = Math.max(maxY, Math.abs(y));
+      minDepth = Math.min(minDepth, depth);
+
+      projectedCorners[name] = { x, y, depth };
+    }
+
+    // FOV vertical minimal permettant de contenir les quatre coins.
+    const requiredHalfHeight = Math.max(
+      maxY,
+      maxX / aspect
+    );
+
+    const requiredFov =
+      2 * Math.atan(requiredHalfHeight) * 180 / Math.PI;
+
+    // Marge numérique minimale.
+    camera.fov = requiredFov + 0.1;
+
+    camera.updateProjectionMatrix();
+    syncCamera();
+
+    // Logs de diagnostic.
+    console.groupCollapsed("[COLMAP GoToImageView] Cadrage");
+
+    console.log("FOV horizontal image :", pose.horizontalFov, "°");
+    console.log("FOV vertical image   :", pose.verticalFov, "°");
+    console.log("Viewport             :", rect.width, "x", rect.height);
+    console.log("Aspect viewport      :", rect.width / rect.height);
+    console.log("Aspect caméra        :", aspect);
+
+    console.log("Centre du plan :", center);
+    console.log("Axe horizontal COLMAP :", imageRight);
+    console.log("Axe vertical COLMAP   :", imageUp);
+
+    console.log("Coin haut gauche :", corners.haut_gauche);
+    console.log("Coin haut droit  :", corners.haut_droit);
+    console.log("Coin bas droit   :", corners.bas_droit);
+    console.log("Coin bas gauche  :", corners.bas_gauche);
+
+    console.log("Position caméra :", cameraPosition.toArray());
+    console.log("Direction caméra :", cameraForward.toArray());
+    console.log("Axe horizontal caméra :", cameraRight.toArray());
+    console.log("Axe vertical caméra   :", cameraUp.toArray());
+
+    console.log("Projection des coins :", projectedCorners);
+    console.log("Étendue horizontale requise :", maxX);
+    console.log("Étendue verticale requise   :", maxY);
+    console.log("Profondeur minimale         :", minDepth);
+    console.log("FOV minimal calculé         :", requiredFov, "°");
+    console.log("FOV appliqué Three.js       :", camera.fov, "°");
+    console.log("FOV PlayCanvas              :", cameraEntity.camera.fov, "°");
+
+    console.groupEnd();
+
+  } else {
+    console.warn(
+      "[COLMAP GoToImageView] FOV absent ou invalide :",
+      pose
+    );
   }
+
   rememberCamera();
   requestGifCapture();
   setStatus("Caméra placée sur la vue de l’image COLMAP.", "success");
 }
+
+
 
 function importCamera() {
   if (!canNavigate()) return;

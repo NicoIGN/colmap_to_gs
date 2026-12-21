@@ -1342,32 +1342,85 @@ export function createColmapLayer({
     );
   }
 
-  // Pose de l'image COLMAP en coordonnées de la vue : point de vue = centre de la caméra,
+  // Pose de l'image COLMAP en coordonnées de la vue :
+  // point de vue = centre de la caméra,
   // cible = point situé sur l'axe optique.
   function imageViewPose(model, image) {
     const rwc = transpose3(qvecToMat3(image.qvec));
+
     const center = getCameraCenter(image);
-    const point = (v) => [center[0] + v[0], center[1] + v[1], center[2] + v[2]];
+    const point = (v) => [
+      center[0] + v[0],
+      center[1] + v[1],
+      center[2] + v[2]
+    ];
+
     const cameraWorld = toWorldArray(model, center);
-    // Les panoramas sont dessinés avec x et z inversés (applyPanoramaYawFix) : le centre de l'image est donc en -z.
     const camera = model.cameras.get(image.cameraId);
-    const axis = camera && isPanorama(camera) ? [0, 0, -1] : [0, 0, 1];
-    const shown = model.slots.find((s) => s.orient && model.colmapImages[s.shown] === image);
+
+    // Les panoramas sont dessinés avec x et z inversés
+    // (applyPanoramaYawFix) : le centre de l'image est donc en -z.
+    const axis = camera && isPanorama(camera)
+      ? [0, 0, -1]
+      : [0, 0, 1];
+
+    const shown = model.slots.find(
+      (s) => s.orient && model.colmapImages[s.shown] === image
+    );
+
+    // Orientation effective de l'image COLMAP.
     const pointing = shown?.orient ?? rwc;
-    const forward = normalize3(sub3(toWorldArray(model, point(mulMat3Vec3(pointing, axis))), cameraWorld));
+
+    // Convertit un vecteur du repère caméra COLMAP vers le repère monde.
+    const toWorldDirection = (v) =>
+      normalize3(
+        sub3(
+          toWorldArray(model, point(mulMat3Vec3(pointing, v))),
+          cameraWorld
+        )
+      );
+
+    // Axes propres à l'image COLMAP.
+    // X positif : droite de l'image.
+    // Y négatif : haut de l'image (convention COLMAP : Y vers le bas).
+    const imageRight = toWorldDirection([1, 0, 0]);
+    const imageUp = toWorldDirection([0, -1, 0]);
+
+    // Direction optique de l'image.
+    const forward = toWorldDirection(axis);
+
     const radius = Math.max(getSceneRadius?.() ?? 1, 1e-6);
-    // « Juste derrière » : léger recul derrière la caméra pour comparer l'image avec le rendu 3D.
+
+    // « Juste derrière » : léger recul derrière la caméra.
     // « Pile » : observateur exactement au centre de la caméra.
     const back = goToBehind ? radius * 0.02 : 0;
     const targetDistance = radius * 0.2;
-    // Champ de vue de l'image : 90° pour un panorama (face de cube), champ réel pour un pinhole.
+
+    // Champs de vision de l'image COLMAP.
     const horizontalFov = !camera ? null
       : isPanorama(camera) ? 90
-      : (2 * Math.atan(camera.width / (2 * getFxFy(camera).fx)) * 180) / Math.PI;
+      : (2 * Math.atan(
+          camera.width / (2 * getFxFy(camera).fx)
+        ) * 180) / Math.PI;
+
+    const verticalFov = !camera ? null
+      : isPanorama(camera) ? 90
+      : (2 * Math.atan(
+          camera.height / (2 * getFxFy(camera).fy)
+        ) * 180) / Math.PI;
+
     return {
-      position: cameraWorld.map((value, axis) => value - forward[axis] * back),
-      target: cameraWorld.map((value, axis) => value + forward[axis] * targetDistance),
+      position: cameraWorld.map(
+        (value, i) => value - forward[i] * back
+      ),
+      target: cameraWorld.map(
+        (value, i) => value + forward[i] * targetDistance
+      ),
+      forward,
+      imageRight,
+      imageUp,
       horizontalFov,
+      verticalFov,
     };
   }
 
