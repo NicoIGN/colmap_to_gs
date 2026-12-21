@@ -387,15 +387,17 @@
         </div>
       </details>
 
-      <!-- Import COLMAP sparse binaire -->
-      <details id="colmapSection" open>
-        <summary>COLMAP sparse · points et caméras<span class="info" tabindex="0" data-tip="Glisser-déposer le dossier contenant cameras.bin, images.bin et points3D.bin, par exemple sparse/0. Les modèles trouvés dans les sous-dossiers sont tous ajoutés et peuvent être masqués séparément. Le modèle doit utiliser le même repère que les splats : importer le modèle transformé par le géoréférencement, pas le modèle d’origine.">ⓘ</span></summary>
-
-      </details>
-
       <!-- GPS -->
       <details id="gpsSection">
         <summary>Trajectoire</summary>
+      
+        <div class="subsection">Auto</div>
+        <label class="check">
+          <input type="checkbox" id="autoOrbitEnabled" />
+          Tourner autour de la scène
+          <span class="info" tabindex="0" data-tip="Rotation continue autour de l’axe principal, centrée sur la vue courante, un tour en 30 secondes.">ⓘ</span>
+        </label>
+        
         <div class="subsection">GPS</div>
 
         <label class="check">
@@ -438,12 +440,6 @@
           <output id="gpsAutoSpeedValue" for="gpsAutoSpeed">1.0</output>
         </label>
 
-        <div class="subsection">Auto</div>
-        <label class="check">
-          <input type="checkbox" id="autoOrbitEnabled" />
-          Tourner autour de la scène
-          <span class="info" tabindex="0" data-tip="Rotation continue autour de l’axe principal, centrée sur la vue courante, un tour en 30 secondes.">ⓘ</span>
-        </label>
       </details>
 
       <!-- GIF -->
@@ -508,6 +504,13 @@
         </div>
 
       </details>
+      
+      
+      <!-- Import COLMAP sparse binaire -->
+      <details id="colmapSection" open>
+        <summary>COLMAP sparse · points et caméras<span class="info" tabindex="0" data-tip="Glisser-déposer le dossier contenant cameras.bin, images.bin et points3D.bin, par exemple sparse/0. Les modèles trouvés dans les sous-dossiers sont tous ajoutés et peuvent être masqués séparément. Le modèle doit utiliser le même repère que les splats : importer le modèle transformé par le géoréférencement, pas le modèle d’origine.">ⓘ</span></summary>
+
+      </details>
 
       <!-- Anticollision -->
       <details>
@@ -565,5 +568,78 @@
     Maj + clic : mesurer ·
     Alt + clic gauche-glisser : tourner autour du centre de scène (axe principal fixe)
   </div>
+  
+  
+  <div id="global-tooltip" role="tooltip"></div>
+
+  <script>
+  (() => {
+    const tooltip = document.getElementById("global-tooltip");
+    let activeInfo = null;
+
+    function showTooltip(info) {
+      const text = info.dataset.tip;
+      if (!text) return;
+
+      activeInfo = info;
+      tooltip.textContent = text;
+      tooltip.classList.add("visible");
+
+      const rect = info.getBoundingClientRect();
+      const margin = 12;
+
+      // Position initiale au-dessus de l'icône.
+      let left = rect.right - tooltip.offsetWidth;
+      let top = rect.top - tooltip.offsetHeight - 8;
+
+      // Empêche le débordement horizontal de l'écran.
+      left = Math.max(margin, Math.min(left, window.innerWidth - tooltip.offsetWidth - margin));
+
+      // Si la bulle ne tient pas au-dessus, la placer en dessous.
+      if (top < margin) {
+        top = rect.bottom + 8;
+      }
+
+      // Si elle ne tient pas en dessous, la placer dans l'écran.
+      top = Math.min(top, window.innerHeight - tooltip.offsetHeight - margin);
+
+      tooltip.style.left = `${left}px`;
+      tooltip.style.top = `${Math.max(margin, top)}px`;
+    }
+
+    function hideTooltip() {
+      activeInfo = null;
+      tooltip.classList.remove("visible");
+    }
+
+    document.addEventListener("mouseover", event => {
+      const info = event.target.closest(".info");
+      if (info) showTooltip(info);
+    });
+
+    document.addEventListener("mouseout", event => {
+      const info = event.target.closest(".info");
+      if (info && !info.contains(event.relatedTarget)) hideTooltip();
+    });
+
+    document.addEventListener("focusin", event => {
+      const info = event.target.closest(".info");
+      if (info) showTooltip(info);
+    });
+
+    document.addEventListener("focusout", event => {
+      if (event.target.closest(".info")) hideTooltip();
+    });
+
+    window.addEventListener("resize", () => {
+      if (activeInfo) showTooltip(activeInfo);
+    });
+
+    window.addEventListener("scroll", () => {
+      if (activeInfo) showTooltip(activeInfo);
+    }, true);
+  })();
+  </script>
+
 </body>
 </html>
