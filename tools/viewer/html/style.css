@@ -512,8 +512,7 @@ textarea {
 
 /* Panneaux d'informations et d'options */
 
-#sceneInfo,
-#optionsPanel {
+#sceneInfo {
   position: fixed;
   right: 12px;
   bottom: 12px;
@@ -544,8 +543,7 @@ textarea {
   width: 300px;
 }
 
-#sceneInfoHeader,
-#optionsHeader {
+#sceneInfoHeader {
   display: flex;
   flex-direction: row;
   flex-shrink: 0;
@@ -569,8 +567,7 @@ textarea {
   white-space: nowrap;
 }
 
-#toggleSceneInfo,
-#toggleOptions {
+#toggleSceneInfo {
   appearance: none;
   display: inline-grid;
   flex-shrink: 0;
@@ -937,11 +934,6 @@ textarea {
       white-space: nowrap;
     }
 
-    #optionsTitle {
-      margin: 0;
-      font-size: 14px;
-      font-weight: 700;
-    }
 
     #toggleSceneInfo,
     #toggleOptions {
@@ -973,8 +965,7 @@ textarea {
       outline-offset: 3px;
     }
 
-    #sceneInfoBody,
-    #optionsBody {
+    #sceneInfoBody {
       min-height: 0;
       padding: 12px;
       overflow-y: auto;

@@ -3,12 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-
   <title>Gaussian Splat Viewer · PlayCanvas</title>
-
   <link rel="stylesheet" href="./style.css" />
-
-  
 
   <script type="importmap">
   {
@@ -19,7 +15,6 @@
     }
   }
   </script>
-
   <script type="module" src="./app.js"></script>
 </head>
 
@@ -33,199 +28,38 @@
     ou un dossier COLMAP.
   </div>
 
-  <!-- Options d'affichage : haut droite, repliable via scene-tools.js. -->
-  <aside
-    id="optionsPanel"
-    aria-labelledby="optionsTitle"
-    aria-expanded="false"
-  >
-    <div id="optionsHeader">
-      <h2 id="optionsTitle">Options</h2>
-
-      <button
-        type="button"
-        id="toggleOptions"
-        aria-label="Déplier le panneau d’options"
-        aria-controls="optionsBody"
-        aria-expanded="false"
-      >+</button>
-    </div>
-
-    <div id="optionsBody">
-      <div class="section row">
-        <label for="backgroundColor" class="hint inline-hint">
-          Couleur du fond
-        </label>
-
-        <input type="color" id="backgroundColor" value="#10131b" />
-
-        <label for="wireColor" class="hint inline-hint">
-          Données vecteur
-        </label>
-
-        <input type="color" id="wireColor" value="#00e5ff" />
-      </div>
-
-      <label class="slider stacked" for="cityRoofOpacity" data-cityjson-option hidden>
-        <span>Opacité toits</span>
-        <input type="range" id="cityRoofOpacity" min="0" max="100" step="5" value="100" />
-        <output id="cityRoofOpacityValue" for="cityRoofOpacity">100 %</output>
-      </label>
-
-      <label class="slider stacked" for="cityFacadeOpacity" data-cityjson-option hidden>
-        <span>Opacité façades</span>
-        <input type="range" id="cityFacadeOpacity" min="0" max="100" step="5" value="100" />
-        <output id="cityFacadeOpacityValue" for="cityFacadeOpacity">100 %</output>
-      </label>
-
-      <label class="slider stacked" for="splatOpacity">
-        <span>Opacité des splats</span>
-        <input type="range" id="splatOpacity" min="0" max="100" step="5" value="100" />
-        <output id="splatOpacityValue" for="splatOpacity">100 %</output>
-      </label>
-      <label class="slider stacked" for="splatRadius">
-        <span>Rayon d'affichage des splats</span>
-        <input
-          type="range"
-          id="splatRadius"
-          min="0"
-          max="100"
-          step="1"
-          value="100"
-        />
-        <output id="splatRadiusValue" for="splatRadius">—</output>
-      </label>
-      <label class="check">
-        <input type="checkbox" id="splatPoints" />
-        Splats en points 3D
-      </label>
-
-      <label class="check">
-        <input type="checkbox" id="splatOcclusion" />
-        Splats masquent les volumes 3D
-      </label>
-
-      <label class="check">
-        <input type="checkbox" id="colmapOcclusion" checked />
-        Splats masquent les données COLMAP
-      </label>
-
-      <label class="check" data-cityjson-option hidden>
-        <input type="checkbox" id="facadeNearSplats" checked />
-        Masquer façades près des splats (1 m)
-      </label>
-
-      <label class="check">
-        <input type="checkbox" id="flipUp" />
-        Axe Y vers le bas — COLMAP
-      </label>
-
-      <label class="hint inline-hint" for="lidarMaxPoints">
-        Points LiDAR max (au prochain chargement)
-        <select id="lidarMaxPoints">
-          <option value="500000">0,5 M</option>
-          <option value="1000000">1 M</option>
-          <option value="2000000" selected>2 M</option>
-          <option value="5000000">5 M</option>
-          <option value="10000000">10 M</option>
-          <option value="20000000">20 M</option>
-          <option value="0">Tous (sans sous-échantillonnage)</option>
-        </select>
-      </label>
-
-      <label class="slider" for="colmapPointSize">
-      Taille des points
-        <input type="range" id="colmapPointSize" min="1" max="10" step="0.5" value="4" />
-        <output id="colmapPointSizeValue" for="colmapPointSize">4 px</output>
-      </label>
-
-      <label class="slider" for="colmapCameraSize">
-        Taille des centres caméra
-        <input type="range" id="colmapCameraSize" min="1" max="16" step="0.5" value="4" />
-        <output id="colmapCameraSizeValue" for="colmapCameraSize">4 px</output>
-      </label>
-
-      <label class="slider" for="colmapFrustumSize">
-        Taille des frustums (%)
-        <input type="range" id="colmapFrustumSize" min="10" max="250" step="5" value="100" />
-        <output id="colmapFrustumSizeValue" for="colmapFrustumSize">100 %</output>
-      </label>
-
-      <label class="slider" for="colmapImageTransparency">
-        Opacité des images
-        <input type="range" id="colmapImageTransparency" min="0" max="100" step="5" value="100" />
-        <output id="colmapImageTransparencyValue" for="colmapImageTransparency">100 %</output>
-      </label>
-
-      <label class="hint inline-hint" for="colmapGoToPosition">
-        Aller à
-        <select id="colmapGoToPosition">
-          <option value="exact" selected>Centre caméra</option>
-          <option value="behind">Juste derrière</option>
-        </select>
-      </label>
-
-      <div id="colmapPanoramaModeRow" class="section row" hidden>
-        <label for="colmapPanoramaMode" class="hint inline-hint">
-          Panoramas 360° (COLMAP)
-        </label>
-
-        <select id="colmapPanoramaMode">
-          <option value="sphere">Sphère</option>
-          <option value="cube" selected>Cube map</option>
-        </select>
-
-        <label class="check">
-          <input type="checkbox" id="colmapPanoramaMirror" checked />
-          Inverser gauche / droite
-        </label>
-      </div>
-    </div>
-  </aside>
-
   <!-- Informations : bas droite, repliable via scene-tools.js. -->
   <aside
     id="sceneInfo"
     aria-labelledby="sceneInfoTitle"
     aria-expanded="true"
   >
+    <div id="sceneInfoHeader">
+      <div class="scene-info-brand">
+        <a
+          href="https://www.ign.fr/"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Institut national de l'information géographique et forestière (IGN)"
+          aria-label="Site officiel de l'IGN"
+        >
+          <img
+            src="https://avatars.githubusercontent.com/u/7152524?s=200&v=4"
+            alt="IGN"
+            class="ign-logo"
+          />
+        </a>
+        <h2 id="sceneInfoTitle">Informations sur la scène</h2>
+      </div>
 
-  <div id="sceneInfoHeader">
-    <div class="scene-info-brand">
-      <a
-        href="https://www.ign.fr/"
-        target="_blank"
-        rel="noopener noreferrer"
-        title="Institut national de l'information géographique et forestière (IGN)"
-        aria-label="Site officiel de l'IGN"
-      >
-        <img
-          src="https://avatars.githubusercontent.com/u/7152524?s=200&v=4"
-          alt="IGN"
-          class="ign-logo"
-        />
-      </a>
-      
-      <h2 id="sceneInfoTitle">Informations sur la scène</h2>
+      <button
+        type="button"
+        id="toggleSceneInfo"
+        aria-label="Replier l’encart d’informations"
+        aria-controls="sceneInfoBody"
+        aria-expanded="true"
+      >−</button>
     </div>
-
-    <button
-      type="button"
-      id="toggleSceneInfo"
-      aria-label="Replier l’encart d’informations"
-      aria-controls="sceneInfoBody"
-      aria-expanded="true"
-    >−</button>
-  </div>
-
-    <button
-      type="button"
-      id="toggleSceneInfo"
-      aria-label="Replier l’encart d’informations"
-      aria-controls="sceneInfoBody"
-      aria-expanded="true"
-    >−</button>
-  </div>
 
     <div id="sceneInfoBody">
       <dl class="scene-metadata">
@@ -250,7 +84,6 @@
       <div class="scene-messages">
         <div>
           <h3 id="statusHeading" class="message-heading">État</h3>
-
           <div
             id="status"
             role="status"
@@ -264,7 +97,6 @@
           <h3 id="collisionStatusHeading" class="message-heading">
             Anticollision
           </h3>
-
           <p
             id="collisionStatus"
             role="status"
@@ -278,7 +110,6 @@
           <h3 id="gifStatusHeading" class="message-heading">
             Capture GIF
           </h3>
-
           <p
             id="gifStatus"
             role="status"
@@ -291,6 +122,7 @@
     </div>
   </aside>
 
+  <!-- Panneau principal -->
   <aside id="panel" aria-label="Commandes du viewer">
     <div class="header">
       <div>
@@ -298,7 +130,6 @@
           <span class="brand" aria-hidden="true">◉</span>
           Gaussian Splats
         </h1>
-
         <div class="subtitle">
           Explorer · se déplacer · sauvegarder · capturer
         </div>
@@ -314,6 +145,7 @@
     </div>
 
     <div id="panelBody" class="panel-body">
+
       <!-- Scène Gaussian Splats -->
       <div class="section">
         <button type="button" id="fit" class="wide primary">
@@ -323,13 +155,12 @@
 
       <!-- Axe principal -->
       <details open>
-        <summary>Axe principal · verrouillage<span class="info" tabindex="0" data-tip="Verrou actif : seules les rotations autour de l’axe principal sont autorisées. Le glissement vertical et les commandes de regard haut/bas sont ignorés. Les déplacements restent disponibles.">ⓘ</span></summary>
+        <summary>Repère 3D<span class="info" tabindex="0" data-tip="Verrou actif : seules les rotations autour de l’axe principal sont autorisées. Le glissement vertical et les commandes de regard haut/bas sont ignorés. Les déplacements restent disponibles.">ⓘ</span></summary>
 
         <div class="section row">
           <label for="principalAxis" class="hint inline-hint">
             Axe principal
           </label>
-
           <select id="principalAxis">
             <option value="x">X</option>
             <option value="y">Y</option>
@@ -387,30 +218,169 @@
         </div>
 
         <span id="principalAxisHelp" class="info" tabindex="0" data-tip="Axe Z du monde, passant par le point visé au centre." role="img" aria-label="Aide sur l’axe principal">ⓘ</span>
+      </details>
 
-        <div class="section">
-          <button
-            type="button"
-            id="recenterTarget"
-            class="wide"
-            title="Recentrer la cible sur la scène en déplaçant ensemble la caméra et sa cible"
-          >⌖ Recentrer sur la scène</button>
+      <!-- Scène et rendu des splats -->
+      <details>
+        <summary>Scène et splats</summary>
+
+        <div class="section row">
+          <label for="backgroundColor" class="hint inline-hint">
+            Couleur du fond
+          </label>
+          <input type="color" id="backgroundColor" value="#10131b" />
+        </div>
+
+        <label class="slider stacked" for="splatOpacity">
+          <span>Opacité des splats</span>
+          <input type="range" id="splatOpacity" min="0" max="100" step="5" value="100" />
+          <output id="splatOpacityValue" for="splatOpacity">100 %</output>
+        </label>
+
+        <label class="slider stacked" for="splatRadius">
+          <span>Rayon d'affichage des splats</span>
+          <input
+            type="range"
+            id="splatRadius"
+            min="0"
+            max="100"
+            step="1"
+            value="100"
+          />
+          <output id="splatRadiusValue" for="splatRadius">—</output>
+        </label>
+
+        <label class="check">
+          <input type="checkbox" id="splatPoints" />
+          Splats en points 3D
+        </label>
+      </details>
+
+      <!-- Données vectorielles et volumes 3D -->
+      <details>
+        <summary>Données vectorielles et volumes 3D</summary>
+
+        <div class="section row">
+          <label for="wireColor" class="hint inline-hint">
+            Couleur des données vecteur
+          </label>
+          <input type="color" id="wireColor" value="#00e5ff" />
+        </div>
+
+        <label class="slider stacked" for="cityRoofOpacity" data-cityjson-option hidden>
+          <span>Opacité toits</span>
+          <input type="range" id="cityRoofOpacity" min="0" max="100" step="5" value="100" />
+          <output id="cityRoofOpacityValue" for="cityRoofOpacity">100 %</output>
+        </label>
+
+        <label class="slider stacked" for="cityFacadeOpacity" data-cityjson-option hidden>
+          <span>Opacité façades</span>
+          <input type="range" id="cityFacadeOpacity" min="0" max="100" step="5" value="100" />
+          <output id="cityFacadeOpacityValue" for="cityFacadeOpacity">100 %</output>
+        </label>
+
+        <label class="check">
+          <input type="checkbox" id="splatOcclusion" />
+          Splats masquent les volumes 3D
+        </label>
+
+        <label class="check" data-cityjson-option hidden>
+          <input type="checkbox" id="facadeNearSplats" checked />
+          Masquer façades près des splats (1 m)
+        </label>
+      </details>
+
+      <!-- LiDAR -->
+      <details>
+        <summary>LiDAR</summary>
+
+        <label class="hint inline-hint" for="lidarMaxPoints">
+          Points LiDAR max (au prochain chargement)
+          <select id="lidarMaxPoints">
+            <option value="500000">0,5 M</option>
+            <option value="1000000">1 M</option>
+            <option value="2000000" selected>2 M</option>
+            <option value="5000000">5 M</option>
+            <option value="10000000">10 M</option>
+            <option value="20000000">20 M</option>
+            <option value="0">Tous (sans sous-échantillonnage)</option>
+          </select>
+        </label>
+      </details>
+
+      <!-- COLMAP : affichage et navigation -->
+      <details>
+        <summary>données COLMAP<span class="info" tabindex="0" data-tip="Glisser-déposer le dossier contenant cameras.bin, images.bin et points3D.bin, par exemple sparse/0. Les modèles trouvés dans les sous-dossiers sont tous ajoutés et peuvent être masqués séparément. Le modèle doit utiliser le même repère que les splats : importer le modèle transformé par le géoréférencement, pas le modèle d’origine.">ⓘ</span></summary>
+        <label class="check">
+          <input type="checkbox" id="colmapOcclusion" checked />
+          Splats masquent les données COLMAP
+        </label>
+
+        <label class="check">
+          <input type="checkbox" id="flipUp" />
+          Axe Y vers le bas — COLMAP
+        </label>
+
+        <label class="slider" for="colmapPointSize">
+          Taille des points
+          <input type="range" id="colmapPointSize" min="1" max="10" step="0.5" value="4" />
+          <output id="colmapPointSizeValue" for="colmapPointSize">4 px</output>
+        </label>
+
+        <label class="slider" for="colmapCameraSize">
+          Taille des centres caméra
+          <input type="range" id="colmapCameraSize" min="1" max="16" step="0.5" value="4" />
+          <output id="colmapCameraSizeValue" for="colmapCameraSize">4 px</output>
+        </label>
+
+        <label class="slider" for="colmapFrustumSize">
+          Taille des frustums (%)
+          <input type="range" id="colmapFrustumSize" min="10" max="250" step="5" value="100" />
+          <output id="colmapFrustumSizeValue" for="colmapFrustumSize">100 %</output>
+        </label>
+
+        <label class="slider" for="colmapImageTransparency">
+          Opacité des images
+          <input type="range" id="colmapImageTransparency" min="0" max="100" step="5" value="100" />
+          <output id="colmapImageTransparencyValue" for="colmapImageTransparency">100 %</output>
+        </label>
+
+        <label class="hint inline-hint" for="colmapGoToPosition">
+          Aller à
+          <select id="colmapGoToPosition">
+            <option value="exact" selected>Centre caméra</option>
+            <option value="behind">Juste derrière</option>
+          </select>
+        </label>
+
+        <div id="colmapPanoramaModeRow" class="section row" hidden>
+          <label for="colmapPanoramaMode" class="hint inline-hint">
+            Panoramas 360° (COLMAP)
+          </label>
+          <select id="colmapPanoramaMode">
+            <option value="sphere">Sphère</option>
+            <option value="cube" selected>Cube map</option>
+          </select>
+
+          <label class="check">
+            <input type="checkbox" id="colmapPanoramaMirror" checked />
+            Inverser gauche / droite
+          </label>
         </div>
       </details>
 
       <!-- GPS -->
       <details id="gpsSection">
         <summary>Trajectoire</summary>
-      
+
         <div class="subsection">Auto</div>
         <label class="check">
           <input type="checkbox" id="autoOrbitEnabled" />
           Tourner autour de la scène
           <span class="info" tabindex="0" data-tip="Rotation continue autour de l’axe principal, centrée sur la vue courante, un tour en 30 secondes.">ⓘ</span>
         </label>
-        
-        <div class="subsection">GPS</div>
 
+        <div class="subsection">GPS</div>
         <label class="check">
           <input type="checkbox" id="gpsFollowEnabled" disabled />
           Suivre la trajectoire GPS
@@ -426,6 +396,7 @@
           Inverser le sens de la trajectoire
           <span class="info" tabindex="0" data-tip="Inverse l’ordre de parcours du GPX : le suivi et le mode auto vont de la fin vers le début. La position actuelle est conservée.">ⓘ</span>
         </label>
+
         <label class="slider" for="gpsFollowRadius">
           Rayon du tunnel (m)
           <input
@@ -438,6 +409,7 @@
           />
           <output id="gpsFollowRadiusValue" for="gpsFollowRadius">2 m</output>
         </label>
+
         <label class="slider" for="gpsAutoSpeed">
           Vitesse auto
           <input
@@ -450,9 +422,29 @@
           />
           <output id="gpsAutoSpeedValue" for="gpsAutoSpeed">1.0</output>
         </label>
-
       </details>
 
+    
+
+      <!-- Caméra -->
+      <details id="cameraSection">
+        <summary>Caméra · copier / restaurer<span class="info" tabindex="0" data-tip="Format : position X,Y,Z · cible X,Y,Z · axe vertical X,Y,Z. Fichier chargé par URL : copie du lien complet. Fichier ouvert localement : copie des coordonnées. Pour restaurer, coller les coordonnées numériques dans le champ.">ⓘ</span></summary>
+
+        <textarea
+          id="cameraValue"
+          rows="3"
+          aria-label="Coordonnées caméra"
+          placeholder="px,py,pz,tx,ty,tz,ux,uy,uz"
+          spellcheck="false"
+        ></textarea>
+
+        <div class="section row">
+          <button type="button" id="exportCam">Copier la vue</button>
+          <button type="button" id="importCam">Restaurer</button>
+          <button type="button" id="goToImageView" title="Placer la caméra sur la pose de l’image COLMAP affichée">Aller à la vue</button>
+        </div>
+      </details>
+      
       <!-- GIF -->
       <details id="gifSection" open>
         <summary>Capture GIF animée<span class="info" tabindex="0" data-tip="Seule la vue 3D est enregistrée. Une image est ajoutée après chaque arrêt de la caméra pendant 600 ms. En mode Auto de la trajectoire GPS, la durée des images suit la vitesse réelle de la caméra (le menu est ignoré). Export en boucle, limité à 1280 × 720 px, proportions conservées. La capture dure jusqu’à « Terminer et exporter » (limite : mémoire).">ⓘ</span></summary>
@@ -461,7 +453,6 @@
           <label for="gifDelay" class="hint inline-hint">
             Durée de chaque image
           </label>
-
           <select id="gifDelay">
             <option value="40">0,04 s · 25 images/s</option>
             <option value="100" selected>0,1 s · 10 images/s</option>
@@ -484,7 +475,6 @@
           <button type="button" id="gifStop" disabled>
             ■ Terminer et exporter
           </button>
-
           <button type="button" id="gifCancel" disabled>
             Annuler
           </button>
@@ -493,34 +483,6 @@
         <a id="gifDownload" class="download-link" hidden>
           Télécharger le GIF
         </a>
-
-      </details>
-
-      <!-- Caméra -->
-      <details id="cameraSection">
-        <summary>Caméra · copier / restaurer<span class="info" tabindex="0" data-tip="Format : position X,Y,Z · cible X,Y,Z · axe vertical X,Y,Z. Fichier chargé par URL : copie du lien complet. Fichier ouvert localement : copie des coordonnées. Pour restaurer, coller les coordonnées numériques dans le champ.">ⓘ</span></summary>
-
-        <textarea
-          id="cameraValue"
-          rows="3"
-          aria-label="Coordonnées caméra"
-          placeholder="px,py,pz,tx,ty,tz,ux,uy,uz"
-          spellcheck="false"
-        ></textarea>
-
-        <div class="section row">
-          <button type="button" id="exportCam">Copier la vue</button>
-          <button type="button" id="importCam">Restaurer</button>
-          <button type="button" id="goToImageView" title="Placer la caméra sur la pose de l’image COLMAP affichée">Aller à la vue</button>
-        </div>
-
-      </details>
-      
-      
-      <!-- Import COLMAP sparse binaire -->
-      <details id="colmapSection" open>
-        <summary>COLMAP sparse · points et caméras<span class="info" tabindex="0" data-tip="Glisser-déposer le dossier contenant cameras.bin, images.bin et points3D.bin, par exemple sparse/0. Les modèles trouvés dans les sous-dossiers sont tous ajoutés et peuvent être masqués séparément. Le modèle doit utiliser le même repère que les splats : importer le modèle transformé par le géoréférencement, pas le modèle d’origine.">ⓘ</span></summary>
-
       </details>
 
       <!-- Anticollision -->
@@ -547,7 +509,6 @@
           >50</output>
         </label>
 
-
         <label class="slider" for="collisionMargin">
           Marge de sécurité — réservée
           <input
@@ -563,8 +524,8 @@
             for="collisionMargin"
           >0.5</output>
         </label>
-
       </details>
+
     </div>
   </aside>
 
@@ -579,8 +540,7 @@
     Maj + clic : mesurer ·
     Alt + clic gauche-glisser : tourner autour du centre de scène (axe principal fixe)
   </div>
-  
-  
+
   <div id="global-tooltip" role="tooltip"></div>
 
   <script>
@@ -604,7 +564,10 @@
       let top = rect.top - tooltip.offsetHeight - 8;
 
       // Empêche le débordement horizontal de l'écran.
-      left = Math.max(margin, Math.min(left, window.innerWidth - tooltip.offsetWidth - margin));
+      left = Math.max(
+        margin,
+        Math.min(left, window.innerWidth - tooltip.offsetWidth - margin)
+      );
 
       // Si la bulle ne tient pas au-dessus, la placer en dessous.
       if (top < margin) {
@@ -612,7 +575,10 @@
       }
 
       // Si elle ne tient pas en dessous, la placer dans l'écran.
-      top = Math.min(top, window.innerHeight - tooltip.offsetHeight - margin);
+      top = Math.min(
+        top,
+        window.innerHeight - tooltip.offsetHeight - margin
+      );
 
       tooltip.style.left = `${left}px`;
       tooltip.style.top = `${Math.max(margin, top)}px`;
@@ -651,6 +617,5 @@
     }, true);
   })();
   </script>
-
 </body>
 </html>

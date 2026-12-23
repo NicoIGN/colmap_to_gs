@@ -272,9 +272,9 @@ function refreshUI() {
 
   const blocked = uiIsBlocked();
 
-    document.querySelectorAll(
-      "#panel button, #panel input, #panel select, #panel textarea, #optionsPanel button, #optionsPanel input, #optionsPanel select"
-    ).forEach((element) => {
+  document.querySelectorAll(
+    "#panel button, #panel input, #panel select, #panel textarea"
+  ).forEach((element) => {
       // Ces éléments sont gérés par colmapLayer.refreshUI()
       if (
         element.id === "togglePanel" ||
@@ -2058,7 +2058,6 @@ function installUI() {
     navigation.fitToView(sceneBox);
   });
 
-  $("recenterTarget").addEventListener("click", navigation.recenterTarget);
   $("defineVertical").addEventListener("click", navigation.defineVertical);
   $("exportCam").addEventListener("click", exportCamera);
   $("importCam").addEventListener("click", importCamera);
