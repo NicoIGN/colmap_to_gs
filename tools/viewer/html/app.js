@@ -1,6 +1,6 @@
 import * as pc from "playcanvas";
 import * as THREE from "three";
-
+import { WORKBUFFER_UPDATE_ONCE } from "playcanvas";
 import {
   createSceneImporter,
   filenameFromUrl,
@@ -525,24 +525,96 @@ function applySplatRenderMode(layer) {
 const SPLAT_OPACITY_MODIFIER = {
   glsl: `
 uniform float uSplatOpacity;
+uniform vec3 uSplatRadiusCenter;
+uniform float uSplatRadius;
+
 void modifySplatCenter(inout vec3 center) {}
-void modifySplatRotationScale(vec3 originalCenter, vec3 modifiedCenter, inout vec4 rotation, inout vec3 scale) {}
-void modifySplatColor(vec3 center, inout vec4 color) { color.a *= uSplatOpacity; }
+
+void modifySplatRotationScale(
+  vec3 originalCenter,
+  vec3 modifiedCenter,
+  inout vec4 rotation,
+  inout vec3 scale
+) {}
+
+void modifySplatColor(vec3 center, inout vec4 color) {
+  color.a *= uSplatOpacity;
+
+  if (uSplatRadius <= 0.0 ||
+      distance(center, uSplatRadiusCenter) > uSplatRadius) {
+    color.a = 0.0;
+  }
+}
 `,
   wgsl: `
 uniform uSplatOpacity: f32;
+uniform uSplatRadiusCenter: vec3f;
+uniform uSplatRadius: f32;
+
 fn modifySplatCenter(center: ptr<function, vec3f>) {}
-fn modifySplatRotationScale(originalCenter: vec3f, modifiedCenter: vec3f, rotation: ptr<function, vec4f>, scale: ptr<function, vec3f>) {}
-fn modifySplatColor(center: vec3f, color: ptr<function, vec4f>) { (*color).a = (*color).a * uniform.uSplatOpacity; }
+
+fn modifySplatRotationScale(
+  originalCenter: vec3f,
+  modifiedCenter: vec3f,
+  rotation: ptr<function, vec4f>,
+  scale: ptr<function, vec3f>
+) {}
+
+fn modifySplatColor(center: vec3f, color: ptr<function, vec4f>) {
+  (*color).a = (*color).a * uniform.uSplatOpacity;
+
+  if (
+    uniform.uSplatRadius <= 0.0 ||
+    distance(center, uniform.uSplatRadiusCenter) > uniform.uSplatRadius
+  ) {
+    (*color).a = 0.0;
+  }
+}
 `,
 };
 let splatOpacity = 1;
 
+let splatRadiusPercent = 100;
+
+function updateSplatRadiusValue() {
+  const radius = sceneRadius * splatRadiusPercent / 100;
+  $("splatRadiusValue").value = `${radius.toFixed(1)} m`;
+}
+
+function setSplatRadius(value) {
+  splatRadiusPercent = value;
+  updateSplatRadiusValue();
+
+  for (const layer of splatLayers) {
+    applySplatOpacity(layer);
+  }
+}
+
 function applySplatOpacity(layer) {
   const gsplat = layer.entity.gsplat;
   if (!gsplat) return;
-  gsplat.setWorkBufferModifier(SPLAT_OPACITY_MODIFIER);
+
+  // Le shader reçoit des coordonnées locales au calque.
+  // On convertit donc le centre de scène (coordonnées monde).
+  const worldToLocal = new THREE.Matrix4()
+    .fromArray(layer.entity.getWorldTransform().data)
+    .invert();
+
+  const localCenter = sceneCenter.clone().applyMatrix4(worldToLocal);
+
   gsplat.setParameter("uSplatOpacity", splatOpacity);
+  gsplat.setParameter("uSplatRadiusCenter", [
+    localCenter.x,
+    localCenter.y,
+    localCenter.z,
+  ]);
+  gsplat.setParameter(
+    "uSplatRadius",
+    sceneRadius * splatRadiusPercent / 100
+  );
+
+  gsplat.setWorkBufferModifier(SPLAT_OPACITY_MODIFIER);
+  gsplat.workBufferUpdate = WORKBUFFER_UPDATE_ONCE;
 }
 
 function setSplatOpacity(value) {
@@ -827,6 +899,12 @@ function computeSceneBounds() {
     sceneBox.getBoundingSphere(new THREE.Sphere()).radius,
     1e-3
   );
+  
+  updateSplatRadiusValue();
+
+  for (const layer of splatLayers) {
+    applySplatOpacity(layer);
+  }
 }
 
 async function loadSceneInternal(source, name, { append = false } = {}) {
@@ -2041,6 +2119,11 @@ function installUI() {
     setSplatOpacity(Number(event.target.value) / 100);
     $("splatOpacityValue").value = `${event.target.value} %`;
   });
+  
+  $("splatRadius").addEventListener("input", (event) => {
+    setSplatRadius(Number(event.target.value));
+  });
+  
   $("wireColor").addEventListener("input", (event) => gpkgLayer?.setColor(event.target.value));
   $("colmapPointSize").addEventListener("input", (event) => gpkgLayer?.setPointSize(Number(event.target.value) / 2));
   for (const kind of ["roof", "facade"]) {
