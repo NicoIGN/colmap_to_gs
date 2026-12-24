@@ -2843,18 +2843,11 @@ function getCameraDiagnostics() {
   };
 }
 
-
 function alignPrincipalUp() {
   // console.group("[REDRESSEMENT - ALIGNEMENT SPATIAL SANS DÉCALAGE DE CIBLE]");
 
   const EPSILON = 1e-10;
   const DEG = 180 / Math.PI;
-
-  if (!savedVerticalAxis) {
-    console.error("[REDRESSEMENT] Aucune verticale enregistrée.");
-    console.groupEnd();
-    return;
-  }
 
   camera.updateMatrixWorld(true);
 
@@ -2863,9 +2856,16 @@ function alignPrincipalUp() {
   const targetBefore = target.clone();
   const quaternionBefore = camera.quaternion.clone();
 
+  // Verticale enregistrée, ou Z monde par défaut.
   const savedVertical = new THREE.Vector3(
-    ...savedVerticalAxis
+    ...(savedVerticalAxis ?? [0, 0, 1])
   ).normalize();
+
+  if (!savedVerticalAxis) {
+    console.info(
+      "[REDRESSEMENT] Aucune verticale enregistrée : utilisation de Z monde."
+    );
+  }
 
   // Axe Y de l'écran dans le repère monde
   const screenUpBefore = new THREE.Vector3(0, 1, 0)
@@ -2923,10 +2923,8 @@ function alignPrincipalUp() {
   // Application : la cible ne bouge pas
   camera.position.copy(positionAfter);
   target.copy(targetBefore);
-
   camera.up.copy(expectedScreenUp);
   camera.quaternion.copy(quaternionAfter);
-
   camera.lookAt(target);
   camera.updateMatrixWorld(true);
 
@@ -2956,34 +2954,8 @@ function alignPrincipalUp() {
 
   const appliedAngle =
     quaternionBefore.angleTo(quaternionFinal) * DEG;
-
-  /*console.log("[REDRESSEMENT - VÉRIFICATION FINALE]", {
-    angleSpatialInitialDeg: angle * DEG,
-    angleReelAppliqueDeg: appliedAngle,
-
-    savedVertical: savedVertical.toArray(),
-    screenUpAvant: screenUpBefore.toArray(),
-    screenUpApres: screenUpFinal.toArray(),
-
-    alignmentDot: finalDot,
-    erreurAlignementDeg: finalAngle,
-    aligned: Math.abs(finalDot - 1) < 1e-8,
-
-    positionAvant: positionBefore.toArray(),
-    positionApres: camera.position.toArray(),
-
-    cibleAvant: targetBefore.toArray(),
-    cibleApres: target.toArray(),
-
-    distanceAvant: positionBefore.distanceTo(targetBefore),
-    distanceApres: camera.position.distanceTo(target),
-
-    forwardApres: forwardFinal.toArray()
-  });
-
-  console.groupEnd();
-   */
 }
+
 
 function installUI() {
   $("fit").addEventListener("click", () => {
