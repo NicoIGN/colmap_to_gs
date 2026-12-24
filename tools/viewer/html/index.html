@@ -242,8 +242,17 @@
           <output id="splatOpacityValue" for="splatOpacity">100 %</output>
         </label>
 
+        <div class="field">
+          <label for="splatFilterMode">Région de filtrage</label>
+          <select id="splatFilterMode">
+            <option value="sphere">Sphère</option>
+            <option value="box" selected>Pavé rectangulaire</option>
+            <option value="box2d">Pavé rectangulaire 2D</option>
+          </select>
+        </div>
+        
         <label class="slider stacked" for="splatRadius">
-          <span>Rayon d'affichage des splats</span>
+          <span>Réduction de la BBox des Gaussian Splats</span>
           <input
             type="range"
             id="splatRadius"
@@ -252,7 +261,11 @@
             step="1"
             value="100"
           />
-          <output id="splatRadiusValue" for="splatRadius">—</output>
+          <output id="splatRadiusValue">100 %</output>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="showSplatShrinkBox" />
+          Afficher la boîte
         </label>
 
         <label class="check">

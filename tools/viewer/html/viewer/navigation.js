@@ -47,13 +47,17 @@ export function createNavigationSystem({
   getCanDefineVertical = getCanNavigate,
   getPrincipalAxis,
   setPrincipalAxis,
+  getSavedVerticalAxis,
+  setSavedVerticalAxis,
   hasCustomPrincipalAxis = () => false,
   getPrincipalAxisName,
+  getCameraDiagnostics,
   isRotationLocked,
   getSpeedValue,
   getKeyboardLayout,
   navigateWithCollision,
   syncCamera,
+  setCompassVerticalAxis,
   requestGifCapture,
   selectPointInView,
   selectPivotAt,
@@ -180,20 +184,104 @@ export function createNavigationSystem({
 
   function defineVertical() {
     if (!getCanDefineVertical()) {
-      setStatus("Définition de la verticale indisponible : attendre la fin du chargement.", "warning");
+      setStatus(
+        "Définition de la verticale indisponible : attendre la fin du chargement.",
+        "warning"
+      );
       return;
     }
 
     clearNavigation();
+
+    // Enregistrer le haut de l'écran dans le repère monde.
+    camera.updateMatrixWorld(true);
+
     const up = new THREE.Vector3(0, 1, 0)
+      .applyQuaternion(
+        camera.getWorldQuaternion(new THREE.Quaternion())
+      )
+      .normalize();
+
+    // Sauvegarder la référence indépendamment de la caméra.
+    setSavedVerticalAxis(up);
+    setPrincipalAxis(up);
+
+    // Initialiser la contrainte verticale utilisée par l'orbite.
+    camera.up.copy(up);
+    camera.lookAt(target);
+    camera.updateMatrixWorld(true);
+
+    syncCamera();
+
+    setCompassVerticalAxis?.(up);
+    requestGifCapture();
+
+    // Diagnostic de l'état initial.
+    camera.updateMatrixWorld(true);
+
+    const saved = getSavedVerticalAxis();
+
+    const actualScreenUp = new THREE.Vector3(0, 1, 0)
+      .applyQuaternion(
+        camera.getWorldQuaternion(new THREE.Quaternion())
+      )
+      .normalize();
+
+    const screenUp = new THREE.Vector3(0, 1, 0)
       .applyQuaternion(camera.quaternion)
       .normalize();
 
-    setPrincipalAxis(up);
-    camera.up.copy(up);
-    syncCamera();
-    requestGifCapture();
-    setStatus("Verticale définie depuis le haut de la vue actuelle.");
+    const pcCamera = getCameraDiagnostics?.() ?? null;
+
+    const threePosition = camera.getWorldPosition(
+      new THREE.Vector3()
+    );
+
+    const threeQuaternion = camera.getWorldQuaternion(
+      new THREE.Quaternion()
+    );
+
+    let positionDifference = null;
+    let rotationDifferenceDegrees = null;
+
+    if (pcCamera?.position && pcCamera?.rotation) {
+      const pcQuaternion = new THREE.Quaternion(
+        ...pcCamera.rotation
+      ).normalize();
+
+      positionDifference = threePosition.distanceTo(
+        new THREE.Vector3(...pcCamera.position)
+      );
+
+      rotationDifferenceDegrees = THREE.MathUtils.radToDeg(
+        threeQuaternion.angleTo(pcQuaternion)
+      );
+    }
+
+    console.group("[DEFINE VERTICAL]");
+
+    console.log("[RÉFÉRENCE ENREGISTRÉE]", {
+      savedVertical: saved?.toArray(),
+      principalAxis: getPrincipalAxis().toArray(),
+      cameraUp: camera.up.toArray(),
+      screenUp: screenUp.toArray(),
+      actualScreenUp: actualScreenUp.toArray(),
+      alignment: saved?.dot(actualScreenUp),
+      angleDegrees: saved
+        ? THREE.MathUtils.radToDeg(
+            saved.angleTo(actualScreenUp)
+          )
+        : null,
+    });
+
+    console.log("[CAMÉRAS]", {
+      positionDifference,
+      rotationDifferenceDegrees,
+    });
+
+    console.groupEnd();
+
+    setStatus("Verticale de référence enregistrée.");
   }
 
   /**
@@ -416,7 +504,7 @@ export function createNavigationSystem({
     if (!sceneBox || sceneBox.isEmpty()) return;
 
     // Mémoriser le cadrage pour le raccourci R.
-    // Pas de test getCanNavigate() ici : app.js appelle aussi
+    // Pas de test getCanNavigategetCanNavigate() ici : app.js appelle aussi
     // cette fonction pendant le chargement initial.
     lastSceneBox = sceneBox.clone();
 
@@ -571,6 +659,48 @@ export function createNavigationSystem({
     syncCamera();
     requestGifCapture();
     setStatus("Vue de dessus, nord en haut.");
+  }
+  
+  function setAxisAlignedView() {
+    if (!getCanNavigate()) return;
+
+    clearNavigation();
+
+    // Z = axe principal du repère courant.
+    const z = getPrincipalAxis().clone().normalize();
+
+    // X = projection de la droite actuelle de la caméra
+    // dans le plan perpendiculaire à Z.
+    const cameraRight = new THREE.Vector3(1, 0, 0)
+      .applyQuaternion(camera.quaternion)
+      .normalize();
+
+    const x = cameraRight.clone()
+      .addScaledVector(z, -cameraRight.dot(z));
+
+    if (x.lengthSq() < 1e-12) {
+      setStatus("Impossible de construire le repère : axes caméra et principal parallèles.", "warning");
+      return;
+    }
+
+    x.normalize();
+
+    // Y complète le repère orthonormé direct.
+    const y = new THREE.Vector3().crossVectors(z, x).normalize();
+
+    const distance = Math.max(
+      camera.position.distanceTo(target),
+      getSceneRadius() * 0.1
+    );
+
+    // Vue suivant -X : Z en haut et Y à droite.
+    camera.up.copy(z);
+    camera.position.copy(target).addScaledVector(x, distance);
+
+    syncCamera();
+    requestGifCapture();
+
+    setStatus("Vue alignée sur le repère principal : Z en haut, X en profondeur, Y à droite.");
   }
 
   // Angle du nord à l'écran (0 = haut), pour l'aiguille de la boussole.
@@ -1133,6 +1263,7 @@ export function createNavigationSystem({
     fitToView,
     setView,
     setTopDownNorthUp,
+    setAxisAlignedView,
     getNorthScreenAngle,
     yawFromCompass,    recenterTarget,
     setAutoOrbit,

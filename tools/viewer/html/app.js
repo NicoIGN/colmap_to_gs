@@ -30,6 +30,7 @@ import { createGpkgLayer, DEFAULT_WIRE_COLOR } from "./viewer/gpkg-layer.js";
 import { createEnuFrame, layerPlacement } from "./viewer/georef.js";
 import { createCityJsonLayer } from "./viewer/cityjson-layer.js";
 import { isCityJsonText } from "./viewer/cityjson-geometry.js";
+import { createSplatBounds } from "./viewer/splat-bounds.js";
 
 const $ = (id) => document.getElementById(id);
 const container = $("viewer");
@@ -60,6 +61,7 @@ const NAVIGATION_INPUT_BINDINGS = {
 };
 
 const sceneBox = new THREE.Box3();
+const splatBox = new THREE.Box3();
 const colmapBox = new THREE.Box3();
 const lidarBox = new THREE.Box3();
 const wireBox = new THREE.Box3();
@@ -74,6 +76,21 @@ const principalAxes = {
   z: new THREE.Vector3(0, 0, 1),
   custom: new THREE.Vector3(0, 1, 0),
 };
+
+// Verticale de référence enregistrée dans le repère monde.
+// null tant que l'utilisateur ne l'a pas définie.
+let savedVerticalAxis = null;
+
+function setSavedVerticalAxis(axis) {
+  if (!axis || axis.lengthSq() < 1e-12) {
+    throw new Error("Impossible d'enregistrer une verticale invalide.");
+  }
+  savedVerticalAxis = axis.clone().normalize();
+}
+
+function getSavedVerticalAxis() {
+  return savedVerticalAxis?.clone() ?? null;
+}
 
 const camera = new THREE.PerspectiveCamera(50, 1, 0.01, 1000);
 camera.position.set(0, 0, 5);
@@ -113,6 +130,7 @@ let picking = false;
 
 let navigation = null;
 let compass = null;
+let splatBounds = null;
 let collision = null;
 let gifRecorder = null;
 let measurement = null;
@@ -199,11 +217,23 @@ function getPrincipalAxisLabel() {
 }
 
 function setPrincipalAxis(axis) {
-  principalAxes.custom.copy(axis);
+  principalAxes.custom.copy(axis).normalize();
+
   $("customPrincipalAxis").disabled = false;
   $("principalAxis").value = "custom";
   measurement?.reset();
   updatePrincipalAxisHelp();
+
+  if (splatLayers.length) {
+    const coordinates = gatherSplatCoordinates(splatLayers);
+    updateSplat2DDistribution(coordinates);
+
+    for (const layer of splatLayers) {
+      applySplatOpacity(layer);
+    }
+
+    updateSplatBounds();
+  }
 }
 
 function updatePrincipalAxisHelp() {
@@ -408,7 +438,21 @@ function syncCamera() {
   camera.lookAt(target);
   camera.updateMatrixWorld(true);
   updateClipping();
-  compass?.update(navigation?.getNorthScreenAngle() ?? 0);
+  const cameraWorld = camera.matrixWorld.elements;
+
+  compass?.update(
+    navigation?.getNorthScreenAngle() ?? 0,
+    {
+      x: cameraWorld[0],
+      y: cameraWorld[1],
+      z: cameraWorld[2],
+    },
+    {
+      x: cameraWorld[4],
+      y: cameraWorld[5],
+      z: cameraWorld[6],
+    }
+  );
 
   if (!cameraEntity) return;
 
@@ -521,12 +565,27 @@ function applySplatRenderMode(layer) {
   if (layer.pointsEntity) layer.pointsEntity.enabled = splatPointsMode;
 }
 
-// Opacité globale appliquée à l'écriture des splats dans le work buffer (uniform modifiable sans recompilation).
+// Opacité globale appliquée à l'écriture des splats dans le work buffer
+// (uniform modifiable sans recompilation).
+// Opacité globale et filtrage spatial des splats dans le work buffer.
+
 const SPLAT_OPACITY_MODIFIER = {
   glsl: `
+
 uniform float uSplatOpacity;
-uniform vec3 uSplatRadiusCenter;
-uniform float uSplatRadius;
+uniform float uSplatFilterMode;
+
+uniform vec4 uSplatWorldX;
+uniform vec4 uSplatWorldY;
+uniform vec4 uSplatWorldZ;
+
+uniform vec3 uSplatBoundsMin;
+uniform vec3 uSplatBoundsMax;
+uniform vec3 uSplatFilterCenter;
+uniform float uSplatFilterRadius;
+uniform vec3 uSplatFilterU;
+uniform vec3 uSplatFilterV;
+uniform vec2 uSplatFilterHalfSize;
 
 void modifySplatCenter(inout vec3 center) {}
 
@@ -540,16 +599,65 @@ void modifySplatRotationScale(
 void modifySplatColor(vec3 center, inout vec4 color) {
   color.a *= uSplatOpacity;
 
-  if (uSplatRadius <= 0.0 ||
-      distance(center, uSplatRadiusCenter) > uSplatRadius) {
+  // À 100 %, désactivation complète du filtrage spatial.
+  if (uSplatFilterRadius < 0.0) return;
+
+  vec4 localCenter = vec4(center, 1.0);
+
+  vec3 worldCenter = vec3(
+    dot(localCenter, uSplatWorldX),
+    dot(localCenter, uSplatWorldY),
+    dot(localCenter, uSplatWorldZ)
+  );
+
+  bool outside;
+
+  if (uSplatFilterMode < 0.5) {
+    // Mode sphérique.
+    outside = distance(worldCenter, uSplatFilterCenter) > uSplatFilterRadius;
+
+  } else if (uSplatFilterMode < 1.5) {
+    // Mode pavé rectangulaire 3D.
+    outside =
+      any(lessThan(worldCenter, uSplatBoundsMin)) ||
+      any(greaterThan(worldCenter, uSplatBoundsMax));
+
+  } else {
+    // Mode pavé rectangulaire 2D.
+    // Aucune limitation suivant l'axe principal.
+    vec3 delta = worldCenter - uSplatFilterCenter;
+
+    float u = abs(dot(delta, uSplatFilterU));
+    float v = abs(dot(delta, uSplatFilterV));
+
+    outside =
+      u > uSplatFilterHalfSize.x ||
+      v > uSplatFilterHalfSize.y;
+  }
+
+  if (outside) {
     color.a = 0.0;
   }
 }
+
 `,
+
   wgsl: `
+
 uniform uSplatOpacity: f32;
-uniform uSplatRadiusCenter: vec3f;
-uniform uSplatRadius: f32;
+uniform uSplatFilterMode: f32;
+
+uniform uSplatWorldX: vec4f;
+uniform uSplatWorldY: vec4f;
+uniform uSplatWorldZ: vec4f;
+
+uniform uSplatBoundsMin: vec3f;
+uniform uSplatBoundsMax: vec3f;
+uniform uSplatFilterCenter: vec3f;
+uniform uSplatFilterRadius: f32;
+uniform uSplatFilterU: vec3f;
+uniform uSplatFilterV: vec3f;
+uniform uSplatFilterHalfSize: vec2f;
 
 fn modifySplatCenter(center: ptr<function, vec3f>) {}
 
@@ -563,22 +671,86 @@ fn modifySplatRotationScale(
 fn modifySplatColor(center: vec3f, color: ptr<function, vec4f>) {
   (*color).a = (*color).a * uniform.uSplatOpacity;
 
-  if (
-    uniform.uSplatRadius <= 0.0 ||
-    distance(center, uniform.uSplatRadiusCenter) > uniform.uSplatRadius
-  ) {
+  // À 100 %, désactivation complète du filtrage spatial.
+  if (uniform.uSplatFilterRadius < 0.0) {
+    return;
+  }
+
+  let localCenter = vec4f(center, 1.0);
+
+  let worldCenter = vec3f(
+    dot(localCenter, uniform.uSplatWorldX),
+    dot(localCenter, uniform.uSplatWorldY),
+    dot(localCenter, uniform.uSplatWorldZ)
+  );
+
+  var outside = false;
+
+  if (uniform.uSplatFilterMode < 0.5) {
+    // Mode sphérique.
+    outside = distance(
+      worldCenter,
+      uniform.uSplatFilterCenter
+    ) > uniform.uSplatFilterRadius;
+
+  } else if (uniform.uSplatFilterMode < 1.5) {
+    // Mode pavé rectangulaire 3D.
+    outside =
+      any(worldCenter < uniform.uSplatBoundsMin) ||
+      any(worldCenter > uniform.uSplatBoundsMax);
+
+  } else {
+    // Mode pavé rectangulaire 2D.
+    // Aucune limitation suivant l'axe principal.
+    let delta = worldCenter - uniform.uSplatFilterCenter;
+
+    let u = abs(dot(delta, uniform.uSplatFilterU));
+    let v = abs(dot(delta, uniform.uSplatFilterV));
+
+    outside =
+      u > uniform.uSplatFilterHalfSize.x ||
+      v > uniform.uSplatFilterHalfSize.y;
+  }
+
+  if (outside) {
     (*color).a = 0.0;
   }
 }
+
 `,
 };
-let splatOpacity = 1;
 
+let splatOpacity = 1;
 let splatRadiusPercent = 100;
+let splatFilterMode = "box";
+let splatFilterAxis = new THREE.Vector3(1, 0, 0);
+let splatFilterU = new THREE.Vector3(0, 1, 0);
+let splatFilterV = new THREE.Vector3(0, 0, 1);
+let splatFilterCenter = new THREE.Vector3();
+let splatFilterAxisMin = -1;
+let splatFilterAxisMax = 1;
+
+let splatFilterHalfSize = new THREE.Vector2(1, 1);
+
+
+function updateSplatBounds() {
+  splatBounds?.update({
+    mode: splatFilterMode,
+    percent: splatRadiusPercent,
+    center: splatFilterCenter,
+    box: splatBox,
+    axis: splatFilterAxis,
+    u: splatFilterU,
+    v: splatFilterV,
+    halfSize: splatFilterHalfSize,
+    longitudinalMin: splatFilterAxisMin,
+    longitudinalMax: splatFilterAxisMax,
+  });
+}
+
 
 function updateSplatRadiusValue() {
-  const radius = sceneRadius * splatRadiusPercent / 100;
-  $("splatRadiusValue").value = `${radius.toFixed(1)} m`;
+  $("splatRadiusValue").value = `${splatRadiusPercent} %`;
 }
 
 function setSplatRadius(value) {
@@ -588,35 +760,111 @@ function setSplatRadius(value) {
   for (const layer of splatLayers) {
     applySplatOpacity(layer);
   }
+
+  updateSplatBounds();
+}
+
+function setSplatFilterMode(value) {
+  splatFilterMode = ["sphere", "box", "box2d"].includes(value)
+    ? value
+    : "box";
+
+  for (const layer of splatLayers) {
+    applySplatOpacity(layer);
+  }
+
+  updateSplatBounds();
 }
 
 function applySplatOpacity(layer) {
   const gsplat = layer.entity.gsplat;
-  if (!gsplat) return;
 
-  // Le shader reçoit des coordonnées locales au calque.
-  // On convertit donc le centre de scène (coordonnées monde).
-  const worldToLocal = new THREE.Matrix4()
-    .fromArray(layer.entity.getWorldTransform().data)
-    .invert();
+  if (!gsplat || splatBox.isEmpty()) return;
 
-  const localCenter = sceneCenter.clone().applyMatrix4(worldToLocal);
+  const percent = splatRadiusPercent / 100;
+  const center = splatFilterCenter;
+
+  const size = splatBox.getSize(new THREE.Vector3());
+
+  const halfSize = size.clone().multiplyScalar(0.5 * percent);
+
+  const boundsMin = center.clone().sub(halfSize);
+  const boundsMax = center.clone().add(halfSize);
+
+  // Rayon négatif : désactivation du filtre à 100 %.
+  const radius = splatRadiusPercent >= 100
+    ? -1
+    : size.length() * 0.5 * percent;
+
+  // Transformation des coordonnées locales du calque vers le monde.
+  const m = layer.entity.getWorldTransform().data;
 
   gsplat.setParameter("uSplatOpacity", splatOpacity);
-  gsplat.setParameter("uSplatRadiusCenter", [
-    localCenter.x,
-    localCenter.y,
-    localCenter.z,
-  ]);
+
   gsplat.setParameter(
-    "uSplatRadius",
-    sceneRadius * splatRadiusPercent / 100
+    "uSplatFilterMode",
+    splatFilterMode === "sphere" ? 0
+      : splatFilterMode === "box" ? 1
+      : 2
   );
+
+  gsplat.setParameter("uSplatWorldX", [
+    m[0], m[4], m[8], m[12],
+  ]);
+
+  gsplat.setParameter("uSplatWorldY", [
+    m[1], m[5], m[9], m[13],
+  ]);
+
+  gsplat.setParameter("uSplatWorldZ", [
+    m[2], m[6], m[10], m[14],
+  ]);
+
+  gsplat.setParameter("uSplatBoundsMin", [
+    boundsMin.x,
+    boundsMin.y,
+    boundsMin.z,
+  ]);
+
+  gsplat.setParameter("uSplatBoundsMax", [
+    boundsMax.x,
+    boundsMax.y,
+    boundsMax.z,
+  ]);
+
+  gsplat.setParameter("uSplatFilterCenter", [
+    center.x,
+    center.y,
+    center.z,
+  ]);
+
+  gsplat.setParameter("uSplatFilterRadius", radius);
+
+  // Dimensions du rectangle 2D, réduites par le curseur.
+  const filterHalfSize = splatFilterHalfSize
+    .clone()
+    .multiplyScalar(percent);
+
+  gsplat.setParameter("uSplatFilterU", [
+    splatFilterU.x,
+    splatFilterU.y,
+    splatFilterU.z,
+  ]);
+
+  gsplat.setParameter("uSplatFilterV", [
+    splatFilterV.x,
+    splatFilterV.y,
+    splatFilterV.z,
+  ]);
+
+  gsplat.setParameter("uSplatFilterHalfSize", [
+    filterHalfSize.x,
+    filterHalfSize.y,
+  ]);
 
   gsplat.setWorkBufferModifier(SPLAT_OPACITY_MODIFIER);
   gsplat.workBufferUpdate = WORKBUFFER_UPDATE_ONCE;
 }
-
 function setSplatOpacity(value) {
   splatOpacity = value;
   for (const layer of splatLayers) applySplatOpacity(layer);
@@ -876,21 +1124,324 @@ function getVisibleSceneCenter() {
   return percentileBox(coordinates, new THREE.Box3()).getCenter(new THREE.Vector3());
 }
 
+
+// Estimation robuste du centre et de l'emprise des Gaussian Splats.
+// L'ACP estime l'axe principal ; la boîte finale reste alignée sur XYZ.
+
+function estimateSplatDistribution(coordinates, box) {
+  const count = coordinates[0].length;
+
+  box.makeEmpty();
+  if (!count) return box;
+
+  // Première estimation de l'emprise pour écarter les points extrêmes.
+  const coarseCoordinates = coordinates.map((values) => [...values]);
+  const coarseBox = percentileBox(
+    coarseCoordinates,
+    new THREE.Box3()
+  );
+
+  // Calcul du centre moyen sur les points conservés.
+  const mean = [0, 0, 0];
+  let validCount = 0;
+
+  for (let i = 0; i < count; i++) {
+    const x = coordinates[0][i];
+    const y = coordinates[1][i];
+    const z = coordinates[2][i];
+
+    if (
+      x < coarseBox.min.x || x > coarseBox.max.x ||
+      y < coarseBox.min.y || y > coarseBox.max.y ||
+      z < coarseBox.min.z || z > coarseBox.max.z
+    ) continue;
+
+    mean[0] += x;
+    mean[1] += y;
+    mean[2] += z;
+    validCount++;
+  }
+
+  if (!validCount) return box;
+
+  for (let i = 0; i < 3; i++) {
+    mean[i] /= validCount;
+  }
+
+  // Matrice de covariance 3x3.
+  const covariance = [
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 0, 0],
+  ];
+
+  for (let i = 0; i < count; i++) {
+    const x = coordinates[0][i];
+    const y = coordinates[1][i];
+    const z = coordinates[2][i];
+
+    if (
+      x < coarseBox.min.x || x > coarseBox.max.x ||
+      y < coarseBox.min.y || y > coarseBox.max.y ||
+      z < coarseBox.min.z || z > coarseBox.max.z
+    ) continue;
+
+    const d = [
+      x - mean[0],
+      y - mean[1],
+      z - mean[2],
+    ];
+
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 3; c++) {
+        covariance[r][c] += d[r] * d[c];
+      }
+    }
+  }
+
+  // Axe propre principal par itération de puissance.
+  const largestDiagonal = covariance.map((row, i) => row[i]);
+  const startAxis = largestDiagonal.indexOf(
+    Math.max(...largestDiagonal)
+  );
+
+  let axis = [0, 0, 0];
+  axis[startAxis] = 1;
+
+  for (let iteration = 0; iteration < 32; iteration++) {
+    const next = [
+      covariance[0][0] * axis[0] + covariance[0][1] * axis[1] + covariance[0][2] * axis[2],
+      covariance[1][0] * axis[0] + covariance[1][1] * axis[1] + covariance[1][2] * axis[2],
+      covariance[2][0] * axis[0] + covariance[2][1] * axis[1] + covariance[2][2] * axis[2],
+    ];
+
+    const length = Math.hypot(...next);
+    if (length < 1e-12) break;
+
+    axis = next.map((value) => value / length);
+  }
+
+  // Centre robuste situé sur l'axe principal PCA.
+  const projections = [];
+
+  for (let i = 0; i < count; i++) {
+    const point = [
+      coordinates[0][i],
+      coordinates[1][i],
+      coordinates[2][i],
+    ];
+
+    if (
+      point[0] < coarseBox.min.x || point[0] > coarseBox.max.x ||
+      point[1] < coarseBox.min.y || point[1] > coarseBox.max.y ||
+      point[2] < coarseBox.min.z || point[2] > coarseBox.max.z
+    ) continue;
+
+    projections.push(
+      (point[0] - mean[0]) * axis[0] +
+      (point[1] - mean[1]) * axis[1] +
+      (point[2] - mean[2]) * axis[2]
+    );
+  }
+
+  projections.sort((a, b) => a - b);
+
+  const medianProjection =
+    projections[Math.floor(projections.length / 2)];
+
+  const center = new THREE.Vector3(
+    mean[0] + axis[0] * medianProjection,
+    mean[1] + axis[1] * medianProjection,
+    mean[2] + axis[2] * medianProjection
+  );
+
+  splatFilterCenter.copy(center);
+
+  // Demi-dimensions robustes, calculées dans les axes du monde.
+  const deviations = [[], [], []];
+
+  for (let i = 0; i < count; i++) {
+    const point = [
+      coordinates[0][i],
+      coordinates[1][i],
+      coordinates[2][i],
+    ];
+
+    if (
+      point[0] < coarseBox.min.x || point[0] > coarseBox.max.x ||
+      point[1] < coarseBox.min.y || point[1] > coarseBox.max.y ||
+      point[2] < coarseBox.min.z || point[2] > coarseBox.max.z
+    ) continue;
+
+    for (let axisIndex = 0; axisIndex < 3; axisIndex++) {
+      deviations[axisIndex].push(
+        Math.abs(point[axisIndex] - center.getComponent(axisIndex))
+      );
+    }
+  }
+
+  const halfSize = deviations.map((values) => {
+    values.sort((a, b) => a - b);
+
+    return Math.max(
+      values[Math.min(
+        values.length - 1,
+        Math.floor(values.length * 0.99)
+      )],
+      1e-3
+    );
+  });
+
+  box.set(
+    new THREE.Vector3(
+      center.x - halfSize[0],
+      center.y - halfSize[1],
+      center.z - halfSize[2]
+    ),
+    new THREE.Vector3(
+      center.x + halfSize[0],
+      center.y + halfSize[1],
+      center.z + halfSize[2]
+    )
+  );
+
+  return box;
+}
+
+
+// Recalcul du repère et des dimensions de la bbox2D.
+// Z = axe principal sélectionné.
+// X = profondeur du repère courant.
+// Y = droite du repère courant.
+
+function updateSplat2DDistribution(coordinates) {
+  const count = coordinates[0].length;
+  if (!count) return;
+
+  // Repère identique à celui de navigation.js :
+  // Z = axe principal sélectionné.
+  const zAxis = getPrincipalAxis().clone().normalize();
+
+  // X = droite de la caméra projetée dans le plan perpendiculaire à Z.
+  const cameraRight = new THREE.Vector3(1, 0, 0)
+    .applyQuaternion(camera.quaternion)
+    .normalize();
+
+  const xAxis = cameraRight.clone()
+    .addScaledVector(zAxis, -cameraRight.dot(zAxis));
+
+  if (xAxis.lengthSq() < 1e-12) return;
+
+  xAxis.normalize();
+
+  // Y complète le repère orthonormé direct.
+  const yAxis = new THREE.Vector3()
+    .crossVectors(zAxis, xAxis)
+    .normalize();
+
+  // Transmission du repère à splat-bounds.js et au shader.
+  splatFilterAxis.copy(zAxis);
+  splatFilterU.copy(xAxis);
+  splatFilterV.copy(yAxis);
+
+  // Écarter les points extrêmes dans les axes du monde.
+  const coarseCoordinates = coordinates.map((values) => [...values]);
+  const coarseBox = percentileBox(
+    coarseCoordinates,
+    new THREE.Box3()
+  );
+
+  const projectionsU = [];
+  const projectionsV = [];
+  const projectionsZ = [];
+
+  for (let i = 0; i < count; i++) {
+    const point = new THREE.Vector3(
+      coordinates[0][i],
+      coordinates[1][i],
+      coordinates[2][i]
+    );
+
+    if (
+      point.x < coarseBox.min.x || point.x > coarseBox.max.x ||
+      point.y < coarseBox.min.y || point.y > coarseBox.max.y ||
+      point.z < coarseBox.min.z || point.z > coarseBox.max.z
+    ) continue;
+
+    const delta = point.sub(splatFilterCenter);
+
+    projectionsU.push(Math.abs(delta.dot(xAxis)));
+    projectionsV.push(Math.abs(delta.dot(yAxis)));
+    projectionsZ.push(delta.dot(zAxis));
+  }
+
+  if (!projectionsU.length) return;
+
+  const percentile = (values, fraction) => {
+    values.sort((a, b) => a - b);
+
+    return values[
+      Math.min(
+        values.length - 1,
+        Math.floor(values.length * fraction)
+      )
+    ];
+  };
+
+  // Dimensions transversales de la bbox2D.
+  splatFilterHalfSize.set(
+    Math.max(percentile(projectionsU, 0.99), 1e-3),
+    Math.max(percentile(projectionsV, 0.99), 1e-3)
+  );
+
+  // Étendue longitudinale suivant Z.
+  // Elle sert uniquement à dessiner le volume de la bbox2D.
+  splatFilterAxisMin = percentile(projectionsZ, 0.01);
+  splatFilterAxisMax = percentile(projectionsZ, 0.99);
+}
+
+
 // Cadrage de la scène : union de tous les calques (splats, emprises métadonnées, COLMAP, LiDAR, données filaires, CityJSON).
 function computeSceneBounds() {
-  const valid = gatherSplatCoordinates(splatLayers)[0].length;
+  const splatCoordinates = gatherSplatCoordinates(splatLayers);
+
+  // Emprise générale des GS.
+  estimateSplatDistribution(splatCoordinates, splatBox);
+
+  // Repère et dimensions de la bbox2D selon l'axe principal sélectionné.
+  updateSplat2DDistribution(splatCoordinates);
+
+  updateSplatBounds();
+
+  // BBox générale de la scène : comportement existant conservé.
   sceneBox.makeEmpty();
-  if (valid) percentileBox(gatherSplatCoordinates(splatLayers), sceneBox);
+
+  if (!splatBox.isEmpty()) {
+    sceneBox.copy(splatBox);
+  }
+
   for (const layer of splatLayers) {
     if (!layer.extent) continue;
+
     const { min, max } = splatExtentBox(layer);
-    sceneBox.union(new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max)));
+
+    sceneBox.union(
+      new THREE.Box3(
+        new THREE.Vector3(...min),
+        new THREE.Vector3(...max)
+      )
+    );
   }
+
   for (const box of [colmapBox, lidarBox, wireBox]) {
     if (!box.isEmpty()) sceneBox.union(box);
   }
+
   if (sceneBox.isEmpty()) {
-    sceneBox.set(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1));
+    sceneBox.set(
+      new THREE.Vector3(-1, -1, -1),
+      new THREE.Vector3(1, 1, 1)
+    );
   }
 
   sceneBox.getCenter(sceneCenter);
@@ -899,7 +1450,7 @@ function computeSceneBounds() {
     sceneBox.getBoundingSphere(new THREE.Sphere()).radius,
     1e-3
   );
-  
+
   updateSplatRadiusValue();
 
   for (const layer of splatLayers) {
@@ -2051,6 +2602,158 @@ function isPrincipalOrbitActive() {
   );
 }
 
+function getCameraDiagnostics() {
+  const p = cameraEntity.getPosition();
+  const r = cameraEntity.getRotation();
+
+  return {
+    position: [p.x, p.y, p.z],
+    rotation: [r.x, r.y, r.z, r.w],
+  };
+}
+
+
+function alignPrincipalUp() {
+  // console.group("[REDRESSEMENT - ALIGNEMENT SPATIAL SANS DÉCALAGE DE CIBLE]");
+
+  const EPSILON = 1e-10;
+  const DEG = 180 / Math.PI;
+
+  if (!savedVerticalAxis) {
+    console.error("[REDRESSEMENT] Aucune verticale enregistrée.");
+    console.groupEnd();
+    return;
+  }
+
+  camera.updateMatrixWorld(true);
+
+  // État initial
+  const positionBefore = camera.position.clone();
+  const targetBefore = target.clone();
+  const quaternionBefore = camera.quaternion.clone();
+
+  const savedVertical = new THREE.Vector3(
+    ...savedVerticalAxis
+  ).normalize();
+
+  // Axe Y de l'écran dans le repère monde
+  const screenUpBefore = new THREE.Vector3(0, 1, 0)
+    .applyQuaternion(quaternionBefore)
+    .normalize();
+
+  // Angle spatial réel entre les deux vecteurs
+  const dot = THREE.MathUtils.clamp(
+    screenUpBefore.dot(savedVertical),
+    -1,
+    1
+  );
+
+  const angle = Math.acos(dot);
+
+  if (angle < EPSILON) {
+    console.info("[REDRESSEMENT] Alignement déjà atteint.");
+    console.groupEnd();
+    return;
+  }
+
+  // Axe de rotation dans le repère monde
+  const rotationAxis = new THREE.Vector3()
+    .crossVectors(screenUpBefore, savedVertical);
+
+  if (rotationAxis.lengthSq() < EPSILON) {
+    rotationAxis.set(1, 0, 0);
+
+    if (Math.abs(rotationAxis.dot(screenUpBefore)) > 0.99) {
+      rotationAxis.set(0, 0, 1);
+    }
+  }
+
+  rotationAxis.normalize();
+
+  // Rotation spatiale réelle
+  const correction = new THREE.Quaternion()
+    .setFromAxisAngle(rotationAxis, angle);
+
+  const quaternionAfter = correction.clone()
+    .multiply(quaternionBefore)
+    .normalize();
+
+  // Rotation de la position autour de la cible fixe
+  const positionAfter = positionBefore.clone()
+    .sub(targetBefore)
+    .applyQuaternion(correction)
+    .add(targetBefore);
+
+  // Verticale d'écran après rotation
+  const expectedScreenUp = screenUpBefore.clone()
+    .applyQuaternion(correction)
+    .normalize();
+
+  // Application : la cible ne bouge pas
+  camera.position.copy(positionAfter);
+  target.copy(targetBefore);
+
+  camera.up.copy(expectedScreenUp);
+  camera.quaternion.copy(quaternionAfter);
+
+  camera.lookAt(target);
+  camera.updateMatrixWorld(true);
+
+  // Synchronisation avec PlayCanvas
+  syncCamera();
+
+  // Vérification finale
+  camera.updateMatrixWorld(true);
+
+  const quaternionFinal = camera.quaternion.clone();
+
+  const screenUpFinal = new THREE.Vector3(0, 1, 0)
+    .applyQuaternion(quaternionFinal)
+    .normalize();
+
+  const forwardFinal = new THREE.Vector3(0, 0, -1)
+    .applyQuaternion(quaternionFinal)
+    .normalize();
+
+  const finalDot = THREE.MathUtils.clamp(
+    screenUpFinal.dot(savedVertical),
+    -1,
+    1
+  );
+
+  const finalAngle = Math.acos(finalDot) * DEG;
+
+  const appliedAngle =
+    quaternionBefore.angleTo(quaternionFinal) * DEG;
+
+  /*console.log("[REDRESSEMENT - VÉRIFICATION FINALE]", {
+    angleSpatialInitialDeg: angle * DEG,
+    angleReelAppliqueDeg: appliedAngle,
+
+    savedVertical: savedVertical.toArray(),
+    screenUpAvant: screenUpBefore.toArray(),
+    screenUpApres: screenUpFinal.toArray(),
+
+    alignmentDot: finalDot,
+    erreurAlignementDeg: finalAngle,
+    aligned: Math.abs(finalDot - 1) < 1e-8,
+
+    positionAvant: positionBefore.toArray(),
+    positionApres: camera.position.toArray(),
+
+    cibleAvant: targetBefore.toArray(),
+    cibleApres: target.toArray(),
+
+    distanceAvant: positionBefore.distanceTo(targetBefore),
+    distanceApres: camera.position.distanceTo(target),
+
+    forwardApres: forwardFinal.toArray()
+  });
+
+  console.groupEnd();
+   */
+}
+
 function installUI() {
   $("fit").addEventListener("click", () => {
     if (!canNavigate()) return;
@@ -2067,8 +2770,19 @@ function installUI() {
     navigation.clearNavigation();
     measurement?.reset();
     updatePrincipalAxisHelp();
-  });
 
+    if (splatLayers.length) {
+      const coordinates = gatherSplatCoordinates(splatLayers);
+
+      updateSplat2DDistribution(coordinates);
+
+      for (const layer of splatLayers) {
+        applySplatOpacity(layer);
+      }
+
+      updateSplatBounds();
+    }
+  });
   $("lockPrincipalRotation").addEventListener("change", () => {
     navigation.clearNavigation();
 
@@ -2083,40 +2797,23 @@ function installUI() {
     if (!canNavigate()) return;
 
     navigation.clearNavigation();
-
-    const forward = target.clone().sub(camera.position);
-
-    if (forward.lengthSq() < 1e-12) {
-      setStatus("Caméra et cible confondues.", true);
-      return;
-    }
-
-    forward.normalize();
-
-    const up = getPrincipalAxis().clone().normalize();
-    up.addScaledVector(forward, -up.dot(forward));
-
-    if (up.lengthSq() < 1e-8) {
-      setStatus(
-        "Axe principal aligné avec le regard : oriente légèrement la vue.",
-        "warning"
-      );
-      return;
-    }
-
-    camera.up.copy(up.normalize());
-    syncCamera();
-    requestGifCapture();
-
-    setStatus(
-      `Vue redressée · axe ${getPrincipalAxisLabel()}.`
-    );
+    alignPrincipalUp();
   });
 
   $("backgroundColor").addEventListener("input", applyBackgroundColor);
   $("splatOpacity").addEventListener("input", (event) => {
     setSplatOpacity(Number(event.target.value) / 100);
     $("splatOpacityValue").value = `${event.target.value} %`;
+  });
+  $("splatFilterMode").addEventListener("change", (event) => {
+    setSplatFilterMode(event.target.value);
+  });
+  $("showSplatShrinkBox").addEventListener("change", (event) => {
+    splatBounds?.setVisible(event.target.checked);
+
+    if (event.target.checked) {
+      updateSplatBounds();
+    }
   });
   
   $("splatRadius").addEventListener("input", (event) => {
@@ -2191,6 +2888,9 @@ function installUI() {
       collision.setCollisionStatus("Anticollision désactivée.");
       return;
     }
+    splatFilterMode = $("splatFilterMode").value === "sphere"
+      ? "sphere"
+      : "box";
 
     if (!sceneReady) {
       collision.setCollisionStatus(
@@ -2303,6 +3003,10 @@ async function initialize() {
     });
 
     app = new pc.Application(canvas, { graphicsDevice });
+    
+    splatBounds = createSplatBounds(app);
+    splatBounds.setVisible($("showSplatShrinkBox").checked);
+    
     app.setCanvasFillMode(pc.FILLMODE_NONE);
     app.setCanvasResolution(pc.RESOLUTION_AUTO);
 
@@ -2373,8 +3077,11 @@ async function initialize() {
       getCanDefineVertical: canDefineVertical,
       getPrincipalAxis,
       setPrincipalAxis,
+      getSavedVerticalAxis,
+      setSavedVerticalAxis,
       hasCustomPrincipalAxis: () => getPrincipalAxisName() === "custom",
       getPrincipalAxisName: getPrincipalAxisLabel,
+      getCameraDiagnostics: getCameraDiagnostics,
       isRotationLocked: () => $("lockPrincipalRotation").checked,
       getSpeedValue: () => 10,
       getKeyboardLayout: () => "azerty",
@@ -2397,6 +3104,14 @@ async function initialize() {
         }, enabled && collisionIsEnabled()),
 
       syncCamera,
+      setCompassVerticalAxis: (up) => {
+        const right = new THREE.Vector3()
+          .setFromMatrixColumn(camera.matrixWorld, 0)
+          .normalize();
+
+        compass?.setVerticalAxis(up, right);
+        syncCamera();
+      },
       requestGifCapture,
       selectPointInView,
       selectPivotAt: selectPivotAtPixel,
@@ -2409,6 +3124,7 @@ async function initialize() {
       container,
       onReset: () => navigation?.setTopDownNorthUp(),
       onYaw: (dx) => navigation?.yawFromCompass(dx),
+      onAlign: () => navigation?.setAxisAlignedView(),
     });
 
     sceneTools = createSceneTools({
@@ -2627,6 +3343,22 @@ async function initialize() {
     }
 
     app.start();
+    
+    console.log("[CAMERA DIAGNOSTIC]", {
+      cameraEntity,
+      cameraEnabled: cameraEntity.camera.enabled,
+      entityEnabled: cameraEntity.enabled,
+      priority: cameraEntity.camera.priority,
+      layers: cameraEntity.camera.layers,
+      cameraSystem: app.systems.camera,
+      cameraComponents: app.root.findComponents("camera").map(c => ({
+        entity: c.entity.name,
+        enabled: c.enabled,
+        entityEnabled: c.entity.enabled,
+        priority: c.priority,
+        layers: c.layers,
+      })),
+    });
 
     const resizeObserver = new ResizeObserver(resizeViewer);
     resizeObserver.observe(container);
