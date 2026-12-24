@@ -568,7 +568,6 @@ function applySplatRenderMode(layer) {
 // Opacité globale appliquée à l'écriture des splats dans le work buffer
 // (uniform modifiable sans recompilation).
 // Opacité globale et filtrage spatial des splats dans le work buffer.
-
 const SPLAT_OPACITY_MODIFIER = {
   glsl: `
 
@@ -579,10 +578,15 @@ uniform vec4 uSplatWorldX;
 uniform vec4 uSplatWorldY;
 uniform vec4 uSplatWorldZ;
 
-uniform vec3 uSplatBoundsMin;
-uniform vec3 uSplatBoundsMax;
+uniform vec3 uSplatBoxX;
+uniform vec3 uSplatBoxY;
+uniform vec3 uSplatBoxZ;
+uniform vec3 uSplatBoxHalfSize;
+
 uniform vec3 uSplatFilterCenter;
 uniform float uSplatFilterRadius;
+
+uniform vec3 uSplatFilterAxis;
 uniform vec3 uSplatFilterU;
 uniform vec3 uSplatFilterV;
 uniform vec2 uSplatFilterHalfSize;
@@ -614,17 +618,26 @@ void modifySplatColor(vec3 center, inout vec4 color) {
 
   if (uSplatFilterMode < 0.5) {
     // Mode sphérique.
-    outside = distance(worldCenter, uSplatFilterCenter) > uSplatFilterRadius;
+    outside =
+      distance(worldCenter, uSplatFilterCenter) >
+      uSplatFilterRadius;
 
   } else if (uSplatFilterMode < 1.5) {
-    // Mode pavé rectangulaire 3D.
+    // Mode pavé rectangulaire 3D orienté.
+    vec3 delta = worldCenter - uSplatFilterCenter;
+
+    float x = abs(dot(delta, uSplatBoxX));
+    float y = abs(dot(delta, uSplatBoxY));
+    float z = abs(dot(delta, uSplatBoxZ));
+
     outside =
-      any(lessThan(worldCenter, uSplatBoundsMin)) ||
-      any(greaterThan(worldCenter, uSplatBoundsMax));
+      x > uSplatBoxHalfSize.x ||
+      y > uSplatBoxHalfSize.y ||
+      z > uSplatBoxHalfSize.z;
 
   } else {
-    // Mode pavé rectangulaire 2D.
-    // Aucune limitation suivant l'axe principal.
+    // Mode pavé rectangulaire 2D orienté.
+    // Les axes U et V sont tournés avec le pavé.
     vec3 delta = worldCenter - uSplatFilterCenter;
 
     float u = abs(dot(delta, uSplatFilterU));
@@ -651,10 +664,15 @@ uniform uSplatWorldX: vec4f;
 uniform uSplatWorldY: vec4f;
 uniform uSplatWorldZ: vec4f;
 
-uniform uSplatBoundsMin: vec3f;
-uniform uSplatBoundsMax: vec3f;
+uniform uSplatBoxX: vec3f;
+uniform uSplatBoxY: vec3f;
+uniform uSplatBoxZ: vec3f;
+uniform uSplatBoxHalfSize: vec3f;
+
 uniform uSplatFilterCenter: vec3f;
 uniform uSplatFilterRadius: f32;
+
+uniform uSplatFilterAxis: vec3f;
 uniform uSplatFilterU: vec3f;
 uniform uSplatFilterV: vec3f;
 uniform uSplatFilterHalfSize: vec2f;
@@ -694,14 +712,21 @@ fn modifySplatColor(center: vec3f, color: ptr<function, vec4f>) {
     ) > uniform.uSplatFilterRadius;
 
   } else if (uniform.uSplatFilterMode < 1.5) {
-    // Mode pavé rectangulaire 3D.
+    // Mode pavé rectangulaire 3D orienté.
+    let delta = worldCenter - uniform.uSplatFilterCenter;
+
+    let x = abs(dot(delta, uniform.uSplatBoxX));
+    let y = abs(dot(delta, uniform.uSplatBoxY));
+    let z = abs(dot(delta, uniform.uSplatBoxZ));
+
     outside =
-      any(worldCenter < uniform.uSplatBoundsMin) ||
-      any(worldCenter > uniform.uSplatBoundsMax);
+      x > uniform.uSplatBoxHalfSize.x ||
+      y > uniform.uSplatBoxHalfSize.y ||
+      z > uniform.uSplatBoxHalfSize.z;
 
   } else {
-    // Mode pavé rectangulaire 2D.
-    // Aucune limitation suivant l'axe principal.
+    // Mode pavé rectangulaire 2D orienté.
+    // Les axes U et V sont tournés avec le pavé.
     let delta = worldCenter - uniform.uSplatFilterCenter;
 
     let u = abs(dot(delta, uniform.uSplatFilterU));
@@ -732,16 +757,106 @@ let splatFilterAxisMax = 1;
 
 let splatFilterHalfSize = new THREE.Vector2(1, 1);
 
+let splatFilterRotationDeg = 0;
+
+// Repère initial du pavé 2D, avant rotation.
+let splatFilterBaseAxis = new THREE.Vector3(1, 0, 0);
+let splatFilterBaseU = new THREE.Vector3(0, 1, 0);
+let splatFilterBaseV = new THREE.Vector3(0, 0, 1);
+
+// Repère effectif du pavé 3D.
+let splatFilterBoxX = new THREE.Vector3(1, 0, 0);
+let splatFilterBoxY = new THREE.Vector3(0, 1, 0);
+let splatFilterBoxZ = new THREE.Vector3(0, 0, 1);
+
+function updateSplatRotationAxes() {
+  const rotationAxis = (
+    getSavedVerticalAxis() ??
+    new THREE.Vector3(0, 0, 1)
+  ).normalize();
+
+  const quaternion = new THREE.Quaternion()
+    .setFromAxisAngle(
+      rotationAxis,
+      THREE.MathUtils.degToRad(splatFilterRotationDeg)
+    );
+
+  // Repère du pavé 3D : rotation des axes XYZ.
+  splatFilterBoxX
+    .set(1, 0, 0)
+    .applyQuaternion(quaternion)
+    .normalize();
+
+  splatFilterBoxY
+    .set(0, 1, 0)
+    .applyQuaternion(quaternion)
+    .normalize();
+
+  splatFilterBoxZ
+    .set(0, 0, 1)
+    .applyQuaternion(quaternion)
+    .normalize();
+
+  // Repère du pavé 2D : rotation des trois axes.
+  splatFilterAxis
+    .copy(splatFilterBaseAxis)
+    .applyQuaternion(quaternion)
+    .normalize();
+
+  splatFilterU
+    .copy(splatFilterBaseU)
+    .applyQuaternion(quaternion)
+    .normalize();
+
+  splatFilterV
+    .copy(splatFilterBaseV)
+    .applyQuaternion(quaternion)
+    .normalize();
+}
+
+function updateSplatRotationControl() {
+  const enabled =
+    $("showSplatShrinkBox").checked &&
+    ["box", "box2d"].includes(splatFilterMode);
+
+  $("splatRotation").disabled = !enabled;
+  $("splatRotationValue").value = `${splatFilterRotationDeg}°`;
+}
+
+function setSplatRotation(value) {
+  splatFilterRotationDeg = THREE.MathUtils.clamp(
+    Number(value),
+    -90,
+    90
+  );
+
+  updateSplatRotationControl();
+  updateSplatRotationAxes();
+
+  for (const layer of splatLayers) {
+    applySplatOpacity(layer);
+  }
+
+  updateSplatBounds();
+}
 
 function updateSplatBounds() {
+  updateSplatRotationAxes();
+
   splatBounds?.update({
     mode: splatFilterMode,
     percent: splatRadiusPercent,
     center: splatFilterCenter,
     box: splatBox,
+
     axis: splatFilterAxis,
     u: splatFilterU,
     v: splatFilterV,
+
+    boxAxisX: splatFilterBoxX,
+    boxAxisY: splatFilterBoxY,
+    boxAxisZ: splatFilterBoxZ,
+
     halfSize: splatFilterHalfSize,
     longitudinalMin: splatFilterAxisMin,
     longitudinalMax: splatFilterAxisMax,
@@ -769,6 +884,8 @@ function setSplatFilterMode(value) {
     ? value
     : "box";
 
+  updateSplatRotationControl();
+
   for (const layer of splatLayers) {
     applySplatOpacity(layer);
   }
@@ -776,20 +893,19 @@ function setSplatFilterMode(value) {
   updateSplatBounds();
 }
 
+
 function applySplatOpacity(layer) {
   const gsplat = layer.entity.gsplat;
 
   if (!gsplat || splatBox.isEmpty()) return;
 
+  updateSplatRotationAxes();
+
   const percent = splatRadiusPercent / 100;
   const center = splatFilterCenter;
 
   const size = splatBox.getSize(new THREE.Vector3());
-
-  const halfSize = size.clone().multiplyScalar(0.5 * percent);
-
-  const boundsMin = center.clone().sub(halfSize);
-  const boundsMax = center.clone().add(halfSize);
+  const boxHalfSize = size.clone().multiplyScalar(0.5 * percent);
 
   // Rayon négatif : désactivation du filtre à 100 %.
   const radius = splatRadiusPercent >= 100
@@ -820,18 +936,6 @@ function applySplatOpacity(layer) {
     m[2], m[6], m[10], m[14],
   ]);
 
-  gsplat.setParameter("uSplatBoundsMin", [
-    boundsMin.x,
-    boundsMin.y,
-    boundsMin.z,
-  ]);
-
-  gsplat.setParameter("uSplatBoundsMax", [
-    boundsMax.x,
-    boundsMax.y,
-    boundsMax.z,
-  ]);
-
   gsplat.setParameter("uSplatFilterCenter", [
     center.x,
     center.y,
@@ -840,7 +944,32 @@ function applySplatOpacity(layer) {
 
   gsplat.setParameter("uSplatFilterRadius", radius);
 
-  // Dimensions du rectangle 2D, réduites par le curseur.
+  // Repère orienté du pavé 3D.
+  gsplat.setParameter("uSplatBoxX", [
+    splatFilterBoxX.x,
+    splatFilterBoxX.y,
+    splatFilterBoxX.z,
+  ]);
+
+  gsplat.setParameter("uSplatBoxY", [
+    splatFilterBoxY.x,
+    splatFilterBoxY.y,
+    splatFilterBoxY.z,
+  ]);
+
+  gsplat.setParameter("uSplatBoxZ", [
+    splatFilterBoxZ.x,
+    splatFilterBoxZ.y,
+    splatFilterBoxZ.z,
+  ]);
+
+  gsplat.setParameter("uSplatBoxHalfSize", [
+    boxHalfSize.x,
+    boxHalfSize.y,
+    boxHalfSize.z,
+  ]);
+
+  // Repère orienté et dimensions du pavé 2D.
   const filterHalfSize = splatFilterHalfSize
     .clone()
     .multiplyScalar(percent);
@@ -865,6 +994,9 @@ function applySplatOpacity(layer) {
   gsplat.setWorkBufferModifier(SPLAT_OPACITY_MODIFIER);
   gsplat.workBufferUpdate = WORKBUFFER_UPDATE_ONCE;
 }
+
+
+
 function setSplatOpacity(value) {
   splatOpacity = value;
   for (const layer of splatLayers) applySplatOpacity(layer);
@@ -1339,10 +1471,13 @@ function updateSplat2DDistribution(coordinates) {
     .crossVectors(zAxis, xAxis)
     .normalize();
 
-  // Transmission du repère à splat-bounds.js et au shader.
-  splatFilterAxis.copy(zAxis);
-  splatFilterU.copy(xAxis);
-  splatFilterV.copy(yAxis);
+  // Conserver le repère initial avant rotation.
+  splatFilterBaseAxis.copy(zAxis);
+  splatFilterBaseU.copy(xAxis);
+  splatFilterBaseV.copy(yAxis);
+
+  // Calculer les axes effectifs en appliquant la rotation.
+  updateSplatRotationAxes();
 
   // Écarter les points extrêmes dans les axes du monde.
   const coarseCoordinates = coordinates.map((values) => [...values]);
@@ -2805,19 +2940,27 @@ function installUI() {
     setSplatOpacity(Number(event.target.value) / 100);
     $("splatOpacityValue").value = `${event.target.value} %`;
   });
+
   $("splatFilterMode").addEventListener("change", (event) => {
     setSplatFilterMode(event.target.value);
   });
+
   $("showSplatShrinkBox").addEventListener("change", (event) => {
     splatBounds?.setVisible(event.target.checked);
+
+    updateSplatRotationControl();
 
     if (event.target.checked) {
       updateSplatBounds();
     }
   });
-  
+
   $("splatRadius").addEventListener("input", (event) => {
     setSplatRadius(Number(event.target.value));
+  });
+
+  $("splatRotation").addEventListener("input", (event) => {
+    setSplatRotation(event.target.value);
   });
   
   $("wireColor").addEventListener("input", (event) => gpkgLayer?.setColor(event.target.value));

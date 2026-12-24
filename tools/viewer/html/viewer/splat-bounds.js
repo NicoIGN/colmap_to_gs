@@ -1,10 +1,7 @@
-
 import * as pc from "playcanvas";
-
 import * as THREE from "three";
 
 import { getOverlayLayer } from "./colmap.js";
-
 import { registerOverlayMaterial } from "./overlay-depth.js";
 
 const SPHERE_SEGMENTS = 48;
@@ -15,15 +12,10 @@ function makeMaterial() {
   const material = new pc.StandardMaterial();
 
   material.useLighting = false;
-
   material.emissive.copy(BOUNDS_COLOR);
-
   material.diffuse.copy(BOUNDS_COLOR);
-
   material.cull = pc.CULLFACE_NONE;
-
   material.depthWrite = false;
-
   material.blendType = pc.BLEND_NORMAL;
 
   registerOverlayMaterial(material, "vectors");
@@ -139,13 +131,10 @@ function makeSphereSegments(center, radius) {
 
 export function createSplatBounds(app) {
   const material = makeMaterial();
-
   const entity = new pc.Entity("Splat shrink bounds");
-
   const overlay = getOverlayLayer(app);
 
   let mesh = null;
-
   let visible = false;
 
   function ensureOverlayCameraLayers() {
@@ -163,7 +152,6 @@ export function createSplatBounds(app) {
   });
 
   app.root.addChild(entity);
-
   entity.enabled = false;
 
   function updateMesh(positions) {
@@ -182,9 +170,7 @@ export function createSplatBounds(app) {
     ensureOverlayCameraLayers();
 
     mesh = new pc.Mesh(app.graphicsDevice);
-
     mesh.setPositions(positions);
-
     mesh.update(pc.PRIMITIVE_LINES, true);
 
     const meshInstance = new pc.MeshInstance(mesh, material);
@@ -192,7 +178,6 @@ export function createSplatBounds(app) {
     meshInstance.cull = false;
 
     entity.render.meshInstances = [meshInstance];
-
     entity.enabled = visible;
   }
 
@@ -207,6 +192,9 @@ export function createSplatBounds(app) {
     halfSize,
     longitudinalMin,
     longitudinalMax,
+    boxAxisX,
+    boxAxisY,
+    boxAxisZ,
   }) {
     if (!center || !box || box.isEmpty()) {
       updateMesh([]);
@@ -214,12 +202,10 @@ export function createSplatBounds(app) {
     }
 
     const scale = percent / 100;
-
     let positions;
 
     if (mode === "sphere") {
       const size = box.getSize(new THREE.Vector3());
-
       const radius = size.length() * 0.5 * scale;
 
       positions = makeSphereSegments(center, radius);
@@ -234,19 +220,14 @@ export function createSplatBounds(app) {
         return;
       }
 
-      // Repère transmis par app.js :
-      // Z = axe principal.
-      // X = profondeur du repère courant.
-      // Y = axe transversal complémentaire.
+      // Repère 2D déjà tourné par app.js.
       const axisZ = axis.clone().normalize();
       const axisX = u.clone().normalize();
       const axisY = v.clone().normalize();
 
-      // Dimensions transversales réduites par le curseur.
       const halfX = halfSize.x * scale;
       const halfY = halfSize.y * scale;
 
-      // Longueur suivant l'axe principal inchangée par le curseur.
       const longitudinalCenter =
         (longitudinalMin + longitudinalMax) * 0.5;
 
@@ -270,14 +251,19 @@ export function createSplatBounds(app) {
 
     } else {
       const size = box.getSize(new THREE.Vector3());
-
       const half = size.multiplyScalar(0.5 * scale);
+
+      // Repère 3D tourné transmis par app.js.
+      if (!boxAxisX || !boxAxisY || !boxAxisZ) {
+        updateMesh([]);
+        return;
+      }
 
       positions = makeBoxSegments(
         center,
-        new THREE.Vector3(1, 0, 0),
-        new THREE.Vector3(0, 1, 0),
-        new THREE.Vector3(0, 0, 1),
+        boxAxisX.clone().normalize(),
+        boxAxisY.clone().normalize(),
+        boxAxisZ.clone().normalize(),
         half.x,
         half.y,
         half.z

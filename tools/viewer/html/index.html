@@ -241,6 +241,11 @@
           <input type="range" id="splatOpacity" min="0" max="100" step="5" value="100" />
           <output id="splatOpacityValue" for="splatOpacity">100 %</output>
         </label>
+        
+        <label class="check">
+          <input type="checkbox" id="splatPoints" />
+          Splats en points 3D
+        </label>
 
         <div class="field">
           <label for="splatFilterMode">Région de filtrage</label>
@@ -250,6 +255,23 @@
             <option value="box2d">Pavé rectangulaire 2D</option>
           </select>
         </div>
+        <label class="check">
+          <input type="checkbox" id="showSplatShrinkBox" />
+          Afficher la boîte
+        </label>
+        <label class="slider stacked" for="splatRotation">
+          <span>Rotation du pavé</span>
+          <input
+            type="range"
+            id="splatRotation"
+            min="-90"
+            max="90"
+            step="1"
+            value="0"
+            disabled
+          />
+          <output id="splatRotationValue" for="splatRotation">0°</output>
+        </label>
         
         <label class="slider stacked" for="splatRadius">
           <span>Réduction de la BBox des Gaussian Splats</span>
@@ -263,15 +285,8 @@
           />
           <output id="splatRadiusValue">100 %</output>
         </label>
-        <label class="check">
-          <input type="checkbox" id="showSplatShrinkBox" />
-          Afficher la boîte
-        </label>
 
-        <label class="check">
-          <input type="checkbox" id="splatPoints" />
-          Splats en points 3D
-        </label>
+
       </details>
 
       <!-- Données vectorielles et volumes 3D -->

@@ -258,29 +258,6 @@ export function createNavigationSystem({
       );
     }
 
-    console.group("[DEFINE VERTICAL]");
-
-    console.log("[RÉFÉRENCE ENREGISTRÉE]", {
-      savedVertical: saved?.toArray(),
-      principalAxis: getPrincipalAxis().toArray(),
-      cameraUp: camera.up.toArray(),
-      screenUp: screenUp.toArray(),
-      actualScreenUp: actualScreenUp.toArray(),
-      alignment: saved?.dot(actualScreenUp),
-      angleDegrees: saved
-        ? THREE.MathUtils.radToDeg(
-            saved.angleTo(actualScreenUp)
-          )
-        : null,
-    });
-
-    console.log("[CAMÉRAS]", {
-      positionDifference,
-      rotationDifferenceDegrees,
-    });
-
-    console.groupEnd();
-
     setStatus("Verticale de référence enregistrée.");
   }
 
