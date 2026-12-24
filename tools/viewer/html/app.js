@@ -2844,7 +2844,8 @@ function getCameraDiagnostics() {
 }
 
 function alignPrincipalUp() {
-  // console.group("[REDRESSEMENT - ALIGNEMENT SPATIAL SANS DÉCALAGE DE CIBLE]");
+
+  console.group("[REDRESSEMENT - CORRECTION DU ROULIS UNIQUEMENT]");
 
   const EPSILON = 1e-10;
   const DEG = 180 / Math.PI;
@@ -2856,7 +2857,7 @@ function alignPrincipalUp() {
   const targetBefore = target.clone();
   const quaternionBefore = camera.quaternion.clone();
 
-  // Verticale enregistrée, ou Z monde par défaut.
+  // Verticale enregistrée
   const savedVertical = new THREE.Vector3(
     ...(savedVerticalAxis ?? [0, 0, 1])
   ).normalize();
@@ -2867,65 +2868,74 @@ function alignPrincipalUp() {
     );
   }
 
-  // Axe Y de l'écran dans le repère monde
+  // Axe optique de la caméra dans le repère monde
+  const cameraForward = new THREE.Vector3(0, 0, -1)
+    .applyQuaternion(quaternionBefore)
+    .normalize();
+
+  // Axe vertical actuel de l'écran
   const screenUpBefore = new THREE.Vector3(0, 1, 0)
     .applyQuaternion(quaternionBefore)
     .normalize();
 
-  // Angle spatial réel entre les deux vecteurs
-  const dot = THREE.MathUtils.clamp(
-    screenUpBefore.dot(savedVertical),
-    -1,
-    1
-  );
+  // Projection de la verticale enregistrée
+  // dans le plan perpendiculaire à l'axe optique.
+  const desiredScreenUp = savedVertical.clone()
+    .addScaledVector(
+      cameraForward,
+      -savedVertical.dot(cameraForward)
+    );
 
-  const angle = Math.acos(dot);
-
-  if (angle < EPSILON) {
-    console.info("[REDRESSEMENT] Alignement déjà atteint.");
+  if (desiredScreenUp.lengthSq() < EPSILON) {
+    console.error(
+      "[REDRESSEMENT] Verticale enregistrée parallèle à l'axe optique : roulis indéterminé."
+    );
     console.groupEnd();
     return;
   }
 
-  // Axe de rotation dans le repère monde
-  const rotationAxis = new THREE.Vector3()
-    .crossVectors(screenUpBefore, savedVertical);
+  desiredScreenUp.normalize();
 
-  if (rotationAxis.lengthSq() < EPSILON) {
-    rotationAxis.set(1, 0, 0);
+  // Angle signé de rotation autour de l'axe optique
+  const cross = new THREE.Vector3()
+    .crossVectors(screenUpBefore, desiredScreenUp);
 
-    if (Math.abs(rotationAxis.dot(screenUpBefore)) > 0.99) {
-      rotationAxis.set(0, 0, 1);
-    }
+  const dot = THREE.MathUtils.clamp(
+    screenUpBefore.dot(desiredScreenUp),
+    -1,
+    1
+  );
+
+  const angle = Math.atan2(
+    cameraForward.dot(cross),
+    dot
+  );
+
+  const angleDeg = angle * DEG;
+
+  console.log("[REDRESSEMENT] Roulis à corriger :", angleDeg);
+
+  if (Math.abs(angle) < EPSILON) {
+    console.info("[REDRESSEMENT] Roulis déjà corrigé.");
+    console.groupEnd();
+    return;
   }
 
-  rotationAxis.normalize();
-
-  // Rotation spatiale réelle
+  // Rotation exclusivement autour de l'axe de la caméra
   const correction = new THREE.Quaternion()
-    .setFromAxisAngle(rotationAxis, angle);
+    .setFromAxisAngle(cameraForward, angle);
 
   const quaternionAfter = correction.clone()
     .multiply(quaternionBefore)
     .normalize();
 
-  // Rotation de la position autour de la cible fixe
-  const positionAfter = positionBefore.clone()
-    .sub(targetBefore)
-    .applyQuaternion(correction)
-    .add(targetBefore);
-
-  // Verticale d'écran après rotation
-  const expectedScreenUp = screenUpBefore.clone()
-    .applyQuaternion(correction)
-    .normalize();
-
-  // Application : la cible ne bouge pas
-  camera.position.copy(positionAfter);
+  // Application : position et cible strictement inchangées
+  camera.position.copy(positionBefore);
   target.copy(targetBefore);
-  camera.up.copy(expectedScreenUp);
+
+  camera.up.copy(desiredScreenUp);
   camera.quaternion.copy(quaternionAfter);
-  camera.lookAt(target);
+
   camera.updateMatrixWorld(true);
 
   // Synchronisation avec PlayCanvas
@@ -2944,16 +2954,27 @@ function alignPrincipalUp() {
     .applyQuaternion(quaternionFinal)
     .normalize();
 
-  const finalDot = THREE.MathUtils.clamp(
-    screenUpFinal.dot(savedVertical),
-    -1,
-    1
-  );
-
-  const finalAngle = Math.acos(finalDot) * DEG;
+  const finalAngle = Math.acos(
+    THREE.MathUtils.clamp(
+      screenUpFinal.dot(desiredScreenUp),
+      -1,
+      1
+    )
+  ) * DEG;
 
   const appliedAngle =
     quaternionBefore.angleTo(quaternionFinal) * DEG;
+
+  console.log("[REDRESSEMENT] Angle appliqué :", appliedAngle);
+  console.log("[REDRESSEMENT] Erreur de roulis résiduelle :", finalAngle);
+  console.log("[REDRESSEMENT] Position inchangée :",
+    camera.position.distanceTo(positionBefore) < EPSILON
+  );
+  console.log("[REDRESSEMENT] Cible inchangée :",
+    target.distanceTo(targetBefore) < EPSILON
+  );
+
+  console.groupEnd();
 }
 
 
