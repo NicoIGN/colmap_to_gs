@@ -247,7 +247,7 @@
           Splats en points 3D
         </label>
 
-        <div class="field">
+        <div class="field" style="margin-top: 16px;"margin-bottom: 8px;">
           <label for="splatFilterMode">Région de filtrage</label>
           <select id="splatFilterMode">
             <option value="sphere">Sphère</option>
@@ -259,8 +259,23 @@
           <input type="checkbox" id="showSplatShrinkBox" />
           Afficher la boîte
         </label>
+        
+        <label class="slider stacked" for="splatTranslation">
+          <span>Translation de la région</span>
+          <input
+            type="range"
+            id="splatTranslation"
+            min="-0.5"
+            max="0.5"
+            step="0.01"
+            value="0"
+            disabled
+          />
+          <output id="splatTranslationValue" for="splatTranslation">0 %</output>
+        </label>
+        
         <label class="slider stacked" for="splatRotation">
-          <span>Rotation du pavé</span>
+          <span>Rotation de la région</span>
           <input
             type="range"
             id="splatRotation"

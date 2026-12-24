@@ -434,10 +434,21 @@ function updateClipping() {
   camera.updateProjectionMatrix();
 }
 
+function refreshSplatFilterOffset() {
+  if (splatFilterTranslation === 0) return;
+
+  for (const layer of splatLayers) {
+    applySplatOpacity(layer);
+  }
+
+  updateSplatBounds();
+}
+
 function syncCamera() {
   camera.lookAt(target);
   camera.updateMatrixWorld(true);
   updateClipping();
+  refreshSplatFilterOffset();
   const cameraWorld = camera.matrixWorld.elements;
 
   compass?.update(
@@ -758,6 +769,7 @@ let splatFilterAxisMax = 1;
 let splatFilterHalfSize = new THREE.Vector2(1, 1);
 
 let splatFilterRotationDeg = 0;
+let splatFilterTranslation = 0;
 
 // Repère initial du pavé 2D, avant rotation.
 let splatFilterBaseAxis = new THREE.Vector3(1, 0, 0);
@@ -814,6 +826,10 @@ function updateSplatRotationAxes() {
     .normalize();
 }
 
+function getSplatFilterOffsetCenter() {
+  return splatFilterCenter.clone();
+}
+
 function updateSplatRotationControl() {
   const enabled =
     $("showSplatShrinkBox").checked &&
@@ -840,13 +856,91 @@ function setSplatRotation(value) {
   updateSplatBounds();
 }
 
+
+function updateSplatTranslationControl() {
+  const enabled = $("showSplatShrinkBox").checked;
+
+  $("splatTranslation").disabled = !enabled;
+
+  $("splatTranslationValue").value =
+    `${Math.round(splatFilterTranslation * 100)} %`;
+}
+
+function setSplatTranslation(value) {
+  const nextTranslation = THREE.MathUtils.clamp(
+    Number(value),
+    -0.5,
+    0.5
+  );
+
+  // Variation depuis la dernière valeur du curseur.
+  const delta = nextTranslation - splatFilterTranslation;
+
+  if (delta === 0) return;
+
+  updateSplatRotationAxes();
+  camera.updateMatrixWorld(true);
+
+  // Droite de l'écran dans le repère monde.
+  const cameraRight = new THREE.Vector3()
+    .setFromMatrixColumn(camera.matrixWorld, 0)
+    .normalize();
+
+  const percent = splatRadiusPercent / 100;
+  const size = splatBox.getSize(new THREE.Vector3());
+
+  let halfExtent;
+
+  if (splatFilterMode === "sphere") {
+    halfExtent = size.length() * 0.5 * percent;
+
+  } else if (splatFilterMode === "box2d") {
+    const halfX = splatFilterHalfSize.x * percent;
+    const halfY = splatFilterHalfSize.y * percent;
+
+    const halfZ = Math.max(
+      (splatFilterAxisMax - splatFilterAxisMin) * 0.5,
+      1e-3
+    );
+
+    halfExtent =
+      Math.abs(cameraRight.dot(splatFilterU)) * halfX +
+      Math.abs(cameraRight.dot(splatFilterV)) * halfY +
+      Math.abs(cameraRight.dot(splatFilterAxis)) * halfZ;
+
+  } else {
+    const halfSize = size.multiplyScalar(0.5 * percent);
+
+    halfExtent =
+      Math.abs(cameraRight.dot(splatFilterBoxX)) * halfSize.x +
+      Math.abs(cameraRight.dot(splatFilterBoxY)) * halfSize.y +
+      Math.abs(cameraRight.dot(splatFilterBoxZ)) * halfSize.z;
+  }
+
+  // Appliquer uniquement le déplacement supplémentaire.
+  const distance = delta * 2 * halfExtent;
+
+  splatFilterCenter.addScaledVector(cameraRight, distance);
+
+  // Mémoriser la nouvelle valeur du curseur.
+  splatFilterTranslation = nextTranslation;
+
+  updateSplatTranslationControl();
+
+  for (const layer of splatLayers) {
+    applySplatOpacity(layer);
+  }
+
+  updateSplatBounds();
+}
+
 function updateSplatBounds() {
   updateSplatRotationAxes();
 
   splatBounds?.update({
     mode: splatFilterMode,
     percent: splatRadiusPercent,
-    center: splatFilterCenter,
+    center: getSplatFilterOffsetCenter(),
     box: splatBox,
 
     axis: splatFilterAxis,
@@ -902,7 +996,7 @@ function applySplatOpacity(layer) {
   updateSplatRotationAxes();
 
   const percent = splatRadiusPercent / 100;
-  const center = splatFilterCenter;
+  const center = getSplatFilterOffsetCenter();
 
   const size = splatBox.getSize(new THREE.Vector3());
   const boxHalfSize = size.clone().multiplyScalar(0.5 * percent);
@@ -1388,7 +1482,9 @@ function estimateSplatDistribution(coordinates, box) {
   );
 
   splatFilterCenter.copy(center);
-
+  splatFilterTranslation = 0;
+  updateSplatTranslationControl();
+  
   // Demi-dimensions robustes, calculées dans les axes du monde.
   const deviations = [[], [], []];
 
@@ -1419,7 +1515,7 @@ function estimateSplatDistribution(coordinates, box) {
       values[Math.min(
         values.length - 1,
         Math.floor(values.length * 0.99)
-      )],
+      )] *1.1,
       1e-3
     );
   });
@@ -1525,8 +1621,8 @@ function updateSplat2DDistribution(coordinates) {
 
   // Dimensions transversales de la bbox2D.
   splatFilterHalfSize.set(
-    Math.max(percentile(projectionsU, 0.99), 1e-3),
-    Math.max(percentile(projectionsV, 0.99), 1e-3)
+    Math.max(percentile(projectionsU, 0.99) * 1.1, 1e-3),
+    Math.max(percentile(projectionsV, 0.99) * 1.1, 1e-3)
   );
 
   // Étendue longitudinale suivant Z.
@@ -2943,12 +3039,14 @@ function installUI() {
 
   $("splatFilterMode").addEventListener("change", (event) => {
     setSplatFilterMode(event.target.value);
+    updateSplatTranslationControl();
   });
 
   $("showSplatShrinkBox").addEventListener("change", (event) => {
     splatBounds?.setVisible(event.target.checked);
 
     updateSplatRotationControl();
+    updateSplatTranslationControl();
 
     if (event.target.checked) {
       updateSplatBounds();
@@ -2961,6 +3059,10 @@ function installUI() {
 
   $("splatRotation").addEventListener("input", (event) => {
     setSplatRotation(event.target.value);
+  });
+
+  $("splatTranslation").addEventListener("input", (event) => {
+    setSplatTranslation(event.target.value);
   });
   
   $("wireColor").addEventListener("input", (event) => gpkgLayer?.setColor(event.target.value));
