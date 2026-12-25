@@ -477,18 +477,63 @@ export function createNavigationSystem({
     target.add(move);
   }
 
+  
   function fitToView(sceneBox) {
-    if (!sceneBox || sceneBox.isEmpty()) return;
+    if (!sceneBox) return;
+
+    const isPointSet = Array.isArray(sceneBox);
+
+    let points;
+
+    if (isPointSet) {
+      if (
+        sceneBox.length !== 8 ||
+        !sceneBox.every(
+          point =>
+            point &&
+            Number.isFinite(point.x) &&
+            Number.isFinite(point.y) &&
+            Number.isFinite(point.z)
+        )
+      ) {
+        return;
+      }
+
+      points = sceneBox;
+    } else {
+      if (
+        typeof sceneBox.isEmpty !== "function" ||
+        sceneBox.isEmpty()
+      ) {
+        return;
+      }
+
+      const { min, max } = sceneBox;
+
+      points = [
+        new THREE.Vector3(min.x, min.y, min.z),
+        new THREE.Vector3(min.x, min.y, max.z),
+        new THREE.Vector3(min.x, max.y, min.z),
+        new THREE.Vector3(min.x, max.y, max.z),
+        new THREE.Vector3(max.x, min.y, min.z),
+        new THREE.Vector3(max.x, min.y, max.z),
+        new THREE.Vector3(max.x, max.y, min.z),
+        new THREE.Vector3(max.x, max.y, max.z),
+      ];
+    }
 
     // Mémoriser le cadrage pour le raccourci R.
-    // Pas de test getCanNavigategetCanNavigate() ici : app.js appelle aussi
-    // cette fonction pendant le chargement initial.
-    lastSceneBox = sceneBox.clone();
+    // lastSceneBox reste toujours une THREE.Box3.
+    lastSceneBox = new THREE.Box3().setFromPoints(points);
 
-    const sceneCenter = lastSceneBox.getCenter(
-      new THREE.Vector3()
-    );
+    // Centre géométrique des points.
+    const sceneCenter = isPointSet
+      ? points[0].clone()
+          .add(points[7])
+          .multiplyScalar(0.5)
+      : lastSceneBox.getCenter(new THREE.Vector3());
 
+    // Direction actuelle de la caméra.
     const direction = camera.position.clone().sub(target);
 
     if (direction.lengthSq() < 1e-12) {
@@ -497,6 +542,7 @@ export function createNavigationSystem({
 
     direction.normalize();
 
+    // Conserver autant que possible l'orientation verticale actuelle.
     camera.up.addScaledVector(
       direction,
       -camera.up.dot(direction)
@@ -517,11 +563,26 @@ export function createNavigationSystem({
 
     camera.up.normalize();
 
+    // Champ de vision.
     const vFov = THREE.MathUtils.degToRad(camera.fov);
+
     const hFov = 2 * Math.atan(
       Math.tan(vFov / 2) * camera.aspect
     );
 
+    const tanV = Math.tan(vFov / 2);
+    const tanH = Math.tan(hFov / 2);
+
+    if (
+      !Number.isFinite(tanV) ||
+      !Number.isFinite(tanH) ||
+      tanV <= 0 ||
+      tanH <= 0
+    ) {
+      return;
+    }
+
+    // Repère de la caméra.
     const forward = direction.clone().negate();
     const up = camera.up.clone();
 
@@ -533,21 +594,35 @@ export function createNavigationSystem({
       .crossVectors(right, forward)
       .normalize();
 
-    const half = lastSceneBox.getSize(new THREE.Vector3())
-      .multiplyScalar(0.5);
+    if (
+      right.lengthSq() < 1e-12 ||
+      trueUp.lengthSq() < 1e-12
+    ) {
+      return;
+    }
 
-    const extent = (axis) =>
-      Math.abs(half.x * axis.x) +
-      Math.abs(half.y * axis.y) +
-      Math.abs(half.z * axis.z);
+    // Distance minimale nécessaire pour que chaque sommet
+    // reste dans le champ de vision.
+    let fitDistance = 0;
 
-    const fitDistance = (
-      Math.max(
-        extent(trueUp) / Math.tan(vFov / 2),
-        extent(right) / Math.tan(hFov / 2)
-      ) + extent(forward)
-    ) * 1.02;
+    for (const point of points) {
+      const relative = point.clone().sub(sceneCenter);
 
+      const depth = relative.dot(forward);
+      const horizontal = Math.abs(relative.dot(right));
+      const vertical = Math.abs(relative.dot(trueUp));
+
+      fitDistance = Math.max(
+        fitDistance,
+        horizontal / tanH - depth,
+        vertical / tanV - depth
+      );
+    }
+
+    // Marge de sécurité.
+    fitDistance = Math.max(fitDistance, 1e-3) * 1.02;
+
+    // Appliquer le cadrage.
     target.copy(sceneCenter);
 
     camera.position.copy(sceneCenter)
@@ -556,6 +631,7 @@ export function createNavigationSystem({
     syncCamera();
     requestGifCapture();
   }
+
 
   function setView(kind) {
     if (!getCanNavigate()) return;

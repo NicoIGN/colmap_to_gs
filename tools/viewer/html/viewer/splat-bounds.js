@@ -1,3 +1,4 @@
+
 import * as pc from "playcanvas";
 import * as THREE from "three";
 
@@ -32,28 +33,9 @@ function addSegment(out, a, b) {
   );
 }
 
-function makeBoxSegments(
-  center,
-  axisX,
-  axisY,
-  axisZ,
-  halfX,
-  halfY,
-  halfZ
-) {
-  const corners = [];
-
-  for (const x of [-1, 1]) {
-    for (const y of [-1, 1]) {
-      for (const z of [-1, 1]) {
-        corners.push(
-          center.clone()
-            .addScaledVector(axisX, x * halfX)
-            .addScaledVector(axisY, y * halfY)
-            .addScaledVector(axisZ, z * halfZ)
-        );
-      }
-    }
+function makeBoxSegments(points) {
+  if (!Array.isArray(points) || points.length !== 8) {
+    return [];
   }
 
   const positions = [];
@@ -66,7 +48,7 @@ function makeBoxSegments(
         Number((i & 4) !== (j & 4));
 
       if (differences === 1) {
-        addSegment(positions, corners[i], corners[j]);
+        addSegment(positions, points[i], points[j]);
       }
     }
   }
@@ -181,93 +163,71 @@ export function createSplatBounds(app) {
     entity.enabled = visible;
   }
 
-  function update({
-    mode,
-    percent,
-    center,
-    box,
-    axis,
-    u,
-    v,
-    halfSize,
-    longitudinalMin,
-    longitudinalMax,
-    boxAxisX,
-    boxAxisY,
-    boxAxisZ,
-  }) {
-    if (!center || !box || box.isEmpty()) {
+  /**
+   * Affiche une ROI paramétrique déjà reconstruite en coordonnées monde.
+   *
+   * Aucun calcul de réduction, de rotation ou de translation n'est effectué
+   * dans ce module.
+   *
+   * roi = {
+   *   type: "sphere" | "box" | "box2d",
+   *   geometry: {
+   *     center: THREE.Vector3,
+   *     radius: number,
+   *     axes: THREE.Vector3[],
+   *     halfSizes: THREE.Vector3,
+   *     points: THREE.Vector3[]
+   *   }
+   * }
+   */
+  function update(roi) {
+    if (!roi || !roi.geometry) {
       updateMesh([]);
       return;
     }
 
-    const scale = percent / 100;
-    let positions;
+    const { type, geometry } = roi;
 
-    if (mode === "sphere") {
-      const size = box.getSize(new THREE.Vector3());
-      const radius = size.length() * 0.5 * scale;
+    let positions = [];
 
-      positions = makeSphereSegments(center, radius);
+    if (type === "sphere") {
+      const { center, radius } = geometry;
 
-    } else if (mode === "box2d") {
       if (
-        !axis || !u || !v || !halfSize ||
-        !Number.isFinite(longitudinalMin) ||
-        !Number.isFinite(longitudinalMax)
+        !center ||
+        !Number.isFinite(radius) ||
+        radius <= 0
       ) {
         updateMesh([]);
         return;
       }
 
-      // Repère 2D déjà tourné par app.js.
-      const axisZ = axis.clone().normalize();
-      const axisX = u.clone().normalize();
-      const axisY = v.clone().normalize();
+      positions = makeSphereSegments(center, radius);
 
-      const halfX = halfSize.x * scale;
-      const halfY = halfSize.y * scale;
-
-      const longitudinalCenter =
-        (longitudinalMin + longitudinalMax) * 0.5;
-
-      const longitudinalHalfSize = Math.max(
-        (longitudinalMax - longitudinalMin) * 0.5,
-        1e-3
-      );
-
-      const prismCenter = center.clone()
-        .addScaledVector(axisZ, longitudinalCenter);
-
-      positions = makeBoxSegments(
-        prismCenter,
-        axisX,
-        axisY,
-        axisZ,
-        halfX,
-        halfY,
-        longitudinalHalfSize
-      );
-
-    } else {
-      const size = box.getSize(new THREE.Vector3());
-      const half = size.multiplyScalar(0.5 * scale);
-
-      // Repère 3D tourné transmis par app.js.
-      if (!boxAxisX || !boxAxisY || !boxAxisZ) {
+    } else if (
+      type === "box" ||
+      type === "box2d"
+    ) {
+      if (
+        !Array.isArray(geometry.points) ||
+        geometry.points.length !== 8 ||
+        geometry.points.some(
+          point =>
+            !point ||
+            !Number.isFinite(point.x) ||
+            !Number.isFinite(point.y) ||
+            !Number.isFinite(point.z)
+        )
+      ) {
         updateMesh([]);
         return;
       }
 
-      positions = makeBoxSegments(
-        center,
-        boxAxisX.clone().normalize(),
-        boxAxisY.clone().normalize(),
-        boxAxisZ.clone().normalize(),
-        half.x,
-        half.y,
-        half.z
-      );
+      positions = makeBoxSegments(geometry.points);
+
+    } else {
+      updateMesh([]);
+      return;
     }
 
     updateMesh(positions);
@@ -294,5 +254,9 @@ export function createSplatBounds(app) {
     material.destroy();
   }
 
-  return { update, setVisible, dispose };
+  return {
+    update,
+    setVisible,
+    dispose,
+  };
 }

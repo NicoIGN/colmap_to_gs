@@ -447,6 +447,20 @@ function refreshSplatFilterOffset() {
 function syncCamera() {
   camera.lookAt(target);
   camera.updateMatrixWorld(true);
+  
+  if (
+    splatRadiusPercent < 100 &&
+    splatRoi.reference &&
+    splatRoi.type !== SPLAT_ROI_TYPES.SPHERE
+  ) {
+    const axes =
+      splatRoi.type === SPLAT_ROI_TYPES.BOX_3D
+        ? splatRoi.reference.axes
+        : [splatRoi.reference.u, splatRoi.reference.v];
+
+    splatRoi.shrinkAxis = getSplatRadiusAxisIndex(axes);
+  }
+  
   updateClipping();
   refreshSplatFilterOffset();
   const cameraWorld = camera.matrixWorld.elements;
@@ -578,11 +592,14 @@ function applySplatRenderMode(layer) {
 
 // Opacité globale appliquée à l'écriture des splats dans le work buffer
 // (uniform modifiable sans recompilation).
+
 // Opacité globale et filtrage spatial des splats dans le work buffer.
 const SPLAT_OPACITY_MODIFIER = {
+
   glsl: `
 
 uniform float uSplatOpacity;
+
 uniform float uSplatFilterMode;
 
 uniform vec4 uSplatWorldX;
@@ -612,10 +629,11 @@ void modifySplatRotationScale(
 ) {}
 
 void modifySplatColor(vec3 center, inout vec4 color) {
+
   color.a *= uSplatOpacity;
 
-  // À 100 %, désactivation complète du filtrage spatial.
-  if (uSplatFilterRadius < 0.0) return;
+  // Désactivation uniquement du filtrage sphérique à 100 %.
+  if (uSplatFilterMode < 0.5 && uSplatFilterRadius < 0.0) return;
 
   vec4 localCenter = vec4(center, 1.0);
 
@@ -628,12 +646,14 @@ void modifySplatColor(vec3 center, inout vec4 color) {
   bool outside;
 
   if (uSplatFilterMode < 0.5) {
+
     // Mode sphérique.
     outside =
       distance(worldCenter, uSplatFilterCenter) >
       uSplatFilterRadius;
 
   } else if (uSplatFilterMode < 1.5) {
+
     // Mode pavé rectangulaire 3D orienté.
     vec3 delta = worldCenter - uSplatFilterCenter;
 
@@ -647,6 +667,7 @@ void modifySplatColor(vec3 center, inout vec4 color) {
       z > uSplatBoxHalfSize.z;
 
   } else {
+
     // Mode pavé rectangulaire 2D orienté.
     // Les axes U et V sont tournés avec le pavé.
     vec3 delta = worldCenter - uSplatFilterCenter;
@@ -669,6 +690,7 @@ void modifySplatColor(vec3 center, inout vec4 color) {
   wgsl: `
 
 uniform uSplatOpacity: f32;
+
 uniform uSplatFilterMode: f32;
 
 uniform uSplatWorldX: vec4f;
@@ -698,10 +720,14 @@ fn modifySplatRotationScale(
 ) {}
 
 fn modifySplatColor(center: vec3f, color: ptr<function, vec4f>) {
+
   (*color).a = (*color).a * uniform.uSplatOpacity;
 
-  // À 100 %, désactivation complète du filtrage spatial.
-  if (uniform.uSplatFilterRadius < 0.0) {
+  // Désactivation uniquement du filtrage sphérique à 100 %.
+  if (
+    uniform.uSplatFilterMode < 0.5 &&
+    uniform.uSplatFilterRadius < 0.0
+  ) {
     return;
   }
 
@@ -716,6 +742,7 @@ fn modifySplatColor(center: vec3f, color: ptr<function, vec4f>) {
   var outside = false;
 
   if (uniform.uSplatFilterMode < 0.5) {
+
     // Mode sphérique.
     outside = distance(
       worldCenter,
@@ -723,6 +750,7 @@ fn modifySplatColor(center: vec3f, color: ptr<function, vec4f>) {
     ) > uniform.uSplatFilterRadius;
 
   } else if (uniform.uSplatFilterMode < 1.5) {
+
     // Mode pavé rectangulaire 3D orienté.
     let delta = worldCenter - uniform.uSplatFilterCenter;
 
@@ -736,6 +764,7 @@ fn modifySplatColor(center: vec3f, color: ptr<function, vec4f>) {
       z > uniform.uSplatBoxHalfSize.z;
 
   } else {
+
     // Mode pavé rectangulaire 2D orienté.
     // Les axes U et V sont tournés avec le pavé.
     let delta = worldCenter - uniform.uSplatFilterCenter;
@@ -754,7 +783,9 @@ fn modifySplatColor(center: vec3f, color: ptr<function, vec4f>) {
 }
 
 `,
+
 };
+
 
 let splatOpacity = 1;
 let splatRadiusPercent = 100;
@@ -780,6 +811,159 @@ let splatFilterBaseV = new THREE.Vector3(0, 0, 1);
 let splatFilterBoxX = new THREE.Vector3(1, 0, 0);
 let splatFilterBoxY = new THREE.Vector3(0, 1, 0);
 let splatFilterBoxZ = new THREE.Vector3(0, 0, 1);
+
+// ROI paramétrique : géométrie de référence et géométrie effective.
+const SPLAT_ROI_TYPES = Object.freeze({
+  SPHERE: "sphere",
+  BOX_3D: "box",
+  BOX_2D: "box2d",
+});
+
+let splatRoi = {
+  type: SPLAT_ROI_TYPES.BOX_3D,
+  references: {
+    box: null,
+    box2d: null,
+    sphere: null,
+  },
+  reference: null,
+  geometry: null,
+  shrinkAxis: -1,
+};
+
+function cloneSplatRoiVector(vector) {
+  return vector.clone();
+}
+
+function cloneSplatRoiReference(reference) {
+  if (!reference) return null;
+
+  return {
+    ...reference,
+    center: reference.center?.clone(),
+    axisX: reference.axisX?.clone(),
+    axisY: reference.axisY?.clone(),
+    axisZ: reference.axisZ?.clone(),
+    axis: reference.axis?.clone(),
+    u: reference.u?.clone(),
+    v: reference.v?.clone(),
+    halfSize: reference.halfSize?.clone(),
+  };
+}
+
+function getSplatRoiBoxPoints(center, axes, halfSizes) {
+  const points = [];
+
+  for (const x of [-1, 1]) {
+    for (const y of [-1, 1]) {
+      for (const z of [-1, 1]) {
+        points.push(
+          center.clone()
+            .addScaledVector(axes[0], x * halfSizes[0])
+            .addScaledVector(axes[1], y * halfSizes[1])
+            .addScaledVector(axes[2], z * halfSizes[2])
+        );
+      }
+    }
+  }
+
+  return points;
+}
+
+function rebuildSplatRoi() {
+  const reference = splatRoi.reference;
+
+  if (!reference) {
+    splatRoi.geometry = null;
+    return;
+  }
+
+  const percent = THREE.MathUtils.clamp(
+    splatRadiusPercent / 100,
+    0,
+    1
+  );
+
+  if (splatRoi.type === SPLAT_ROI_TYPES.SPHERE) {
+    splatRoi.geometry = {
+      center: reference.center.clone(),
+      radius: reference.radius * percent,
+    };
+    return;
+  }
+
+  if (splatRoi.type === SPLAT_ROI_TYPES.BOX_3D) {
+    const halfSizes = reference.halfSizes.slice();
+
+    if (splatRoi.shrinkAxis >= 0) {
+      halfSizes[splatRoi.shrinkAxis] *= percent;
+    }
+
+    splatRoi.geometry = {
+      center: reference.center.clone(),
+      axes: reference.axes.map((axis) => axis.clone()),
+      halfSizes,
+      points: getSplatRoiBoxPoints(
+        reference.center,
+        reference.axes,
+        halfSizes
+      ),
+    };
+    return;
+  }
+
+  if (splatRoi.type === SPLAT_ROI_TYPES.BOX_2D) {
+    const halfSizes = reference.halfSizes.slice();
+
+    if (splatRoi.shrinkAxis >= 0) {
+      halfSizes[splatRoi.shrinkAxis] *= percent;
+    }
+
+    const center = reference.center.clone()
+      .addScaledVector(
+        reference.axis,
+        (reference.longitudinalMin + reference.longitudinalMax) * 0.5
+      );
+
+    const axes = [
+      reference.u,
+      reference.v,
+      reference.axis,
+    ];
+
+    const effectiveHalfSizes = [
+      halfSizes[0],
+      halfSizes[1],
+      Math.max(
+        (reference.longitudinalMax - reference.longitudinalMin) * 0.5,
+        1e-3
+      ),
+    ];
+
+    splatRoi.geometry = {
+      center,
+      axes: axes.map((axis) => axis.clone()),
+      halfSizes: effectiveHalfSizes,
+      points: getSplatRoiBoxPoints(
+        center,
+        axes,
+        effectiveHalfSizes
+      ),
+    };
+  }
+}
+
+
+function selectSplatRoiMode() {
+  splatRoi.type = splatFilterMode;
+
+  splatRoi.reference =
+    splatRoi.references[splatFilterMode] ?? null;
+
+  splatRoi.shrinkAxis = -1;
+
+  rebuildSplatRoi();
+}
 
 function updateSplatRotationAxes() {
   const rotationAxis = (
@@ -826,6 +1010,32 @@ function updateSplatRotationAxes() {
     .normalize();
 }
 
+
+function getSplatRadiusAxisIndex(axes) {
+  camera.updateMatrixWorld(true);
+
+  const cameraRight = new THREE.Vector3()
+    .setFromMatrixColumn(camera.matrixWorld, 0)
+    .normalize();
+
+  let bestIndex = -1;
+  let bestDot = -1;
+
+  for (let i = 0; i < axes.length; i++) {
+    const dot = Math.abs(
+      cameraRight.dot(axes[i].clone().normalize())
+    );
+
+    if (dot > bestDot) {
+      bestDot = dot;
+      bestIndex = i;
+    }
+  }
+
+  return bestIndex;
+}
+
+
 function getSplatFilterOffsetCenter() {
   return splatFilterCenter.clone();
 }
@@ -847,7 +1057,32 @@ function setSplatRotation(value) {
   );
 
   updateSplatRotationControl();
+
+  // Calcul des axes effectifs depuis les repères initiaux.
+  // Pas de rotation cumulative.
   updateSplatRotationAxes();
+
+  // Reporter la rotation dans la référence active.
+  if (
+    splatRoi.type === SPLAT_ROI_TYPES.BOX_3D &&
+    splatRoi.reference
+  ) {
+    splatRoi.reference.axes = [
+      splatFilterBoxX.clone(),
+      splatFilterBoxY.clone(),
+      splatFilterBoxZ.clone(),
+    ];
+  } else if (
+    splatRoi.type === SPLAT_ROI_TYPES.BOX_2D &&
+    splatRoi.reference
+  ) {
+    splatRoi.reference.axis = splatFilterAxis.clone();
+    splatRoi.reference.u = splatFilterU.clone();
+    splatRoi.reference.v = splatFilterV.clone();
+  }
+
+  // Reconstruire la géométrie effective depuis la référence.
+  rebuildSplatRoi();
 
   for (const layer of splatLayers) {
     applySplatOpacity(layer);
@@ -855,7 +1090,6 @@ function setSplatRotation(value) {
 
   updateSplatBounds();
 }
-
 
 function updateSplatTranslationControl() {
   const enabled = $("showSplatShrinkBox").checked;
@@ -873,10 +1107,8 @@ function setSplatTranslation(value) {
     0.5
   );
 
-  // Variation depuis la dernière valeur du curseur.
   const delta = nextTranslation - splatFilterTranslation;
-
-  if (delta === 0) return;
+  if (delta === 0 || !splatRoi.reference) return;
 
   updateSplatRotationAxes();
   camera.updateMatrixWorld(true);
@@ -886,46 +1118,45 @@ function setSplatTranslation(value) {
     .setFromMatrixColumn(camera.matrixWorld, 0)
     .normalize();
 
-  const percent = splatRadiusPercent / 100;
-  const size = splatBox.getSize(new THREE.Vector3());
-
+  const reference = splatRoi.reference;
   let halfExtent;
 
-  if (splatFilterMode === "sphere") {
-    halfExtent = size.length() * 0.5 * percent;
-
-  } else if (splatFilterMode === "box2d") {
-    const halfX = splatFilterHalfSize.x * percent;
-    const halfY = splatFilterHalfSize.y * percent;
-
-    const halfZ = Math.max(
-      (splatFilterAxisMax - splatFilterAxisMin) * 0.5,
+  if (splatRoi.type === SPLAT_ROI_TYPES.SPHERE) {
+    halfExtent = reference.radius;
+  } else if (splatRoi.type === SPLAT_ROI_TYPES.BOX_2D) {
+    const halfU = reference.halfSizes[0];
+    const halfV = reference.halfSizes[1];
+    const halfAxis = Math.max(
+      (reference.longitudinalMax - reference.longitudinalMin) * 0.5,
       1e-3
     );
 
     halfExtent =
-      Math.abs(cameraRight.dot(splatFilterU)) * halfX +
-      Math.abs(cameraRight.dot(splatFilterV)) * halfY +
-      Math.abs(cameraRight.dot(splatFilterAxis)) * halfZ;
-
+      Math.abs(cameraRight.dot(reference.u)) * halfU +
+      Math.abs(cameraRight.dot(reference.v)) * halfV +
+      Math.abs(cameraRight.dot(reference.axis)) * halfAxis;
   } else {
-    const halfSize = size.multiplyScalar(0.5 * percent);
-
     halfExtent =
-      Math.abs(cameraRight.dot(splatFilterBoxX)) * halfSize.x +
-      Math.abs(cameraRight.dot(splatFilterBoxY)) * halfSize.y +
-      Math.abs(cameraRight.dot(splatFilterBoxZ)) * halfSize.z;
+      Math.abs(cameraRight.dot(reference.axes[0])) * reference.halfSizes[0] +
+      Math.abs(cameraRight.dot(reference.axes[1])) * reference.halfSizes[1] +
+      Math.abs(cameraRight.dot(reference.axes[2])) * reference.halfSizes[2];
   }
 
-  // Appliquer uniquement le déplacement supplémentaire.
+  // Appliquer le déplacement supplémentaire au centre de référence.
   const distance = delta * 2 * halfExtent;
+  const displacement = cameraRight.multiplyScalar(distance);
 
-  splatFilterCenter.addScaledVector(cameraRight, distance);
+  reference.center.add(displacement);
+
+  // Synchroniser le centre utilisé par les calculs de distribution.
+  splatFilterCenter.copy(reference.center);
 
   // Mémoriser la nouvelle valeur du curseur.
   splatFilterTranslation = nextTranslation;
-
   updateSplatTranslationControl();
+
+  // Reconstruire depuis la référence, sans accumulation.
+  rebuildSplatRoi();
 
   for (const layer of splatLayers) {
     applySplatOpacity(layer);
@@ -943,105 +1174,27 @@ function getSplatFilterBounds() {
     return sceneBox;
   }
 
-  updateSplatRotationAxes();
+  const geometry = splatRoi.geometry;
 
-  const percent = splatRadiusPercent / 100;
-  const center = getSplatFilterOffsetCenter();
+  if (!geometry) {
+    return sceneBox;
+  }
 
-  const bounds = new THREE.Box3().makeEmpty();
-
-  // Mode sphère : boîte englobante de la sphère.
-  if (splatFilterMode === "sphere") {
-    const size = splatBox.getSize(new THREE.Vector3());
-    const radius = size.length() * 0.5 * percent;
-
+  if (splatRoi.type === SPLAT_ROI_TYPES.SPHERE) {
+    const radius = geometry.radius;
     const extent = new THREE.Vector3(radius, radius, radius);
 
-    bounds.set(
-      center.clone().sub(extent),
-      center.clone().add(extent)
+    return new THREE.Box3(
+      geometry.center.clone().sub(extent),
+      geometry.center.clone().add(extent)
     );
-
-    return bounds;
   }
 
-  let axisX;
-  let axisY;
-  let axisZ;
-  let halfX;
-  let halfY;
-  let halfZ;
-  let boxCenter = center.clone();
-
-  if (splatFilterMode === "box2d") {
-    axisX = splatFilterU.clone().normalize();
-    axisY = splatFilterV.clone().normalize();
-    axisZ = splatFilterAxis.clone().normalize();
-
-    halfX = splatFilterHalfSize.x * percent;
-    halfY = splatFilterHalfSize.y * percent;
-
-    const longitudinalCenter =
-      (splatFilterAxisMin + splatFilterAxisMax) * 0.5;
-
-    halfZ = Math.max(
-      (splatFilterAxisMax - splatFilterAxisMin) * 0.5,
-      1e-3
-    );
-
-    boxCenter.addScaledVector(axisZ, longitudinalCenter);
-
-  } else {
-    const size = splatBox.getSize(new THREE.Vector3());
-    const halfSize = size.multiplyScalar(0.5 * percent);
-
-    axisX = splatFilterBoxX.clone().normalize();
-    axisY = splatFilterBoxY.clone().normalize();
-    axisZ = splatFilterBoxZ.clone().normalize();
-
-    halfX = halfSize.x;
-    halfY = halfSize.y;
-    halfZ = halfSize.z;
-  }
-
-  // Calcul des 8 sommets de la boîte orientée.
-  for (const x of [-1, 1]) {
-    for (const y of [-1, 1]) {
-      for (const z of [-1, 1]) {
-        const point = boxCenter.clone()
-          .addScaledVector(axisX, x * halfX)
-          .addScaledVector(axisY, y * halfY)
-          .addScaledVector(axisZ, z * halfZ);
-
-        bounds.expandByPoint(point);
-      }
-    }
-  }
-
-  return bounds;
+  return geometry.points;
 }
 
 function updateSplatBounds() {
-  updateSplatRotationAxes();
-
-  splatBounds?.update({
-    mode: splatFilterMode,
-    percent: splatRadiusPercent,
-    center: getSplatFilterOffsetCenter(),
-    box: splatBox,
-
-    axis: splatFilterAxis,
-    u: splatFilterU,
-    v: splatFilterV,
-
-    boxAxisX: splatFilterBoxX,
-    boxAxisY: splatFilterBoxY,
-    boxAxisZ: splatFilterBoxZ,
-
-    halfSize: splatFilterHalfSize,
-    longitudinalMin: splatFilterAxisMin,
-    longitudinalMax: splatFilterAxisMax,
-  });
+  splatBounds?.update(splatRoi);
 }
 
 
@@ -1050,22 +1203,37 @@ function updateSplatRadiusValue() {
 }
 
 function setSplatRadius(value) {
-  splatRadiusPercent = value;
-  updateSplatRadiusValue();
+  const previousPercent = splatRadiusPercent;
 
-  for (const layer of splatLayers) {
-    applySplatOpacity(layer);
+  splatRadiusPercent = value;
+
+  // Première réduction : mémorisation de l'axe choisi.
+  if (
+    splatRoi.type !== SPLAT_ROI_TYPES.SPHERE &&
+    previousPercent >= 100 &&
+    splatRadiusPercent < 100
+  ) {
+    if (splatRoi.type === SPLAT_ROI_TYPES.BOX_3D) {
+      splatRoi.shrinkAxis = getSplatRadiusAxisIndex(
+        splatRoi.reference.axes
+      );
+    } else if (splatRoi.type === SPLAT_ROI_TYPES.BOX_2D) {
+      splatRoi.shrinkAxis = getSplatRadiusAxisIndex([
+        splatRoi.reference.u,
+        splatRoi.reference.v,
+      ]);
+    }
   }
 
-  updateSplatBounds();
-}
+  // Retour à la géométrie complète.
+  if (splatRadiusPercent >= 100) {
+    splatRoi.shrinkAxis = -1;
+  }
 
-function setSplatFilterMode(value) {
-  splatFilterMode = ["sphere", "box", "box2d"].includes(value)
-    ? value
-    : "box";
+  // Reconstruction depuis la référence, sans accumulation.
+  rebuildSplatRoi();
 
-  updateSplatRotationControl();
+  updateSplatRadiusValue();
 
   for (const layer of splatLayers) {
     applySplatOpacity(layer);
@@ -1080,30 +1248,30 @@ function applySplatOpacity(layer) {
 
   if (!gsplat || splatBox.isEmpty()) return;
 
-  updateSplatRotationAxes();
+  const geometry = splatRoi.geometry;
 
-  const percent = splatRadiusPercent / 100;
-  const center = getSplatFilterOffsetCenter();
+  if (!geometry) return;
 
-  const size = splatBox.getSize(new THREE.Vector3());
-  const boxHalfSize = size.clone().multiplyScalar(0.5 * percent);
+  const mode =
+    splatRoi.type === SPLAT_ROI_TYPES.SPHERE ? 0
+    : splatRoi.type === SPLAT_ROI_TYPES.BOX_3D ? 1
+    : 2;
 
-  // Rayon négatif : désactivation du filtre à 100 %.
-  const radius = splatRadiusPercent >= 100
-    ? -1
-    : size.length() * 0.5 * percent;
+  // Repère géométrique effectif.
+  const axes = geometry.axes ?? [
+    splatFilterBoxX,
+    splatFilterBoxY,
+    splatFilterBoxZ,
+  ];
+
+  const halfSizes = geometry.halfSizes ?? [0, 0, 0];
 
   // Transformation des coordonnées locales du calque vers le monde.
   const m = layer.entity.getWorldTransform().data;
 
   gsplat.setParameter("uSplatOpacity", splatOpacity);
 
-  gsplat.setParameter(
-    "uSplatFilterMode",
-    splatFilterMode === "sphere" ? 0
-      : splatFilterMode === "box" ? 1
-      : 2
-  );
+  gsplat.setParameter("uSplatFilterMode", mode);
 
   gsplat.setParameter("uSplatWorldX", [
     m[0], m[4], m[8], m[12],
@@ -1117,62 +1285,68 @@ function applySplatOpacity(layer) {
     m[2], m[6], m[10], m[14],
   ]);
 
+  // Centre effectif.
   gsplat.setParameter("uSplatFilterCenter", [
-    center.x,
-    center.y,
-    center.z,
+    geometry.center.x,
+    geometry.center.y,
+    geometry.center.z,
   ]);
+
+  // Rayon : -1 désactive le filtrage sphérique à 100 %.
+  const radius = mode === 0
+    ? (splatRadiusPercent >= 100 ? -1 : geometry.radius)
+    : -1;
 
   gsplat.setParameter("uSplatFilterRadius", radius);
 
-  // Repère orienté du pavé 3D.
+  // Axes du pavé 3D.
   gsplat.setParameter("uSplatBoxX", [
-    splatFilterBoxX.x,
-    splatFilterBoxX.y,
-    splatFilterBoxX.z,
+    axes[0].x,
+    axes[0].y,
+    axes[0].z,
   ]);
 
   gsplat.setParameter("uSplatBoxY", [
-    splatFilterBoxY.x,
-    splatFilterBoxY.y,
-    splatFilterBoxY.z,
+    axes[1].x,
+    axes[1].y,
+    axes[1].z,
   ]);
 
   gsplat.setParameter("uSplatBoxZ", [
-    splatFilterBoxZ.x,
-    splatFilterBoxZ.y,
-    splatFilterBoxZ.z,
+    axes[2].x,
+    axes[2].y,
+    axes[2].z,
   ]);
 
   gsplat.setParameter("uSplatBoxHalfSize", [
-    boxHalfSize.x,
-    boxHalfSize.y,
-    boxHalfSize.z,
+    halfSizes[0] ?? 0,
+    halfSizes[1] ?? 0,
+    halfSizes[2] ?? 0,
   ]);
 
-  // Repère orienté et dimensions du pavé 2D.
-  const filterHalfSize = splatFilterHalfSize
-    .clone()
-    .multiplyScalar(percent);
+  // Axes U/V et dimensions du pavé 2D.
+  const axisU = mode === 2 ? axes[0] : splatFilterU;
+  const axisV = mode === 2 ? axes[1] : splatFilterV;
 
   gsplat.setParameter("uSplatFilterU", [
-    splatFilterU.x,
-    splatFilterU.y,
-    splatFilterU.z,
+    axisU.x,
+    axisU.y,
+    axisU.z,
   ]);
 
   gsplat.setParameter("uSplatFilterV", [
-    splatFilterV.x,
-    splatFilterV.y,
-    splatFilterV.z,
+    axisV.x,
+    axisV.y,
+    axisV.z,
   ]);
 
   gsplat.setParameter("uSplatFilterHalfSize", [
-    filterHalfSize.x,
-    filterHalfSize.y,
+    halfSizes[0] ?? 0,
+    halfSizes[1] ?? 0,
   ]);
 
   gsplat.setWorkBufferModifier(SPLAT_OPACITY_MODIFIER);
+
   gsplat.workBufferUpdate = WORKBUFFER_UPDATE_ONCE;
 }
 
@@ -1445,10 +1619,12 @@ function estimateSplatDistribution(coordinates, box) {
   const count = coordinates[0].length;
 
   box.makeEmpty();
+
   if (!count) return box;
 
   // Première estimation de l'emprise pour écarter les points extrêmes.
   const coarseCoordinates = coordinates.map((values) => [...values]);
+
   const coarseBox = percentileBox(
     coarseCoordinates,
     new THREE.Box3()
@@ -1529,6 +1705,7 @@ function estimateSplatDistribution(coordinates, box) {
     ];
 
     const length = Math.hypot(...next);
+
     if (length < 1e-12) break;
 
     axis = next.map((value) => value / length);
@@ -1571,7 +1748,7 @@ function estimateSplatDistribution(coordinates, box) {
   splatFilterCenter.copy(center);
   splatFilterTranslation = 0;
   updateSplatTranslationControl();
-  
+
   // Demi-dimensions robustes, calculées dans les axes du monde.
   const deviations = [[], [], []];
 
@@ -1602,7 +1779,7 @@ function estimateSplatDistribution(coordinates, box) {
       values[Math.min(
         values.length - 1,
         Math.floor(values.length * 0.99)
-      )] *1.1,
+      )] * 1.1,
       1e-3
     );
   });
@@ -1620,6 +1797,27 @@ function estimateSplatDistribution(coordinates, box) {
     )
   );
 
+  // Initialisation de la référence du pavé 3D.
+  splatRoi.references.box = {
+    center: center.clone(),
+    axes: [
+      new THREE.Vector3(1, 0, 0),
+      new THREE.Vector3(0, 1, 0),
+      new THREE.Vector3(0, 0, 1),
+    ],
+    halfSizes: halfSize.slice(),
+  };
+
+  // Initialisation de la référence de la sphère.
+  splatRoi.references.sphere = {
+    center: center.clone(),
+    radius: Math.hypot(
+      halfSize[0],
+      halfSize[1],
+      halfSize[2]
+    ),
+  };
+
   return box;
 }
 
@@ -1630,7 +1828,9 @@ function estimateSplatDistribution(coordinates, box) {
 // Y = droite du repère courant.
 
 function updateSplat2DDistribution(coordinates) {
+
   const count = coordinates[0].length;
+
   if (!count) return;
 
   // Repère identique à celui de navigation.js :
@@ -1664,6 +1864,7 @@ function updateSplat2DDistribution(coordinates) {
 
   // Écarter les points extrêmes dans les axes du monde.
   const coarseCoordinates = coordinates.map((values) => [...values]);
+
   const coarseBox = percentileBox(
     coarseCoordinates,
     new THREE.Box3()
@@ -1674,6 +1875,7 @@ function updateSplat2DDistribution(coordinates) {
   const projectionsZ = [];
 
   for (let i = 0; i < count; i++) {
+
     const point = new THREE.Vector3(
       coordinates[0][i],
       coordinates[1][i],
@@ -1696,6 +1898,7 @@ function updateSplat2DDistribution(coordinates) {
   if (!projectionsU.length) return;
 
   const percentile = (values, fraction) => {
+
     values.sort((a, b) => a - b);
 
     return values[
@@ -1716,6 +1919,21 @@ function updateSplat2DDistribution(coordinates) {
   // Elle sert uniquement à dessiner le volume de la bbox2D.
   splatFilterAxisMin = percentile(projectionsZ, 0.01);
   splatFilterAxisMax = percentile(projectionsZ, 0.99);
+
+  // Mise à jour de la référence du pavé 2D.
+  // Ne modifie pas le mode actif.
+  splatRoi.references.box2d = {
+    center: splatFilterCenter.clone(),
+    axis: zAxis.clone(),
+    u: xAxis.clone(),
+    v: yAxis.clone(),
+    halfSizes: [
+      splatFilterHalfSize.x,
+      splatFilterHalfSize.y,
+    ],
+    longitudinalMin: splatFilterAxisMin,
+    longitudinalMax: splatFilterAxisMax,
+  };
 }
 
 
@@ -3064,6 +3282,43 @@ function alignPrincipalUp() {
   console.groupEnd();
 }
 
+
+function setSplatFilterMode(value) {
+  splatFilterMode = ["sphere", "box", "box2d"].includes(value)
+    ? value
+    : "box";
+
+  selectSplatRoiMode();
+
+  // Si le curseur est déjà sous 100 %, choisir un axe
+  // pour ce nouveau mode.
+  if (
+    splatRadiusPercent < 100 &&
+    splatRoi.reference &&
+    splatRoi.type !== SPLAT_ROI_TYPES.SPHERE
+  ) {
+    if (splatRoi.type === SPLAT_ROI_TYPES.BOX_3D) {
+      splatRoi.shrinkAxis = getSplatRadiusAxisIndex(
+        splatRoi.reference.axes
+      );
+    } else {
+      splatRoi.shrinkAxis = getSplatRadiusAxisIndex([
+        splatRoi.reference.u,
+        splatRoi.reference.v,
+      ]);
+    }
+
+    rebuildSplatRoi();
+  }
+
+  updateSplatRotationControl();
+
+  for (const layer of splatLayers) {
+    applySplatOpacity(layer);
+  }
+
+  updateSplatBounds();
+}
 
 function installUI() {
   $("fit").addEventListener("click", () => {
