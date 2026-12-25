@@ -4021,9 +4021,7 @@ async function initialize() {
     });
 
     app = new pc.Application(canvas, { graphicsDevice });
-    
-    splatBounds = createSplatBounds(app);
-    splatBounds.setVisible($("showSplatShrinkBox").checked);
+
     
     app.setCanvasFillMode(pc.FILLMODE_NONE);
     app.setCanvasResolution(pc.RESOLUTION_AUTO);
@@ -4052,6 +4050,11 @@ async function initialize() {
     });
 
     app.root.addChild(cameraEntity);
+    
+    
+    splatBounds = createSplatBounds(app);
+    splatBounds.setVisible($("showSplatShrinkBox").checked);
+    
     picker = new pc.Picker(app, 1, 1, true);
 
     collision = createCollisionSystem({
