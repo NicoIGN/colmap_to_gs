@@ -31,6 +31,7 @@ import { createEnuFrame, layerPlacement } from "./viewer/georef.js";
 import { createCityJsonLayer } from "./viewer/cityjson-layer.js";
 import { isCityJsonText } from "./viewer/cityjson-geometry.js";
 import { createSplatBounds } from "./viewer/splat-bounds.js";
+import { exportSplat } from "./viewer/export-splat.js";
 
 const $ = (id) => document.getElementById(id);
 const container = $("viewer");
@@ -2101,7 +2102,12 @@ async function loadSceneInternal(source, name, { append = false } = {}) {
     app.root.addChild(entity);
 
     newLayer = {
-      name, count, centers: layerCenters, entity, importer: sceneImporter,
+      name,
+      count,
+      centers: layerCenters,
+      gsplatData: resource.gsplatData,
+      entity,
+      importer: sceneImporter,
       colors: splatColors(resource.gsplatData),
     };
 
@@ -3020,6 +3026,30 @@ async function exportCamera() {
   }
 }
 
+async function exportSplatFile() {
+  if (!splatLayers.length) {
+    setStatus("Aucun splat à exporter.");
+    return;
+  }
+
+  try {
+    const count = await exportSplat({
+      layers: splatLayers,
+      roi: splatRoi.geometry,
+      roiType: splatRoi.type,
+      radiusPercent: splatRadiusPercent,
+      verticalAxis: getSavedVerticalAxis(),
+    });
+
+    setStatus(
+      `Export terminé : ${count.toLocaleString("fr-FR")} splats.`
+    );
+  } catch (error) {
+    console.error("[EXPORT SPLAT]", error);
+    setStatus(`Erreur d'export : ${error.message}`);
+  }
+}
+
 function fitImageDistance(imageWidth, imageHeight, horizontalFov, aspect, margin = 1.1) {
     const fovH = horizontalFov;
     const fovV = 2 * Math.atan(Math.tan(fovH / 2) / aspect);
@@ -3761,6 +3791,7 @@ function installUI() {
 
   $("defineVertical").addEventListener("click", navigation.defineVertical);
   $("exportCam").addEventListener("click", exportCamera);
+  $("exportSplat").addEventListener("click", exportSplatFile);
   $("importCam").addEventListener("click", importCamera);
   $("goToImageView").addEventListener("click", goToImageView);
 
