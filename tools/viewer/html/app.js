@@ -934,6 +934,93 @@ function setSplatTranslation(value) {
   updateSplatBounds();
 }
 
+function getSplatFilterBounds() {
+  if (
+    splatBox.isEmpty() ||
+    !$("showSplatShrinkBox").checked ||
+    splatRadiusPercent >= 100
+  ) {
+    return sceneBox;
+  }
+
+  updateSplatRotationAxes();
+
+  const percent = splatRadiusPercent / 100;
+  const center = getSplatFilterOffsetCenter();
+
+  const bounds = new THREE.Box3().makeEmpty();
+
+  // Mode sphère : boîte englobante de la sphère.
+  if (splatFilterMode === "sphere") {
+    const size = splatBox.getSize(new THREE.Vector3());
+    const radius = size.length() * 0.5 * percent;
+
+    const extent = new THREE.Vector3(radius, radius, radius);
+
+    bounds.set(
+      center.clone().sub(extent),
+      center.clone().add(extent)
+    );
+
+    return bounds;
+  }
+
+  let axisX;
+  let axisY;
+  let axisZ;
+  let halfX;
+  let halfY;
+  let halfZ;
+  let boxCenter = center.clone();
+
+  if (splatFilterMode === "box2d") {
+    axisX = splatFilterU.clone().normalize();
+    axisY = splatFilterV.clone().normalize();
+    axisZ = splatFilterAxis.clone().normalize();
+
+    halfX = splatFilterHalfSize.x * percent;
+    halfY = splatFilterHalfSize.y * percent;
+
+    const longitudinalCenter =
+      (splatFilterAxisMin + splatFilterAxisMax) * 0.5;
+
+    halfZ = Math.max(
+      (splatFilterAxisMax - splatFilterAxisMin) * 0.5,
+      1e-3
+    );
+
+    boxCenter.addScaledVector(axisZ, longitudinalCenter);
+
+  } else {
+    const size = splatBox.getSize(new THREE.Vector3());
+    const halfSize = size.multiplyScalar(0.5 * percent);
+
+    axisX = splatFilterBoxX.clone().normalize();
+    axisY = splatFilterBoxY.clone().normalize();
+    axisZ = splatFilterBoxZ.clone().normalize();
+
+    halfX = halfSize.x;
+    halfY = halfSize.y;
+    halfZ = halfSize.z;
+  }
+
+  // Calcul des 8 sommets de la boîte orientée.
+  for (const x of [-1, 1]) {
+    for (const y of [-1, 1]) {
+      for (const z of [-1, 1]) {
+        const point = boxCenter.clone()
+          .addScaledVector(axisX, x * halfX)
+          .addScaledVector(axisY, y * halfY)
+          .addScaledVector(axisZ, z * halfZ);
+
+        bounds.expandByPoint(point);
+      }
+    }
+  }
+
+  return bounds;
+}
+
 function updateSplatBounds() {
   updateSplatRotationAxes();
 
@@ -2981,8 +3068,9 @@ function alignPrincipalUp() {
 function installUI() {
   $("fit").addEventListener("click", () => {
     if (!canNavigate()) return;
+
     navigation.clearNavigation();
-    navigation.fitToView(sceneBox);
+    navigation.fitToView(getSplatFilterBounds());
   });
 
   $("defineVertical").addEventListener("click", navigation.defineVertical);

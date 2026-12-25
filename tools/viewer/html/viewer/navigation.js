@@ -546,7 +546,7 @@ export function createNavigationSystem({
         extent(trueUp) / Math.tan(vFov / 2),
         extent(right) / Math.tan(hFov / 2)
       ) + extent(forward)
-    ) * 1.08;
+    ) * 1.02;
 
     target.copy(sceneCenter);
 
