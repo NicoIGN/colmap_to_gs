@@ -182,6 +182,7 @@ export function createNavigationSystem({
     }
   }
 
+  
   function defineVertical() {
     if (!getCanDefineVertical()) {
       setStatus(
@@ -193,74 +194,42 @@ export function createNavigationSystem({
 
     clearNavigation();
 
-    // Enregistrer le haut de l'écran dans le repère monde.
     camera.updateMatrixWorld(true);
 
+    // Verticale actuelle de la caméra, exprimée dans le repère monde.
+    const worldQuaternion = camera.getWorldQuaternion(
+      new THREE.Quaternion()
+    );
+
     const up = new THREE.Vector3(0, 1, 0)
-      .applyQuaternion(
-        camera.getWorldQuaternion(new THREE.Quaternion())
-      )
+      .applyQuaternion(worldQuaternion)
       .normalize();
 
-    // Sauvegarder la référence indépendamment de la caméra.
+    // Enregistrer la verticale de référence.
     setSavedVerticalAxis(up);
     setPrincipalAxis(up);
 
-    // Initialiser la contrainte verticale utilisée par l'orbite.
-    camera.up.copy(up);
-    camera.lookAt(target);
-    camera.updateMatrixWorld(true);
-
+    // Ne pas rappeler lookAt() : cela recalculerait l'orientation
+    // de la caméra au moment même où l'on définit la référence.
     syncCamera();
 
     setCompassVerticalAxis?.(up);
     requestGifCapture();
 
-    // Diagnostic de l'état initial.
-    camera.updateMatrixWorld(true);
-
-    const saved = getSavedVerticalAxis();
-
-    const actualScreenUp = new THREE.Vector3(0, 1, 0)
-      .applyQuaternion(
-        camera.getWorldQuaternion(new THREE.Quaternion())
-      )
-      .normalize();
-
-    const screenUp = new THREE.Vector3(0, 1, 0)
-      .applyQuaternion(camera.quaternion)
-      .normalize();
-
-    const pcCamera = getCameraDiagnostics?.() ?? null;
-
-    const threePosition = camera.getWorldPosition(
-      new THREE.Vector3()
-    );
-
-    const threeQuaternion = camera.getWorldQuaternion(
-      new THREE.Quaternion()
-    );
-
-    let positionDifference = null;
-    let rotationDifferenceDegrees = null;
-
-    if (pcCamera?.position && pcCamera?.rotation) {
-      const pcQuaternion = new THREE.Quaternion(
-        ...pcCamera.rotation
-      ).normalize();
-
-      positionDifference = threePosition.distanceTo(
-        new THREE.Vector3(...pcCamera.position)
-      );
-
-      rotationDifferenceDegrees = THREE.MathUtils.radToDeg(
-        threeQuaternion.angleTo(pcQuaternion)
-      );
-    }
+    console.log("[DEFINE VERTICAL]", {
+      savedVertical: getSavedVerticalAxis()?.toArray(),
+      cameraScreenUp: new THREE.Vector3(0, 1, 0)
+        .applyQuaternion(
+          camera.getWorldQuaternion(new THREE.Quaternion())
+        )
+        .normalize()
+        .toArray()
+    });
 
     setStatus("Verticale de référence enregistrée.");
   }
 
+  
   /**
    * Orbite explicite : déplace la caméra autour de target.
    * Utilisée par les boutons d’orbite encore présents.
@@ -477,12 +446,13 @@ export function createNavigationSystem({
     target.add(move);
   }
 
-  
   function fitToView(sceneBox) {
+    const DEBUG = true;
+    const fitRatio = 0.9;
+
     if (!sceneBox) return;
 
     const isPointSet = Array.isArray(sceneBox);
-
     let points;
 
     if (isPointSet) {
@@ -498,7 +468,6 @@ export function createNavigationSystem({
       ) {
         return;
       }
-
       points = sceneBox;
     } else {
       if (
@@ -522,18 +491,9 @@ export function createNavigationSystem({
       ];
     }
 
-    // Mémoriser le cadrage pour le raccourci R.
-    // lastSceneBox reste toujours une THREE.Box3.
     lastSceneBox = new THREE.Box3().setFromPoints(points);
 
-    // Centre géométrique des points.
-    const sceneCenter = isPointSet
-      ? points[0].clone()
-          .add(points[7])
-          .multiplyScalar(0.5)
-      : lastSceneBox.getCenter(new THREE.Vector3());
-
-    // Direction actuelle de la caméra.
+    // Conserver l'orientation actuelle de la caméra.
     const direction = camera.position.clone().sub(target);
 
     if (direction.lengthSq() < 1e-12) {
@@ -542,7 +502,6 @@ export function createNavigationSystem({
 
     direction.normalize();
 
-    // Conserver autant que possible l'orientation verticale actuelle.
     camera.up.addScaledVector(
       direction,
       -camera.up.dot(direction)
@@ -550,11 +509,6 @@ export function createNavigationSystem({
 
     if (camera.up.lengthSq() < 1e-12) {
       camera.up.set(0, 0, 1);
-
-      if (Math.abs(camera.up.dot(direction)) > 0.999) {
-        camera.up.set(1, 0, 0);
-      }
-
       camera.up.addScaledVector(
         direction,
         -camera.up.dot(direction)
@@ -563,31 +517,10 @@ export function createNavigationSystem({
 
     camera.up.normalize();
 
-    // Champ de vision.
-    const vFov = THREE.MathUtils.degToRad(camera.fov);
-
-    const hFov = 2 * Math.atan(
-      Math.tan(vFov / 2) * camera.aspect
-    );
-
-    const tanV = Math.tan(vFov / 2);
-    const tanH = Math.tan(hFov / 2);
-
-    if (
-      !Number.isFinite(tanV) ||
-      !Number.isFinite(tanH) ||
-      tanV <= 0 ||
-      tanH <= 0
-    ) {
-      return;
-    }
-
-    // Repère de la caméra.
     const forward = direction.clone().negate();
-    const up = camera.up.clone();
 
     const right = new THREE.Vector3()
-      .crossVectors(forward, up)
+      .crossVectors(forward, camera.up)
       .normalize();
 
     const trueUp = new THREE.Vector3()
@@ -601,38 +534,208 @@ export function createNavigationSystem({
       return;
     }
 
-    // Distance minimale nécessaire pour que chaque sommet
-    // reste dans le champ de vision.
-    let fitDistance = 0;
+    const center = lastSceneBox.getCenter(
+      new THREE.Vector3()
+    );
 
-    for (const point of points) {
-      const relative = point.clone().sub(sceneCenter);
+    const vFov = THREE.MathUtils.degToRad(camera.fov);
+    const tanV = Math.tan(vFov / 2);
+    const tanH = tanV * camera.aspect;
 
-      const depth = relative.dot(forward);
-      const horizontal = Math.abs(relative.dot(right));
-      const vertical = Math.abs(relative.dot(trueUp));
+    // Coordonnées des sommets dans le repère caméra,
+    // relativement au centre géométrique.
+    const cameraPoints = points.map(point => {
+      const relative = point.clone().sub(center);
 
-      fitDistance = Math.max(
-        fitDistance,
-        horizontal / tanH - depth,
-        vertical / tanV - depth
+      return {
+        x: relative.dot(right),
+        y: relative.dot(trueUp),
+        depth: relative.dot(forward),
+      };
+    });
+
+    const minDepthOffset = Math.min(
+      ...cameraPoints.map(point => point.depth)
+    );
+
+    // Distance minimale pour conserver tous les sommets
+    // devant le plan proche de la caméra.
+    let minDistance = Math.max(
+      1e-3,
+      camera.near * 1.01 - minDepthOffset
+    );
+
+    // Calcule les bornes projetées et le décalage
+    // nécessaire pour centrer exactement leur rectangle.
+    function fitAxis(axis, tan, distance) {
+      const minCoordinate = Math.min(
+        ...cameraPoints.map(point => point[axis])
       );
+
+      const maxCoordinate = Math.max(
+        ...cameraPoints.map(point => point[axis])
+      );
+
+      function getBounds(shift) {
+        const projected = cameraPoints.map(point => {
+          const depth = distance + point.depth;
+
+          return (point[axis] - shift) / (depth * tan);
+        });
+
+        return {
+          min: Math.min(...projected),
+          max: Math.max(...projected),
+        };
+      }
+
+      // Recherche du décalage donnant un rectangle centré.
+      let low = minCoordinate;
+      let high = maxCoordinate;
+
+      for (let i = 0; i < 60; i++) {
+        const shift = (low + high) * 0.5;
+        const bounds = getBounds(shift);
+        const projectedCenter = (bounds.min + bounds.max) * 0.5;
+
+        if (projectedCenter > 0) {
+          low = shift;
+        } else {
+          high = shift;
+        }
+      }
+
+      const shift = (low + high) * 0.5;
+      const bounds = getBounds(shift);
+
+      return {
+        shift,
+        min: bounds.min,
+        max: bounds.max,
+        size: bounds.max - bounds.min,
+      };
     }
 
-    // Marge de sécurité.
-    fitDistance = Math.max(fitDistance, 1e-3) * 1.02;
+    // Projection complète pour une distance donnée.
+    function evaluateDistance(distance) {
+      const horizontal = fitAxis("x", tanH, distance);
+      const vertical = fitAxis("y", tanV, distance);
 
-    // Appliquer le cadrage.
-    target.copy(sceneCenter);
+      return {
+        distance,
+        horizontal,
+        vertical,
+        maxSize: Math.max(
+          horizontal.size,
+          vertical.size
+        ),
+      };
+    }
 
-    camera.position.copy(sceneCenter)
-      .addScaledVector(direction, fitDistance);
+    // Trouver une borne supérieure qui fait tenir la ROI.
+    let maxDistance = Math.max(
+      camera.position.distanceTo(target),
+      lastSceneBox.getSize(new THREE.Vector3()).length(),
+      minDistance * 2,
+      1
+    );
+
+    let result = evaluateDistance(maxDistance);
+
+    for (let i = 0; i < 80 && result.maxSize > 2 * fitRatio; i++) {
+      maxDistance *= 2;
+      result = evaluateDistance(maxDistance);
+    }
+
+    if (
+      !Number.isFinite(result.maxSize) ||
+      result.maxSize > 2 * fitRatio
+    ) {
+      console.error("[FIT] Impossible de trouver une distance valide.");
+      return;
+    }
+
+    // Recherche de la distance pour laquelle la plus grande
+    // dimension projetée occupe exactement 90 % de la vue.
+    let low = minDistance;
+    let high = maxDistance;
+
+    result = evaluateDistance(low);
+
+    if (result.maxSize > 2 * fitRatio) {
+      for (let i = 0; i < 70; i++) {
+        const middle = (low + high) * 0.5;
+        const candidate = evaluateDistance(middle);
+
+        if (candidate.maxSize > 2 * fitRatio) {
+          low = middle;
+        } else {
+          high = middle;
+        }
+      }
+
+      result = evaluateDistance(high);
+    }
+
+    const fittedDistance = result.distance;
+    const shiftX = result.horizontal.shift;
+    const shiftY = result.vertical.shift;
+
+    // Positionner la cible au centre réel du rectangle projeté.
+    target.copy(center)
+      .addScaledVector(right, shiftX)
+      .addScaledVector(trueUp, shiftY);
+
+    camera.position.copy(target)
+      .addScaledVector(direction, fittedDistance);
 
     syncCamera();
+
+    // Vérification avec la projection Three.js réelle.
+    camera.updateMatrixWorld(true);
+
+    const finalProjected = points.map(point =>
+      point.clone().project(camera)
+    );
+
+    const finalMinX = Math.min(...finalProjected.map(p => p.x));
+    const finalMaxX = Math.max(...finalProjected.map(p => p.x));
+    const finalMinY = Math.min(...finalProjected.map(p => p.y));
+    const finalMaxY = Math.max(...finalProjected.map(p => p.y));
+
+    if (DEBUG) {
+      console.log("[FIT DISTANCE DEBUG]", {
+        fittedDistance,
+        fitRatio,
+        shiftX,
+        shiftY,
+        predictedWidth: result.horizontal.size,
+        predictedHeight: result.vertical.size,
+        direction: direction.toArray(),
+        right: right.toArray(),
+        trueUp: trueUp.toArray(),
+        center: center.toArray(),
+        target: target.toArray(),
+      });
+
+      console.log("[FIT SCREEN BOUNDS]", {
+        minX: finalMinX,
+        maxX: finalMaxX,
+        minY: finalMinY,
+        maxY: finalMaxY,
+        widthPercent: (finalMaxX - finalMinX) * 50,
+        heightPercent: (finalMaxY - finalMinY) * 50,
+        leftMarginPercent: (finalMinX + 1) * 50,
+        rightMarginPercent: (1 - finalMaxX) * 50,
+        bottomMarginPercent: (finalMinY + 1) * 50,
+        topMarginPercent: (1 - finalMaxY) * 50,
+      });
+    }
+
     requestGifCapture();
   }
-
-
+  
+  
   function setView(kind) {
     if (!getCanNavigate()) return;
 
@@ -656,10 +759,10 @@ export function createNavigationSystem({
     if (!up) return;
 
     const forward = target.clone().sub(camera.position);
-
     if (forward.lengthSq() < 1e-12) return;
 
     forward.normalize();
+
     up.addScaledVector(forward, -up.dot(forward));
 
     if (up.lengthSq() < 1e-12) {
@@ -672,7 +775,6 @@ export function createNavigationSystem({
     }
 
     camera.up.copy(up.normalize());
-
     syncCamera();
     requestGifCapture();
 
@@ -684,6 +786,8 @@ export function createNavigationSystem({
 
     setStatus(`${axis} vertical · vue conservée.`);
   }
+
+  
 
   // Vue de dessus : caméra sur l'axe principal au-dessus de la cible, nord en haut de l'écran.
   function setTopDownNorthUp() {

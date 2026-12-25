@@ -1455,6 +1455,7 @@ function applyFreeBounds(box, bounds, frame) {
     if (hasFreeData()) {
       computeSceneBounds();
       if (frame && bounds) {
+        
         navigation.fitToView(sceneBox);
       } else {
         keepPivotOnCenter(previousCenter, previousTarget);
@@ -1936,17 +1937,36 @@ function updateSplat2DDistribution(coordinates) {
   };
 }
 
-
 // Cadrage de la scène : union de tous les calques (splats, emprises métadonnées, COLMAP, LiDAR, données filaires, CityJSON).
 function computeSceneBounds() {
+  const debug = true;
+
+  const logBox = (name, box) => {
+    if (!debug) return;
+    console.log(`[SCENE BOUNDS] ${name}`, {
+      min: box.min.toArray(),
+      max: box.max.toArray(),
+      center: box.getCenter(new THREE.Vector3()).toArray(),
+      size: box.getSize(new THREE.Vector3()).toArray(),
+      empty: box.isEmpty(),
+    });
+  };
+
   const splatCoordinates = gatherSplatCoordinates(splatLayers);
+
+  if (debug) {
+    console.log("[SCENE BOUNDS] Splat coordinates", {
+      count: splatCoordinates[0].length,
+      layers: splatLayers.length,
+    });
+  }
 
   // Emprise générale des GS.
   estimateSplatDistribution(splatCoordinates, splatBox);
+  logBox("splatBox", splatBox);
 
   // Repère et dimensions de la bbox2D selon l'axe principal sélectionné.
   updateSplat2DDistribution(splatCoordinates);
-
   updateSplatBounds();
 
   // BBox générale de la scène : comportement existant conservé.
@@ -1955,22 +1975,39 @@ function computeSceneBounds() {
   if (!splatBox.isEmpty()) {
     sceneBox.copy(splatBox);
   }
+  logBox("sceneBox après splatBox", sceneBox);
 
-  for (const layer of splatLayers) {
-    if (!layer.extent) continue;
+  for (const [index, layer] of splatLayers.entries()) {
+    if (!layer.extent) {
+      if (debug) {
+        console.log(`[SCENE BOUNDS] Splat layer ${index}: pas d'extent`);
+      }
+      continue;
+    }
 
     const { min, max } = splatExtentBox(layer);
-
-    sceneBox.union(
-      new THREE.Box3(
-        new THREE.Vector3(...min),
-        new THREE.Vector3(...max)
-      )
+    const extentBox = new THREE.Box3(
+      new THREE.Vector3(...min),
+      new THREE.Vector3(...max)
     );
+
+    logBox(`splat layer ${index} extent`, extentBox);
+
+    sceneBox.union(extentBox);
+    logBox(`sceneBox après splat layer ${index} extent`, sceneBox);
   }
 
-  for (const box of [colmapBox, lidarBox, wireBox]) {
-    if (!box.isEmpty()) sceneBox.union(box);
+  for (const [name, box] of [
+    ["colmapBox", colmapBox],
+    ["lidarBox", lidarBox],
+    ["wireBox", wireBox],
+  ]) {
+    logBox(name, box);
+
+    if (!box.isEmpty()) {
+      sceneBox.union(box);
+      logBox(`sceneBox après ${name}`, sceneBox);
+    }
   }
 
   if (sceneBox.isEmpty()) {
@@ -1978,14 +2015,21 @@ function computeSceneBounds() {
       new THREE.Vector3(-1, -1, -1),
       new THREE.Vector3(1, 1, 1)
     );
+    logBox("sceneBox fallback", sceneBox);
   }
 
   sceneBox.getCenter(sceneCenter);
-
   sceneRadius = Math.max(
     sceneBox.getBoundingSphere(new THREE.Sphere()).radius,
     1e-3
   );
+
+  if (debug) {
+    console.log("[SCENE BOUNDS] Final", {
+      sceneCenter: sceneCenter.toArray(),
+      sceneRadius,
+    });
+  }
 
   updateSplatRadiusValue();
 
@@ -1997,17 +2041,22 @@ function computeSceneBounds() {
 async function loadSceneInternal(source, name, { append = false } = {}) {
   if (!canStartLoad()) return false;
 
+  const hadLayers = hasAnyLayer();
+
   if (!isSupportedSceneName(name)) {
     setStatus("Formats acceptés : .sog, .ply, .splat ou .ksplat.", true);
     return false;
   }
 
   isLoading = true;
+
   if (!append) navigation.clearNavigation();
+
   gifRecorder.cancel(sceneReady);
 
   const startedAt = performance.now();
   let newLayer = null;
+
   const sceneImporter = createSceneImporter({
     app,
     setStatus,
@@ -2018,8 +2067,8 @@ async function loadSceneInternal(source, name, { append = false } = {}) {
 
   try {
     if (!append) releaseScene();
-    refreshUI();
 
+    refreshUI();
     loadingStep(`Préparation de ${name}…`);
     await sleep(0);
 
@@ -2050,13 +2099,16 @@ async function loadSceneInternal(source, name, { append = false } = {}) {
     const entity = new pc.Entity(name);
     entity.addComponent("gsplat", { asset, unified: true });
     app.root.addChild(entity);
+
     newLayer = {
       name, count, centers: layerCenters, entity, importer: sceneImporter,
       colors: splatColors(resource.gsplatData),
     };
+
     applySplatPlacement(newLayer);
     applySplatRenderMode(newLayer);
     applySplatOpacity(newLayer);
+
     newLayer.unregister = layerManager?.add({
       id: `splat-${nextSplatLayerId++}`,
       name: `${name} (${count.toLocaleString("fr-FR")} splats)`,
@@ -2064,22 +2116,28 @@ async function loadSceneInternal(source, name, { append = false } = {}) {
       onRemove: () => removeSplatLayer(newLayer),
       getFocus: () => splatFocus(newLayer),
     });
+
     splatLayers.push(newLayer);
     cityLayer?.refreshNearSplats();
     splatEntity ??= entity;
+
     centers = new Float32Array(splatLayers.reduce(
       (total, layer) => total + layer.centers.length, 0
     ));
+
     let offset = 0;
     for (const layer of splatLayers) {
       centers.set(layer.centers, offset);
       offset += layer.centers.length;
     }
+
     sceneCount = splatLayers.reduce((total, layer) => total + layer.count, 0);
+
     sceneTools?.setSceneInfo({
       name: splatLayers.map((layer) => layer.name).join(", "),
       count: sceneCount,
     });
+
     enforceCollisionBudget();
     refreshUI();
 
@@ -2095,11 +2153,36 @@ async function loadSceneInternal(source, name, { append = false } = {}) {
     if (disposed) return false;
 
     computeSceneBounds();
-    if (!append) navigation.fitToView(sceneBox);
+
+    const fitSize = new THREE.Vector3();
+    const fitCenter = new THREE.Vector3();
+
+    sceneBox.getSize(fitSize);
+    sceneBox.getCenter(fitCenter);
+
+    console.log("[FIT SCENEBOX]", {
+      min: sceneBox.min.toArray(),
+      max: sceneBox.max.toArray(),
+      size: fitSize.toArray(),
+      center: fitCenter.toArray(),
+      radius: sceneBox.getBoundingSphere(new THREE.Sphere()).radius,
+    });
+
+    if (!hadLayers) navigation.fitToView(sceneBox);
+
+    console.log("[INITIAL CAMERA DEBUG]", {
+      append,
+      hadLayers,
+      pendingCamera,
+      pendingUp,
+      cameraPosition: camera.position.toArray(),
+      cameraUp: camera.up.toArray(),
+      target: target.toArray(),
+    });
 
     let cameraError = null;
 
-    if (!append && pendingCamera !== null) {
+    if (hadLayers && !append && pendingCamera !== null) {
       try {
         applyCameraString(pendingCamera, pendingUp);
       } catch (error) {
@@ -2110,14 +2193,22 @@ async function loadSceneInternal(source, name, { append = false } = {}) {
       pendingUp = null;
     }
 
+    if (!hadLayers && !append) {
+      pendingCamera = null;
+      pendingUp = null;
+    }
+
     syncCamera();
+
     loadingStep("Premier rendu…");
     await nextRenderedFrame();
 
     if (disposed) return false;
 
     memoryWatchdog?.check("après premier rendu");
+
     if (append) collision.reset();
+
     if (!append || collisionIsEnabled()) await prepareCollision();
 
     if (disposed) return false;
@@ -2144,44 +2235,61 @@ async function loadSceneInternal(source, name, { append = false } = {}) {
     );
 
     return true;
+
   } catch (error) {
     if (disposed) return false;
 
     console.error("Chargement :", error);
+
     if (append && newLayer) {
       newLayer.unregister?.();
       newLayer.entity.destroy();
       newLayer.importer.dispose();
+
       const index = splatLayers.indexOf(newLayer);
       if (index >= 0) splatLayers.splice(index, 1);
+
       splatEntity = splatLayers[0]?.entity ?? null;
+
       centers = splatLayers.length
         ? Float32Array.from(splatLayers.flatMap((layer) => Array.from(layer.centers)))
         : null;
+
       sceneCount = splatLayers.reduce((total, layer) => total + layer.count, 0);
+
       collision.reset();
+
       if (splatLayers.length) {
         computeSceneBounds();
+
         sceneTools?.setSceneInfo({
           name: splatLayers.map((layer) => layer.name).join(", "),
           count: sceneCount,
         });
+
         sceneReady = true;
+
         if (collisionIsEnabled()) await prepareCollision();
+
       } else if (hasAnyLayer()) {
         sceneImporter.dispose();
+
       } else {
         sceneImporter.dispose();
         releaseScene();
       }
+
     } else if (append) {
       sceneImporter.dispose();
+
     } else {
       sceneImporter.dispose();
       releaseScene();
     }
+
     setStatus(`Erreur : ${error?.message || error}`, true);
     return false;
+
   } finally {
     isLoading = false;
 
@@ -2191,6 +2299,7 @@ async function loadSceneInternal(source, name, { append = false } = {}) {
     }
   }
 }
+
 
 async function resetAndLoad(source, name) {
   if (!canStartLoad()) return;
@@ -3148,110 +3257,401 @@ function getCameraDiagnostics() {
   };
 }
 
-function alignPrincipalUp() {
 
-  console.group("[REDRESSEMENT - CORRECTION DU ROULIS UNIQUEMENT]");
+function alignPrincipalUp() {
+  console.group("[REDRESSEMENT - DIAGNOSTIC ROULIS]");
 
   const EPSILON = 1e-10;
   const DEG = 180 / Math.PI;
+  const toDeg = angle => angle * DEG;
+
+  const angleBetween = (a, b) => {
+    if (a.lengthSq() < EPSILON || b.lengthSq() < EPSILON) return null;
+    return toDeg(Math.acos(
+      THREE.MathUtils.clamp(
+        a.clone().normalize().dot(b.clone().normalize()),
+        -1,
+        1
+      )
+    ));
+  };
+
+  // --------------------------------------------------
+  // 1. État initial et repères
+  // --------------------------------------------------
 
   camera.updateMatrixWorld(true);
 
-  // État initial
-  const positionBefore = camera.position.clone();
-  const targetBefore = target.clone();
-  const quaternionBefore = camera.quaternion.clone();
-
-  // Verticale enregistrée
-  const savedVertical = new THREE.Vector3(
-    ...(savedVerticalAxis ?? [0, 0, 1])
-  ).normalize();
-
-  if (!savedVerticalAxis) {
-    console.info(
-      "[REDRESSEMENT] Aucune verticale enregistrée : utilisation de Z monde."
-    );
+  if (camera.parent) {
+    camera.parent.updateWorldMatrix(true, false);
   }
 
-  // Axe optique de la caméra dans le repère monde
+  const positionBefore = camera.position.clone();
+  const targetBefore = target.clone();
+
+  const parentWorldQuaternion = camera.parent
+    ? camera.parent.getWorldQuaternion(new THREE.Quaternion())
+    : new THREE.Quaternion();
+
+  const parentWorldInverse = parentWorldQuaternion.clone().invert();
+
+  const quaternionBefore = camera.getWorldQuaternion(
+    new THREE.Quaternion()
+  );
+
+  const principalAxisName = getPrincipalAxisName();
+  const principalAxis = getPrincipalAxis().clone().normalize();
+
+  const savedVertical = savedVerticalAxis
+    ? savedVerticalAxis.clone().normalize()
+    : new THREE.Vector3(0, 0, 1);
+
+  const worldZ = new THREE.Vector3(0, 0, 1);
+
+  console.log("[AXES DE RÉFÉRENCE]", {
+    principalAxisName,
+    principalAxis: principalAxis.toArray(),
+    savedVertical: savedVertical.toArray(),
+    worldZ: worldZ.toArray(),
+    principalVsSavedDeg: angleBetween(principalAxis, savedVertical),
+    principalVsWorldZDeg: angleBetween(principalAxis, worldZ),
+    savedVsWorldZDeg: angleBetween(savedVertical, worldZ),
+    hasSavedVertical: !!savedVerticalAxis,
+    hasCameraParent: !!camera.parent,
+    parentWorldQuaternion: parentWorldQuaternion.toArray(),
+  });
+
+  // --------------------------------------------------
+  // 2. Repère caméra actuel, exprimé dans le monde
+  // --------------------------------------------------
+
   const cameraForward = new THREE.Vector3(0, 0, -1)
     .applyQuaternion(quaternionBefore)
     .normalize();
 
-  // Axe vertical actuel de l'écran
   const screenUpBefore = new THREE.Vector3(0, 1, 0)
     .applyQuaternion(quaternionBefore)
     .normalize();
 
-  // Projection de la verticale enregistrée
-  // dans le plan perpendiculaire à l'axe optique.
-  const desiredScreenUp = savedVertical.clone()
-    .addScaledVector(
-      cameraForward,
-      -savedVertical.dot(cameraForward)
+  const screenRightBefore = new THREE.Vector3(1, 0, 0)
+    .applyQuaternion(quaternionBefore)
+    .normalize();
+
+  const cameraUpHint = camera.up.clone()
+    .applyQuaternion(parentWorldQuaternion)
+    .normalize();
+
+  console.log("[CAMÉRA AVANT - REPÈRE MONDE]", {
+    position: camera.getWorldPosition(new THREE.Vector3()).toArray(),
+    target: targetBefore.toArray(),
+    forward: cameraForward.toArray(),
+    screenUp: screenUpBefore.toArray(),
+    screenRight: screenRightBefore.toArray(),
+    cameraUpHint: cameraUpHint.toArray(),
+    cameraUpHintVsScreenUpDeg: angleBetween(
+      cameraUpHint.clone().addScaledVector(
+        cameraForward,
+        -cameraUpHint.dot(cameraForward)
+      ),
+      screenUpBefore
+    ),
+  });
+
+  // --------------------------------------------------
+  // 3. Décomposition de la verticale enregistrée
+  // --------------------------------------------------
+
+  function computeRoll(referenceAxis, label) {
+    const V = referenceAxis.clone().normalize();
+    const U = screenUpBefore;
+    const R = screenRightBefore;
+    const F = cameraForward;
+
+    // Coordonnées de la verticale enregistrée
+    // dans le repère de la caméra actuelle.
+    const componentRight = V.dot(R);
+    const componentUp = V.dot(U);
+    const componentForward = V.dot(F);
+
+    // Angle 3D entre les deux verticales.
+    const angle3D = angleBetween(V, U);
+
+    // Roulis : angle dans le plan de l'image.
+    const roll = Math.atan2(
+      componentRight,
+      componentUp
     );
 
-  if (desiredScreenUp.lengthSq() < EPSILON) {
-    console.error(
-      "[REDRESSEMENT] Verticale enregistrée parallèle à l'axe optique : roulis indéterminé."
+    // Inclinaison dans le plan vertical de visée.
+    const inclination = Math.atan2(
+      -componentForward,
+      Math.hypot(componentRight, componentUp)
     );
+
+    // Projection de la verticale enregistrée sur le plan image.
+    const projected = V.clone()
+      .addScaledVector(F, -componentForward);
+
+    const projectionLength = projected.length();
+
+    if (projectionLength < EPSILON) {
+      console.warn(`[${label}] Projection dégénérée.`);
+      return {
+        label,
+        valid: false,
+        angle3D,
+        roll: null,
+        rollDeg: null,
+      };
+    }
+
+    projected.normalize();
+
+    const cross = new THREE.Vector3()
+      .crossVectors(U, projected);
+
+    const projectedRoll = Math.atan2(
+      F.dot(cross),
+      THREE.MathUtils.clamp(U.dot(projected), -1, 1)
+    );
+
+    const rotationAxis = new THREE.Vector3()
+      .crossVectors(V, U);
+
+    if (rotationAxis.lengthSq() > EPSILON) {
+      rotationAxis.normalize();
+    }
+
+    const result = {
+      label,
+
+      // Vecteurs utilisés
+      referenceAxis: V.toArray(),
+      screenUp: U.toArray(),
+      screenRight: R.toArray(),
+      cameraForward: F.toArray(),
+
+      // Coordonnées de V dans le repère caméra
+      componentRight,
+      componentUp,
+      componentForward,
+
+      // Angles
+      angle3DDeg: angle3D,
+      rollDeg: toDeg(roll),
+      inclinationDeg: toDeg(inclination),
+      projectedRollDeg: toDeg(projectedRoll),
+
+      // Vérification géométrique
+      projectionLength,
+      projectedVertical: projected.toArray(),
+      rotationAxis: rotationAxis.toArray(),
+      rotationAxisVsForward: rotationAxis.lengthSq() > EPSILON
+        ? rotationAxis.dot(F)
+        : null,
+
+      dotUp: V.dot(U),
+      dotRight: V.dot(R),
+      dotForward: V.dot(F),
+
+      cross: cross.toArray(),
+    };
+
+    console.log(`[${label}] DÉCOMPOSITION COMPLÈTE`, result);
+
+    return {
+      ...result,
+      valid: true,
+      angle: roll,
+      angleDeg: toDeg(roll),
+      desiredScreenUpVector: projected,
+    };
+  }
+
+  const principalRoll = computeRoll(
+    principalAxis,
+    `AXE PRINCIPAL (${principalAxisName})`
+  );
+
+  const savedRoll = computeRoll(
+    savedVertical,
+    "VERTICALE ENREGISTRÉE"
+  );
+
+  const worldRoll = computeRoll(
+    worldZ,
+    "Z MONDE (COMPARAISON)"
+  );
+
+ 
+  // --------------------------------------------------
+  // 4. Correction : Z monde inchangé / verticale custom
+  // --------------------------------------------------
+
+  if (!principalRoll.valid) {
+    console.error("[REDRESSEMENT] Correction impossible.");
     console.groupEnd();
     return;
   }
 
-  desiredScreenUp.normalize();
+  let angle;
+  let angleDeg;
+  let correctionAxis;
+  let desiredScreenUp;
 
-  // Angle signé de rotation autour de l'axe optique
-  const cross = new THREE.Vector3()
-    .crossVectors(screenUpBefore, desiredScreenUp);
+  if (principalAxisName === "z") {
+    // BRANCHE HISTORIQUE :
+    // Conserver exactement le calcul et le comportement existants.
+    angle = principalRoll.angle;
+    angleDeg = principalRoll.angleDeg;
+    correctionAxis = cameraForward.clone();
+    desiredScreenUp = principalRoll.desiredScreenUpVector.clone();
 
-  const dot = THREE.MathUtils.clamp(
-    screenUpBefore.dot(desiredScreenUp),
-    -1,
-    1
-  );
+    console.log("[CORRECTION Z MONDE - MODE HISTORIQUE]", {
+      rollDeg: angleDeg,
+      correctionAxis: correctionAxis.toArray(),
+      unchangedLegacyCalculation: true,
+    });
 
-  const angle = Math.atan2(
-    cameraForward.dot(cross),
-    dot
-  );
+  } else {
+    // BRANCHE VERTICALE PERSONNALISÉE :
+    // Comparaison des axes projetés dans le plan monde Y,Z.
+    // Les axes sont non orientés : V et -V représentent
+    // la même verticale. On retient donc l'angle aigu.
 
-  const angleDeg = angle * DEG;
+    const U = screenUpBefore.clone();
+    const V = principalAxis.clone();
 
-  console.log("[REDRESSEMENT] Roulis à corriger :", angleDeg);
+    const UYZ = new THREE.Vector2(U.y, U.z);
+    const VYZ = new THREE.Vector2(V.y, V.z);
+
+    const lengthU = UYZ.length();
+    const lengthV = VYZ.length();
+
+    if (lengthU < EPSILON || lengthV < EPSILON) {
+      console.error("[REDRESSEMENT] Projection YZ dégénérée.", {
+        UYZ: UYZ.toArray(),
+        VYZ: VYZ.toArray(),
+      });
+      console.groupEnd();
+      return;
+    }
+
+    UYZ.divideScalar(lengthU);
+    VYZ.divideScalar(lengthV);
+
+    // Angle orienté de U vers V dans le repère direct (Y,Z),
+    // dont la normale est +X.
+    const crossYZ = UYZ.x * VYZ.y - UYZ.y * VYZ.x;
+    const dotYZ = UYZ.dot(VYZ);
+
+    let signedAngle = Math.atan2(crossYZ, dotYZ);
+
+    // Réduction modulo PI : comparaison d'axes non orientés.
+    if (signedAngle > Math.PI / 2) {
+      signedAngle -= Math.PI;
+    } else if (signedAngle < -Math.PI / 2) {
+      signedAngle += Math.PI;
+    }
+
+    angle = signedAngle;
+    angleDeg = toDeg(angle);
+
+    correctionAxis = new THREE.Vector3(1, 0, 0);
+
+    // Nouvelle verticale écran après rotation autour de X monde.
+    const correctionPreview = new THREE.Quaternion()
+      .setFromAxisAngle(correctionAxis, angle);
+
+    desiredScreenUp = screenUpBefore.clone()
+      .applyQuaternion(correctionPreview)
+      .normalize();
+
+    console.log("[PROJECTION VERTICALE - PLAN MONDE YZ]", {
+      screenUpBefore: U.toArray(),
+      principalAxis: V.toArray(),
+      projectionU_YZ: UYZ.toArray(),
+      projectionV_YZ: VYZ.toArray(),
+      projectionLengthU: lengthU,
+      projectionLengthV: lengthV,
+      dotYZ,
+      crossYZ,
+      rawAngleDeg: toDeg(Math.atan2(crossYZ, dotYZ)),
+      correctionAngleDeg: angleDeg,
+      correctionAxis: correctionAxis.toArray(),
+      desiredScreenUpAfter: desiredScreenUp.toArray(),
+    });
+  }
+
+  console.log("[REDRESSEMENT] CORRECTION RETENUE", {
+    principalAxisName,
+    correctionAngleDeg: angleDeg,
+    correctionAxis: correctionAxis.toArray(),
+    legacyWorldRollDeg: worldRoll.rollDeg,
+    principalRollDeg: principalRoll.rollDeg,
+    principalAngle3DDeg: principalRoll.angle3DDeg,
+  });
 
   if (Math.abs(angle) < EPSILON) {
-    console.info("[REDRESSEMENT] Roulis déjà corrigé.");
+    console.info("[REDRESSEMENT] Correction angulaire négligeable.");
     console.groupEnd();
     return;
   }
 
-  // Rotation exclusivement autour de l'axe de la caméra
+  // Rotation dans le repère monde autour de l'axe retenu.
   const correction = new THREE.Quaternion()
-    .setFromAxisAngle(cameraForward, angle);
+    .setFromAxisAngle(correctionAxis, angle);
 
-  const quaternionAfter = correction.clone()
+  const quaternionAfterWorld = correction.clone()
     .multiply(quaternionBefore)
     .normalize();
 
-  // Application : position et cible strictement inchangées
+  // Conversion monde -> local.
+  const quaternionAfterLocal = parentWorldInverse.clone()
+    .multiply(quaternionAfterWorld)
+    .normalize();
+
+  const desiredScreenUpLocal = desiredScreenUp.clone()
+    .applyQuaternion(parentWorldInverse)
+    .normalize();
+
   camera.position.copy(positionBefore);
   target.copy(targetBefore);
-
-  camera.up.copy(desiredScreenUp);
-  camera.quaternion.copy(quaternionAfter);
-
+  camera.up.copy(desiredScreenUpLocal);
+  camera.quaternion.copy(quaternionAfterLocal);
   camera.updateMatrixWorld(true);
 
-  // Synchronisation avec PlayCanvas
+  console.log("[CORRECTION AVANT SYNCHRONISATION]", {
+    angleDeg,
+    correctionAxis: correctionAxis.toArray(),
+    quaternionBeforeWorld: quaternionBefore.toArray(),
+    quaternionAfterWorld: quaternionAfterWorld.toArray(),
+    quaternionAfterLocal: quaternionAfterLocal.toArray(),
+    cameraUpLocal: camera.up.toArray(),
+  });
+
+
+  // --------------------------------------------------
+  // 5. Synchronisation PlayCanvas
+  // --------------------------------------------------
+
   syncCamera();
 
-  // Vérification finale
+  // --------------------------------------------------
+  // 6. Vérification après synchronisation
+  // --------------------------------------------------
+
   camera.updateMatrixWorld(true);
 
-  const quaternionFinal = camera.quaternion.clone();
+  const quaternionFinal = camera.getWorldQuaternion(
+    new THREE.Quaternion()
+  );
 
   const screenUpFinal = new THREE.Vector3(0, 1, 0)
+    .applyQuaternion(quaternionFinal)
+    .normalize();
+
+  const screenRightFinal = new THREE.Vector3(1, 0, 0)
     .applyQuaternion(quaternionFinal)
     .normalize();
 
@@ -3259,25 +3659,57 @@ function alignPrincipalUp() {
     .applyQuaternion(quaternionFinal)
     .normalize();
 
-  const finalAngle = Math.acos(
-    THREE.MathUtils.clamp(
-      screenUpFinal.dot(desiredScreenUp),
-      -1,
-      1
-    )
-  ) * DEG;
+  function finalResidual(referenceAxis, label) {
+    const desired = referenceAxis.clone()
+      .addScaledVector(
+        forwardFinal,
+        -referenceAxis.dot(forwardFinal)
+      );
 
-  const appliedAngle =
-    quaternionBefore.angleTo(quaternionFinal) * DEG;
+    if (desired.lengthSq() < EPSILON) return null;
 
-  console.log("[REDRESSEMENT] Angle appliqué :", appliedAngle);
-  console.log("[REDRESSEMENT] Erreur de roulis résiduelle :", finalAngle);
-  console.log("[REDRESSEMENT] Position inchangée :",
-    camera.position.distanceTo(positionBefore) < EPSILON
+    desired.normalize();
+
+    const cross = new THREE.Vector3()
+      .crossVectors(screenUpFinal, desired);
+
+    return {
+      label,
+      residualDeg: toDeg(Math.atan2(
+        forwardFinal.dot(cross),
+        THREE.MathUtils.clamp(screenUpFinal.dot(desired), -1, 1)
+      )),
+      screenUpFinal: screenUpFinal.toArray(),
+      screenRightFinal: screenRightFinal.toArray(),
+      forwardFinal: forwardFinal.toArray(),
+      desiredScreenUp: desired.toArray(),
+    };
+  }
+
+  const principalResidual = finalResidual(
+    principalAxis,
+    `AXE PRINCIPAL (${principalAxisName})`
   );
-  console.log("[REDRESSEMENT] Cible inchangée :",
-    target.distanceTo(targetBefore) < EPSILON
+
+  const worldResidual = finalResidual(
+    worldZ,
+    "Z MONDE"
   );
+
+  console.log("[VÉRIFICATION FINALE]", {
+    principalAxisName,
+    principalResidual,
+    worldResidual,
+    appliedAngleDeg: quaternionBefore.angleTo(quaternionFinal) * DEG,
+    positionUnchanged:
+      camera.position.distanceTo(positionBefore) < EPSILON,
+    targetUnchanged:
+      target.distanceTo(targetBefore) < EPSILON,
+    forwardBefore: cameraForward.toArray(),
+    forwardAfter: forwardFinal.toArray(),
+    forwardUnchanged:
+      cameraForward.distanceTo(forwardFinal) < EPSILON,
+  });
 
   console.groupEnd();
 }
@@ -3379,12 +3811,18 @@ function installUI() {
   });
 
   $("showSplatShrinkBox").addEventListener("change", (event) => {
-    splatBounds?.setVisible(event.target.checked);
+    const visible = event.target.checked;
+
+    if (visible && !splatRoi.geometry) {
+      selectSplatRoiMode();
+    }
+
+    splatBounds?.setVisible(visible);
 
     updateSplatRotationControl();
     updateSplatTranslationControl();
 
-    if (event.target.checked) {
+    if (visible) {
       updateSplatBounds();
     }
   });

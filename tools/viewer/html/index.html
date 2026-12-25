@@ -182,20 +182,21 @@
         <div class="section">
           <button
             type="button"
+            id="alignPrincipalUp"
+            class="wide"
+            title="Remet l’axe principal sélectionné vers le haut de l’écran, sans déplacer la caméra. Disponible même avec le verrou actif."
+          >↑ Redresser la vue</button>
+        </div>
+        
+        <div class="section">
+          <button
+            type="button"
             id="defineVertical"
             class="wide"
             title="Prend le haut de la vue actuelle (axe Y caméra) comme verticale et axe principal, sans modifier les coordonnées du modèle."
           >Définir la verticale</button>
         </div>
 
-        <div class="section">
-          <button
-            type="button"
-            id="alignPrincipalUp"
-            class="wide"
-            title="Remet l’axe principal sélectionné vers le haut de l’écran, sans déplacer la caméra. Disponible même avec le verrou actif."
-          >↑ Redresser la vue</button>
-        </div>
       </details>
 
       <!-- Orbite -->
@@ -247,7 +248,7 @@
           Splats en points 3D
         </label>
 
-        <div class="field" style="margin-top: 16px;"margin-bottom: 8px;">
+        <div class="field" style="margin-top: 24px;"margin-bottom: 16px;">
           <label for="splatFilterMode">Région de filtrage</label>
           <select id="splatFilterMode">
             <option value="sphere">Sphère</option>
