@@ -261,18 +261,17 @@
           Afficher la boîte
         </label>
         
-        <label class="slider stacked" for="splatTranslation">
-          <span>Translation de la région</span>
+        <label class="slider stacked" for="splatRadius">
+          <span>Réduction de la BBox des Gaussian Splats</span>
           <input
             type="range"
-            id="splatTranslation"
-            min="-0.5"
-            max="0.5"
-            step="0.01"
-            value="0"
-            disabled
+            id="splatRadius"
+            min="0"
+            max="100"
+            step="1"
+            value="100"
           />
-          <output id="splatTranslationValue" for="splatTranslation">0 %</output>
+          <output id="splatRadiusValue">100 %</output>
         </label>
         
         <label class="slider stacked" for="splatRotation">
@@ -289,20 +288,20 @@
           <output id="splatRotationValue" for="splatRotation">0°</output>
         </label>
         
-        <label class="slider stacked" for="splatRadius">
-          <span>Réduction de la BBox des Gaussian Splats</span>
+        <label class="slider stacked" for="splatTranslation">
+          <span>Translation de la région</span>
           <input
             type="range"
-            id="splatRadius"
-            min="0"
-            max="100"
-            step="1"
-            value="100"
+            id="splatTranslation"
+            min="-0.5"
+            max="0.5"
+            step="0.01"
+            value="0"
+            disabled
           />
-          <output id="splatRadiusValue">100 %</output>
+          <output id="splatTranslationValue" for="splatTranslation">0 %</output>
         </label>
-
-
+        
       </details>
 
       <!-- Données vectorielles et volumes 3D -->

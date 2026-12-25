@@ -3630,7 +3630,6 @@ function alignPrincipalUp() {
     cameraUpLocal: camera.up.toArray(),
   });
 
-
   // --------------------------------------------------
   // 5. Synchronisation PlayCanvas
   // --------------------------------------------------
