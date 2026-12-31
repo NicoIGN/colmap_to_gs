@@ -2424,7 +2424,13 @@ async function handleDroppedFiles(fileList, items) {
     const gpkgFile = files.find((f) => /\.(gpkg|geojson)$/i.test(f.name));
     if (gpkgFile && files.length === 1) {
       if (!gpkgLayer) throw new Error("L’importeur de données filaires n’est pas initialisé.");
-      assertGeoreferencedAllowed();
+
+      // Un GeoJSON géoréférencé peut définir le repère de la vue.
+      // Le contrôle existant est conservé pour les GeoPackage.
+      if (/\.gpkg$/i.test(gpkgFile.name)) {
+        assertGeoreferencedAllowed();
+      }
+
       await gpkgLayer.loadFile(gpkgFile);
       return;
     }
